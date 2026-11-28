@@ -20,19 +20,22 @@
       <div class="card">
         <h2 style="margin-top:0">1. Yardstick-Liste</h2>
         <p class="hint">Liste einfuegen (eine Klasse pro Zeile: <span class="mono">Name;Zahl</span>, auch
-          Komma oder Tab, z.B. aus Excel kopiert) oder einzelne Klasse hinzufuegen. Eintraege mit gleichem Namen
-          werden aktualisiert.</p>
-        <textarea id="ys-text" placeholder="Laser;114&#10;Optimist;165&#10;420er;103"></textarea>
+          Komma oder Tab, z.B. aus Excel kopiert) oder einzelne Klasse hinzufuegen. Jede Klasse kann eine Zahl je Liste haben
+          (DSV, Oesterreich, Schweiz); welche Liste gilt, waehlst du pro Wettfahrt. Eintraege mit gleichem Namen werden ergaenzt.
+          Die DSV-Liste 2026 liegt im Projekt unter <span class="mono">docs/yardstick/</span> (siehe README).</p>
+        <textarea id="ys-text" placeholder="Laser Standard ILCA 7;113&#10;Optimist;173&#10;420 er;115"></textarea>
         <div class="row" style="margin-top:0.5rem">
+          <div class="field"><label for="ys-sys">Liste</label><select id="ys-sys" style="width:auto"></select></div>
           <button id="ys-import">Liste importieren</button>
-          <label style="margin:0"><input type="checkbox" id="ys-replace" /> vorhandene (unbenutzte) ersetzen</label>
+          <label style="margin:0" title="Entfernt die Zahlen DIESER Liste bei Klassen, die kein Boot verwendet; Klassen ganz ohne Zahl werden geloescht. Andere Listen bleiben."><input type="checkbox" id="ys-replace" /> Zahlen dieser Liste ersetzen (unbenutzte Klassen)</label>
           <span id="ys-msg" class="hint"></span>
         </div>
         <div class="row">
           <div class="field"><label for="ys-name">Klasse</label><input type="text" id="ys-name" /></div>
-          <div class="field"><label for="ys-num">Yardstick</label><input type="number" id="ys-num" step="0.1" style="width:100px" /></div>
+          <div class="field"><label for="ys-num">Yardstick (Liste oben)</label><input type="number" id="ys-num" step="0.1" style="width:100px" /></div>
           <button id="ys-add" class="secondary">Hinzufuegen</button>
         </div>
+        <p id="ys-ch-note" class="warn-text" style="display:none"></p>
         <div id="ys-list" class="hint"></div>
       </div>
 
@@ -149,10 +152,14 @@
               <option value="bounce">hin und zurueck (2x pro Runde, gegenlaeufig)</option>
               <option value="distance">Langstrecke: Start - Bojen - Ziel (1 Wertung)</option>
             </select></div>
+          <div class="field"><label for="race-hc">Wertungssystem</label><select id="race-hc" class="hc-sys" style="width:auto"></select></div>
+          <div class="field"><label for="race-factor">Faktor</label><input type="number" id="race-factor" class="hc-factor" min="0.01" step="any" value="100" style="width:90px" /></div>
+          <div class="field hc-list-field" style="display:none"><label for="race-hclist">Zahlen aus Liste</label><select id="race-hclist" class="hc-list" style="width:auto"></select></div>
           <label style="margin:0 0.6rem 0 0" title="Kein Startsignal noetig: Startzeit je Klasse und Ende werden aus den Positionen erkannt. Laeuft ab jetzt."><input type="checkbox" id="race-auto" /> Start und Ende automatisch erkennen</label>
           <label style="margin:0 0.6rem 0 0"><input type="checkbox" id="race-ext" /> Erster Start darf in der Verlaengerung der Linie liegen</label>
           <button id="race-create">Wettfahrt anlegen</button>
         </div>
+        <p id="race-hc-note" class="warn-text" style="display:none"></p>
         <p id="race-error" class="error-msg" style="display:none"></p>
         <div id="races"></div>
       </div>

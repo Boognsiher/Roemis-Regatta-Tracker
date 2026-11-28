@@ -193,7 +193,8 @@
   };
   fetch('/api/regatta', { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json()).then((data) => {
     reg.cls.innerHTML = '<option value="">Klasse waehlen...</option>' + data.classes
-      .map((c) => `<option value="${c.id}">${c.name} (YS ${c.yardstick})</option>`).join('');
+      // Klassen ohne DSV-Zahl (z. B. nur ÖSV-Liste) ohne "YS undefined"; welche Liste gilt, entscheidet die Wettfahrt
+      .map((c) => `<option value="${c.id}">${c.name}${c.yardstick != null ? ` (YS ${c.yardstick})` : ''}</option>`).join('');
     const mine = data.boats[id];
     if (mine) {
       reg.sail.value = mine.sailNo;

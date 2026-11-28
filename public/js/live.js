@@ -40,6 +40,8 @@
     const r = ranking;
     if (!r) return;
     $('notice').innerHTML = '';
+    const hc = r.race && r.race.handicap;
+    const hcTxt = hc ? ` · ${hc.label}${hc.provisional && hc.note ? ` (${hc.note})` : ''}` : '';
     if (r.needsCourse) {
       $('notice').innerHTML = '<b>F&uuml;r diese Wettfahrt ist kein Kurs (Bojen) gespeichert</b> - die Live-Rangliste braucht den Kurs. Die Wettfahrtleitung kann ihn unter &laquo;Wettfahrtleitung &rarr; Kurs&raquo; zeichnen.';
     } else if (r.marks.length) {
@@ -50,6 +52,7 @@
         ? `Bojen: exakte Positionen der Wettfahrtleitung (${r.marks.length})${lenTxt}`
         : `Bojen: ${found} von ${r.marks.length} aus den Aufzeichnungen erkannt${found < r.marks.length ? ' (sonst gezeichnete Position)' : ''}${lenTxt}`;
     }
+    if (hcTxt) $('notice').append(document.createTextNode(`${$('notice').textContent ? '' : 'Wertung'}${hcTxt}`));
     const rows = r.entries.map((e) => {
       const lap = e.status === 'FIN' ? 'Ziel' : `Runde ${e.lapNow || Math.min(e.lapsDone + 1, r.race.laps)}/${r.race.laps}${e.lapUncertain ? ' ⚠' : ''}`;
       const time = e.status === 'FIN' ? `<b>${fmtDur(e.correctedSec)}</b>` : (e.projectedCorrectedSec != null ? `&asymp; ${fmtDur(e.projectedCorrectedSec)}` : '–');
@@ -59,7 +62,7 @@
         <td class="num"><b>${e.rank ?? '–'}</b></td>
         <td><span class="boat-dot" style="display:inline-block;width:10px;height:10px;background:${esc(e.color || '#888')};margin-right:6px"></span>${esc(e.sailNo)} ${esc(e.name)}
           <div class="hint">${esc(e.helm)} ${status ? `· ${status}` : ''}</div>${old}</td>
-        <td>${esc(e.className)} (${e.yardstick})</td>
+        <td>${esc(e.className)} (${e.yardstick != null ? e.yardstick : '<span class="warn-text">Zahl fehlt - keine Wertung</span>'})</td>
         <td style="min-width:140px"><div class="bar"><div style="width:${Math.round(e.progressPct)}%"></div></div>
           <div class="hint">${lap} · ${Math.round(e.progressPct)} %</div></td>
         <td class="num">${time}</td>

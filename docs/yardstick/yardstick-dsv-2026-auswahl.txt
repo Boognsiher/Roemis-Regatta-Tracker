@@ -1,0 +1,42 @@
+Laser Standard ILCA 7;113
+Laser Radial ILCA 6;114
+Laser 4.7 qm ILCA 4;125
+Laser SB3 / SB 20;97
+Laser Pico;136
+Optimist;173
+Europe;116
+Finn Alumast mit beliebigem Segel;112
+Finn Carbonmast mit beliebigem Segel;110
+420 er;115
+470 er;103
+29 er;95
+49 er;82
+Flying Dutchman/FD;94
+RS Aero 5;114
+RS Aero 6;113
+RS Aero 7;111
+RS Aero 9;106
+RS 500;101
+RS 21;95
+Musto Performance Skiff;93
+Vaurien;121
+Pirat GFK;110
+H-Boot;106
+E-Jolle (20qm Wanderjolle);114
+Cadet Mark I + II GFK;166
+Yngling;112
+Soling;100
+Drachen;107
+Tempest;100
+Star-Boot;97
+Dyas;102
+Folkeboot, Nordisch;114
+Surprise (KK SG-);100
+5.5m-R-Yacht Modern ab 1999;100
+Esse 850;86
+J 70 OD;93
+Melges 24 OD;88
+Melges 20 OD;94
+Hobie-Cat 16;88
+Nacra 5.2 / 5.7;83
+Nacra F 18;78

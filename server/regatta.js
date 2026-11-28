@@ -12,6 +12,7 @@ const timing = require('./timing');
 const courseLib = require('./course');
 const autostart = require('./autostart');
 const quality = require('./quality');
+const handicap = require('./handicap');
 
 const FILE = path.join(store.DATA_DIR, 'regatta.json');
 const genId = customAlphabet('23456789abcdefghjkmnpqrstuvwxyz', 6);
@@ -68,30 +69,77 @@ const point = (p) => ({ lat: p.lat, lon: p.lon });
 
 // ---------- Yardstick-Klassen ----------
 
-function addClass(name, yardstick) {
+// Klassen speichern ihre Zahl je Liste in yardsticks { dsv, oesv, ch }. "yardstick" (ohne s) bleibt die DSV-Zahl - so lesen alte Daten,
+// alte Clients (Tracker-App, Tracker-Seite) und bestehende Tests weiter dasselbe wie bisher (siehe handicap.yardstickFor).
+
+function assertList(list) {
+  if (!handicap.LISTS[list]) throw httpError(400, `Unbekannte Yardstick-Liste: ${list}`);
+}
+
+/**
+ * Wertebereich: DSV-Zahlen wie bisher 30-400. Fuer die anderen Listen ist der Bereich nicht bekannt (ÖSV rechnet mit Faktor 600, die Zahlen
+ * liegen vermutlich anders; die Liste liegt nicht vor) - dort nur pruefen, dass es eine positive Zahl ist, statt einen Bereich zu erfinden.
+ */
+function checkYardstick(ys, list) {
+  if (list === 'dsv') { if (!(ys >= 30 && ys <= 400)) throw httpError(400, 'Yardstick-Zahl ungueltig (30-400)'); return; }
+  if (!(Number.isFinite(ys) && ys > 0 && ys < 100000)) throw httpError(400, 'Yardstick-Zahl ungueltig (muss groesser als 0 sein)');
+}
+
+function setListValue(c, list, ys) {
+  c.yardsticks = { ...(c.yardsticks || (c.yardstick != null ? { dsv: c.yardstick } : {})) };
+  if (ys == null) delete c.yardsticks[list]; else c.yardsticks[list] = ys;
+  if (list === 'dsv') { if (ys == null) delete c.yardstick; else c.yardstick = ys; }
+}
+
+/** Klasse anlegen oder (gleicher Name, Gross/Klein egal) ihre Zahl in der Liste setzen. list: 'dsv' (Standard), 'oesv', 'ch'. */
+function addClass(name, yardstick, list = 'dsv') {
+  assertList(list);
   const ys = Number(yardstick);
   name = String(name || '').trim().slice(0, 60);
   if (!name) throw httpError(400, 'Klassenname fehlt');
-  if (!(ys >= 30 && ys <= 400)) throw httpError(400, 'Yardstick-Zahl ungueltig (30-400)');
+  checkYardstick(ys, list);
   const existing = state.classes.find((c) => c.name.toLowerCase() === name.toLowerCase());
   if (existing) {
-    existing.yardstick = ys;
+    setListValue(existing, list, ys);
     save();
     return existing;
   }
-  const c = { id: genId(), name, yardstick: ys };
+  const c = { id: genId(), name };
+  setListValue(c, list, ys);
   state.classes.push(c);
   state.classes.sort((x, y) => x.name.localeCompare(y.name, 'de'));
   save();
   return c;
 }
 
-/** Liest eine Yardstick-Liste als Text: je Zeile "Name;Zahl" (auch Komma/Tab, Header werden ignoriert). */
-function importClasses(text, replace) {
+/** Zahl einer Klasse in einer Liste setzen (null/leer = entfernen). Fuer die Bearbeitung in der Klassen-Tabelle. */
+function setClassYardstick(id, list, yardstick) {
+  assertList(list);
+  const c = state.classes.find((x) => x.id === id);
+  if (!c) throw httpError(404, 'Klasse unbekannt');
+  if (yardstick === null || yardstick === undefined || yardstick === '') {
+    setListValue(c, list, null);
+  } else {
+    const ys = Number(String(yardstick).replace(',', '.'));
+    checkYardstick(ys, list);
+    setListValue(c, list, ys);
+  }
+  save();
+  return c;
+}
+
+/**
+ * Liest eine Yardstick-Liste als Text: je Zeile "Name;Zahl" (auch Komma/Tab, Header werden ignoriert) und schreibt die Zahlen in die
+ * Liste list (Standard DSV). Gleicher Name (Gross/Klein egal) = bestehende Klasse wird ergaenzt, nicht verdoppelt.
+ * replace: die Zahlen DIESER Liste bei unbenutzten Klassen entfernen und danach Klassen ganz ohne Zahl loeschen (die anderen Listen bleiben).
+ * Klassen, die noch von Booten verwendet werden, behalten ihre Zahl wie bisher (sonst stuenden registrierte Boote ploetzlich ohne Wertung da).
+ */
+function importClasses(text, replace, list = 'dsv') {
+  assertList(list);
   if (replace) {
-    // Klassen, die noch von Booten verwendet werden, bleiben erhalten.
     const used = new Set(Object.values(state.boats).map((b) => b.classId));
-    state.classes = state.classes.filter((c) => used.has(c.id));
+    for (const c of state.classes) if (!used.has(c.id)) setListValue(c, list, null);
+    state.classes = state.classes.filter((c) => used.has(c.id) || Object.keys(handicap.LISTS).some((l) => handicap.yardstickFor(c, l) != null));
   }
   let added = 0;
   const skipped = [];
@@ -101,7 +149,7 @@ function importClasses(text, replace) {
     const m = line.match(/^(.*?)[;\t,]\s*"?(\d+(?:[.,]\d+)?)"?\s*$/);
     if (!m) { skipped.push(line); continue; }
     try {
-      addClass(m[1].replace(/^"|"$/g, ''), m[2].replace(',', '.'));
+      addClass(m[1].replace(/^"|"$/g, ''), m[2].replace(',', '.'), list);
       added += 1;
     } catch {
       skipped.push(line);
@@ -381,7 +429,7 @@ const parseCutoff = (v, fallback) => Math.min(24 * 60, Math.max(10, parseInt(v, 
  * explizit angegebene Werte (Runden, Zielschluss, Modus, ...) ueberschreiben die Vorgaben des Kurses.
  * Mit startTs (auch in der Vergangenheit) wird sie sofort aus den vorhandenen Aufzeichnungen gewertet.
  */
-function createRace({ name, laps, minLapSeconds, cutoffMinutes, startTs, lapMode, startOnExtension, courseId, auto, autoFrom, autoTo }) {
+function createRace({ name, laps, minLapSeconds, cutoffMinutes, startTs, lapMode, startOnExtension, courseId, auto, autoFrom, autoTo, handicap: hc }) {
   const c = (courseId && courseById(courseId)) || activeCourse() || newCourse();
   if (courseId && !courseById(courseId)) throw httpError(404, 'Kurs unbekannt');
   const pick = (v, fallback) => (v === undefined || v === null || v === '' ? fallback : v);
@@ -406,6 +454,8 @@ function createRace({ name, laps, minLapSeconds, cutoffMinutes, startTs, lapMode
     course: clone(c.course),
     overrides: {},
     official: false,
+    // Wertungssystem (ein System pro Wettfahrt, nicht mischen); ohne Angabe DSV/100 wie bisher
+    handicap: handicap.normalize(hc),
     createdAt: Date.now()
   };
   if (!race.auto && startTs != null && startTs !== '') {
@@ -546,6 +596,8 @@ function updateRace(id, patch) {
   if (patch.lapMode != null) { race.lapMode = normLapMode(patch.lapMode); if (race.lapMode === 'distance') race.laps = 1; }
   if (patch.auto != null) { race.auto = patch.auto === true || patch.auto === 'true'; if (race.auto) { race.classStarts = {}; race.classEnds = {}; race.startTs = null; race.autoFrom = isNum(patch.autoFrom) ? patch.autoFrom : Date.now(); } }
   if (patch.cutoffMinutes != null) race.cutoffMinutes = parseCutoff(patch.cutoffMinutes, race.cutoffMinutes || 180);
+  // Wertungssystem aendern: Ergebnisse, Live-Rangliste und CSV rechnen beim naechsten Abruf neu (wie bei geaenderten Yardstickzahlen).
+  if (patch.handicap != null) { race.handicap = handicap.normalize(patch.handicap); liveCache.delete(race.id); }
   save();
   return race;
 }
@@ -627,10 +679,12 @@ function windowFixes(fixes, race, start = race.startTs) {
 
 function computeResults(race, now = Date.now()) {
   refreshAuto(race, now);
+  const hc = handicap.describe(race.handicap);
   const base = {
     race: {
       id: race.id, name: race.name, laps: race.laps, startTs: race.startTs,
-      official: race.official, officialAt: race.officialAt || null, auto: !!race.auto, classes: race.auto ? autoClasses(race) : []
+      official: race.official, officialAt: race.officialAt || null, auto: !!race.auto, classes: race.auto ? autoClasses(race) : [],
+      handicap: hc
     },
     entries: []
   };
@@ -705,9 +759,13 @@ function computeResults(race, now = Date.now()) {
       if (qw) warnings.push(qw);
     }
 
+    // Zahl aus der Liste des Wertungssystems der Wettfahrt. Fehlt sie: keine berechnete Zeit, kein Rang, deutliche Warnung -
+    // bewusst kein Zurueckfallen auf eine andere Liste (das wuerde Boote nach unterschiedlichen Massstaeben werten, ohne dass es auffaellt).
+    const ys = handicap.yardstickFor(cls, hc.list);
+    if (ys == null) warnings.push(`Klasse ${cls.name} hat keine Yardstickzahl für ${hc.listLabel} - keine berechnete Zeit, bitte Zahl in der Yardstick-Liste ergänzen`);
     let correctedSec = null;
-    if (status === 'FIN' && elapsedSec != null) {
-      correctedSec = timing.correctedSeconds(elapsedSec, cls.yardstick) + (ov.penaltySec || 0);
+    if (status === 'FIN' && elapsedSec != null && ys != null) {
+      correctedSec = timing.correctedSeconds(elapsedSec, ys, hc.factor) + (ov.penaltySec || 0);
     }
     meta.push({ classId: cls.id, started: (a.startCrossingTs ?? a.startPassTs ?? null) != null, status, finishTs });
     entries.push({
@@ -717,7 +775,7 @@ function computeResults(race, now = Date.now()) {
       sailNo: boat.sailNo,
       helm: boat.helm,
       className: cls.name,
-      yardstick: cls.yardstick,
+      yardstick: ys,                                   // Zahl der Liste dieser Wettfahrt (null = fehlt)
       status,
       laps: a.laps.map((l) => ({ n: l.n, ts: l.ts, lapSeconds: l.lapSeconds })),
       finishTs,
@@ -749,9 +807,16 @@ function toCsv(results) {
     return `${Math.floor(t / 3600)}:${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
   };
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const rows = [['Rang', 'Segelnr', 'Boot', 'Steuermann', 'Klasse', 'YS', 'Status', 'Gesegelte Zeit', 'Berechnete Zeit', 'Bemerkung']];
+  // Kopf mit dem Wertungssystem: eine Ergebnisliste ohne Angabe, nach welcher Liste und mit welchem Faktor gerechnet wurde, ist nicht nachpruefbar.
+  const hc = (results.race && results.race.handicap) || handicap.describe(null);
+  const rows = [
+    ['Wettfahrt', results.race ? results.race.name : ''],
+    ['Wertung', hc.label],
+    [],
+    ['Rang', 'Segelnr', 'Boot', 'Steuermann', 'Klasse', `YS (${hc.listLabel})`, 'Status', 'Gesegelte Zeit', 'Berechnete Zeit', 'Bemerkung']
+  ];
   for (const e of results.entries) {
-    rows.push([e.rank ?? '', e.sailNo, e.name, e.helm, e.className, e.yardstick, e.status,
+    rows.push([e.rank ?? '', e.sailNo, e.name, e.helm, e.className, e.yardstick ?? 'fehlt', e.status,
       fmt(e.elapsedSec), fmt(e.correctedSec), e.note]);
   }
   return '﻿' + rows.map((r) => r.map(q).join(';')).join('\r\n') + '\r\n';
@@ -770,8 +835,12 @@ function publicState() {
     liveCourse: (() => { const c = courseById(state.liveCourseId); return c ? { id: c.id, name: c.name, line: c.line || null, finishLine: c.finishLine || null, marks: (c.course && c.course.marks) || [] } : null; })(),
     races: state.races.map((r) => ({
       id: r.id, name: r.name, courseId: r.courseId || null, courseName: r.courseName || null, laps: r.laps, minLapSeconds: r.minLapSeconds, cutoffMinutes: r.cutoffMinutes || 180,
-      lapMode: r.lapMode || 'bounce', startOnExtension: r.startOnExtension === true, startTs: r.startTs, official: r.official, auto: !!r.auto, autoFrom: r.autoFrom || null, autoTo: r.autoTo || null, classes: r.auto ? autoClasses(r) : [], overrides: r.overrides, hasLine: !!r.line, hasFinishLine: !!r.finishLine, hasCourse: !!r.course
-    }))
+      lapMode: r.lapMode || 'bounce', startOnExtension: r.startOnExtension === true, startTs: r.startTs, official: r.official, auto: !!r.auto, autoFrom: r.autoFrom || null, autoTo: r.autoTo || null, classes: r.auto ? autoClasses(r) : [], overrides: r.overrides, hasLine: !!r.line, hasFinishLine: !!r.finishLine, hasCourse: !!r.course,
+      handicap: handicap.describe(r.handicap)
+    })),
+    // Fuer die Oberflaeche: verfuegbare Wertungssysteme und Listen mit Vorbelegung und Hinweisen (eine Quelle fuer Server und Browser)
+    handicapSystems: Object.entries(handicap.SYSTEMS).map(([id, s]) => ({ id, label: s.label, factor: s.factor, list: s.list, provisional: !!s.provisional, note: s.note || null })),
+    yardstickLists: Object.entries(handicap.LISTS).map(([id, l]) => ({ id, label: l.label }))
   };
 }
 
@@ -790,20 +859,23 @@ function isRunning(race, now = Date.now()) {
 
 function computeLive(race, now = Date.now()) {
   const from = race.startTs - 15 * 60000;
+  const hc = handicap.describe(race.handicap);
   const boats = [];
   for (const [trackerId, boat] of Object.entries(state.boats)) {
     const tracker = store.getTracker(trackerId);
     const cls = state.classes.find((c) => c.id === boat.classId);
     if (!tracker || !cls) continue;
     boats.push({
-      trackerId, name: tracker.name, sailNo: boat.sailNo, helm: boat.helm, className: cls.name, yardstick: cls.yardstick, classId: cls.id,
+      // yardstick: Zahl der Liste dieser Wettfahrt; null = fehlt -> liveRanking rechnet weder Zeit noch Prognose (kein Rang)
+      trackerId, name: tracker.name, sailNo: boat.sailNo, helm: boat.helm, className: cls.name, yardstick: handicap.yardstickFor(cls, hc.list), classId: cls.id,
       color: tracker.color,
       fixes: store.readHistoryCached(trackerId).filter((f) => f.ts >= from && f.ts <= now)
     });
   }
   const mkRace = (startTs) => ({
     startTs, laps: race.laps, minLapSeconds: race.minLapSeconds, endTs: startTs == null ? null : classCutoffTs(race, startTs), lapMode: race.lapMode || 'bounce', startOnExtension: race.startOnExtension === true,
-    finishLine: race.lapMode === 'distance' ? (resolveFinishLine(race) || null) : null
+    finishLine: race.lapMode === 'distance' ? (resolveFinishLine(race) || null) : null,
+    handicapFactor: hc.factor
   });
   const opts = race.course ? { radiusM: markRadius(race), exact: !!race.course.exact } : {};
   const rank = (args) => courseLib.liveRanking({ line: race.line, approxMarks: race.course ? race.course.marks : [], now, options: opts, ...args });
@@ -841,7 +913,7 @@ function computeLive(race, now = Date.now()) {
   const colors = Object.fromEntries(boats.map((b) => [b.trackerId, b.color]));
   ranking.entries.forEach((e) => { e.color = colors[e.trackerId]; });
   return {
-    race: { id: race.id, name: race.name, laps: race.laps, startTs: race.startTs, official: race.official, running: isRunning(race, now), auto: !!race.auto, classes: race.auto ? autoClasses(race) : [] },
+    race: { id: race.id, name: race.name, laps: race.laps, startTs: race.startTs, official: race.official, running: isRunning(race, now), auto: !!race.auto, classes: race.auto ? autoClasses(race) : [], handicap: hc },
     ...ranking
   };
 }
@@ -888,7 +960,7 @@ function raceView(id, { max = 3000, now = Date.now() } = {}) {
 function raceStats(id, now = Date.now()) {
   const race = getRace(id);
   const res = computeResults(race, now);
-  const out = { race: { id: race.id, name: race.name, startTs: race.startTs }, awards: [], boats: [], quality: {} };
+  const out = { race: { id: race.id, name: race.name, startTs: race.startTs, handicap: res.race.handicap }, awards: [], boats: [], quality: {} };
   if (race.startTs == null) return out;
   // Datenqualitaet aller Boote (auch nicht im Ziel) fuer die Boots-Details der Live-Karte; die Live-Rangliste selbst rechnet sie nicht
   // (alle 5 s, waere zu teuer), das Best-of wird ohnehin aus computeResults geladen.
@@ -1041,7 +1113,7 @@ module.exports = {
   exportSelection, computeLive, getLive, getLiveAt, raceView, raceStats, isRunning, runningRaces,
   flush, state, STATUS_CODES, httpError, publicState,
   setCourse, setFinishLine, setLiveCourse, resolveFinishLine, applyGeometry, raceEnd, windowFixes,
-  addClass, importClasses, deleteClass, registerBoat, unregisterBoat, setLine,
+  addClass, importClasses, setClassYardstick, deleteClass, registerBoat, unregisterBoat, setLine,
   getRace, tickAuto, createRace, updateRace, deleteRace, startRace, clearStart, setOverride, setOfficial,
   computeResults, toCsv
 };

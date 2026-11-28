@@ -180,7 +180,7 @@ Berechnung:
   Richtung Kursseite; jede Rueckkehr durch die Linie zaehlt eine Runde, die letzte ist das Ziel.
 - Durchgangszeit = lineare Interpolation zwischen den zwei GPS-Fixes beidseits der Linie. Zeitstempel sind
   GPS-Zeit (nicht die Handy-Uhr). Typische Genauigkeit bei 2s-Takt: unter 1-2 s; ausgewiesen als `±`.
-- Berechnete Zeit = gesegelte Zeit * 100 / Yardstick, Rang nach auf ganze Sekunden gerundeter Zeit
+- Berechnete Zeit = gesegelte Zeit * Faktor / Yardstick (Faktor je Wertungssystem, Standard DSV 100; siehe "Yardstick-Systeme"), Rang nach auf ganze Sekunden gerundeter Zeit
   (gleiche Zeit = gleicher Rang).
 - Wettfahrtleitung kann pro Boot korrigieren: Status (DNS/DNF/DSQ/OCS/RET/DNC), Zielzeit manuell,
   Zeitstrafe (Sekunden auf die berechnete Zeit), Bemerkung. Auffaelligkeiten (OCS-Verdacht, GPS-Luecke am
@@ -190,6 +190,31 @@ Berechnung:
 - Export: CSV pro Wettfahrt.
 
 Tests der Rechenlogik: `npm test`.
+
+### Yardstick-Systeme (Deutschland, Österreich, Schweiz, eigener Faktor)
+
+Berechnete Zeit = gesegelte Zeit × **Faktor** / Yardstickzahl. Pro Wettfahrt gilt **ein** Wertungssystem (nicht gemischt), gewählt beim Anlegen oder in der Wettfahrt-Karte (`/regatta.html`, Bereich 4):
+
+| System | Faktor (Vorbelegung) | Zahlenliste | Stand |
+|---|---|---|---|
+| DSV | 100 | Liste „DSV“ | DSV-Yardstickregeln 2026. Revierlisten haben Vorrang vor der DSV-Liste. |
+| Österreich (ÖSV) | 600 | Liste „Österreich“ | ÖSV Yardstick-Regulativ, Fassung 2024 – **Faktor 600 nicht gegen die aktuelle Quelle geprüft**; eine ÖSV-Zahlenliste liegt noch nicht vor. |
+| Schweiz | 100 | Liste „Schweiz“ | **vorläufig**: Formel und Zahlenliste (Swiss Sailing, Reglement Yardstick 2021) noch nicht bekannt; Faktor 100 ist nur eine Annahme. Überall als „vorläufig“ gekennzeichnet. |
+| Eigener Faktor | frei (> 0) | wählbar (Standard DSV) | – |
+
+- Ein fester Faktor ändert die **Rangfolge nicht**, nur die angezeigte berechnete Zeit. Unterschiedlich sind die Zahlenlisten.
+- **Fehlt einer Klasse die Zahl** des gewählten Systems, bekommt das Boot **keine berechnete Zeit und keinen Rang**, und im Ergebnis steht „Klasse X hat keine Yardstickzahl für …“. Es wird bewusst **nicht** auf eine andere Liste zurückgegriffen.
+- Ergebnisse, Live-Rangliste, Ranglisten-Feld auf der Karte, Best-of und CSV nennen das System (z. B. „Yardstick DSV, Faktor 100“). Eine Änderung des Systems rechnet alles neu.
+- Bestehende Wettfahrten ohne Angabe rechnen unverändert mit DSV / 100; bestehende Klassen (nur `yardstick`) gelten als Liste DSV.
+
+**Klassen mit mehreren Listen:** Jede Klasse kann eine Zahl je Liste haben (`yardsticks: { dsv, oesv, ch }`; `yardstick` bleibt die DSV-Zahl für ältere Clients). In Bereich 1 die **Liste** wählen und importieren; Klassen mit gleichem Namen (Groß/Klein egal) werden ergänzt, nicht verdoppelt. Die Tabelle zeigt je Liste eine Spalte, Zahlen lassen sich dort direkt ändern (leer = entfernen). DSV-Zahlen werden wie bisher auf 30–400 geprüft; für die anderen Listen ist der Wertebereich nicht bekannt, dort gilt nur „> 0“.
+
+**DSV-Liste 2026 importieren:** Im Projekt liegen `docs/yardstick/yardstick-dsv-2026-auswahl.txt` (42 gängige Klassen) und `docs/yardstick/yardstick-dsv-2026-komplett.txt` (1985 Einträge), Format `Name;Zahl`. Inhalt der Datei in Bereich 1 einfügen, Liste „DSV“ wählen, „Liste importieren“.
+Quelle: DSV „Yardstickzahlen“ 2026 (PDF). Alle 1985 Zahlen wurden am 28.11.2026 gegen das PDF abgeglichen (keine Abweichung). Die Zusatzkennzeichen **A/B** hinter manchen Zahlen im PDF wurden **nicht** übernommen – ihre Bedeutung ist nicht bekannt (das PDF erklärt sie nicht). Bootstypen, die im PDF mehrfach vorkommen, tragen die Zusatzkennung (Kiel/Segel/Motor) in Klammern im Namen. **Revierlisten haben Vorrang** vor der DSV-Liste: wer eine Revierliste hat, importiert diese (oder ändert die betroffenen Zahlen in der Tabelle).
+
+**Testklassen bereinigen:** Auf dem Server stehen Testklassen („Laser SB3“ 85, „Musto“ 78, „Soling“ 100) – das sind **keine** offiziellen Werte. Bereinigen: Boote, die sie verwenden, auf die richtige Klasse umstellen (Bereich 2), dann die DSV-Liste mit Häkchen „Zahlen dieser Liste ersetzen“ importieren – unbenutzte Klassen ohne Zahl verschwinden dabei; übrige Testklassen mit ✕ löschen. Es gibt bewusst keine automatische Umbenennung.
+
+API: `POST /api/admin/classes/import` `{ text, replace, system }` (system = Liste `dsv` | `oesv` | `ch`, Standard `dsv`); `POST /api/admin/classes` `{ name, yardstick, system }`; `PATCH /api/admin/classes/:id` `{ system, yardstick }` (leer = entfernen); Wettfahrt `POST/PATCH /api/admin/races` mit `handicap: { system: 'dsv'|'oesv'|'ch'|'custom', factor, list }` (`list` nur bei `custom`). `GET /api/regatta` liefert je Wettfahrt `handicap` (mit `label`, `provisional`, `note`) sowie `handicapSystems` und `yardstickLists`.
 
 ### Datenqualität
 

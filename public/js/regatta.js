@@ -43,28 +43,92 @@
   let detectedMarks = [];   // von der Auswertung gefundene Bojen (blau)
 
   // ---------- Yardstick ----------
+  // Listen und Wertungssysteme kommen vom Server (publicState: yardstickLists, handicapSystems) - eine Quelle fuer Faktor-Vorbelegung und Hinweise.
+  const LISTS_FALLBACK = [{ id: 'dsv', label: 'DSV' }, { id: 'oesv', label: 'Österreich (ÖSV)' }, { id: 'ch', label: 'Schweiz' }];
+  const lists = () => regatta.yardstickLists || LISTS_FALLBACK;
+  const systems = () => regatta.handicapSystems || [{ id: 'dsv', label: 'DSV', factor: 100, list: 'dsv' }];
+  /** Zahl einer Klasse in einer Liste (wie server/handicap.yardstickFor: altes Feld "yardstick" = DSV, sonst null). */
+  const ysOf = (c, list) => {
+    const v = c.yardsticks && c.yardsticks[list] != null ? c.yardsticks[list] : (list === 'dsv' ? c.yardstick : null);
+    return v != null && Number(v) > 0 ? Number(v) : null;
+  };
+  const listLabel = (id) => (lists().find((l) => l.id === id) || { label: id }).label + (id === 'ch' ? ' (vorläufig)' : '');
+  /** Kurzanzeige der Zahlen einer Klasse fuer Auswahllisten, z. B. "DSV 113 · ÖSV 640". */
+  const ysSummary = (c) => lists().map((l) => (ysOf(c, l.id) != null ? `${l.id === 'dsv' ? 'DSV' : l.id === 'oesv' ? 'ÖSV' : 'CH'} ${ysOf(c, l.id)}` : null)).filter(Boolean).join(' · ') || 'keine Zahl';
+
   function renderClasses() {
-    $('ys-list').innerHTML = regatta.classes.length
-      ? regatta.classes.map((c) => `<span class="badge" style="margin:2px">${esc(c.name)} ${c.yardstick}
-          <a href="#" data-del="${c.id}" style="color:var(--danger);text-decoration:none">✕</a></span>`).join(' ')
-      : 'Noch keine Klassen.';
+    const sel = $('ys-sys');
+    const keep = sel.value || 'dsv';
+    sel.innerHTML = lists().map((l) => `<option value="${esc(l.id)}">${esc(listLabel(l.id))}</option>`).join('');
+    sel.value = keep;
+    const ch = systems().find((s) => s.id === 'ch');
+    $('ys-ch-note').style.display = keep === 'ch' && ch && ch.note ? 'block' : 'none';
+    $('ys-ch-note').textContent = ch && ch.note ? `Schweiz: ${ch.note}` : '';
+    if (!regatta.classes.length) { $('ys-list').innerHTML = 'Noch keine Klassen.'; return; }
+    // Tabelle: je Liste eine Spalte; Zahl direkt aendern (Enter/Verlassen speichert, leer = entfernen)
+    $('ys-list').innerHTML = `<table class="results"><thead><tr><th>Klasse</th>${lists().map((l) => `<th>${esc(listLabel(l.id))}</th>`).join('')}<th></th></tr></thead><tbody>
+      ${regatta.classes.map((c) => `<tr data-cls="${esc(c.id)}"><td>${esc(c.name)}</td>
+        ${lists().map((l) => `<td><input type="number" step="any" class="ys-cell" data-list="${esc(l.id)}" value="${ysOf(c, l.id) ?? ''}" placeholder="–" style="width:80px" /></td>`).join('')}
+        <td><a href="#" data-del="${esc(c.id)}" title="Klasse loeschen" style="color:var(--danger);text-decoration:none">✕</a></td></tr>`).join('')}
+      </tbody></table>`;
     $('ys-list').querySelectorAll('[data-del]').forEach((a) => a.addEventListener('click', guard(async (e) => {
       e.preventDefault();
       await api(`/api/admin/classes/${a.dataset.del}`, 'DELETE');
       await load();
     })));
+    $('ys-list').querySelectorAll('.ys-cell').forEach((inp) => inp.addEventListener('change', guard(async () => {
+      const id = inp.closest('tr').dataset.cls;
+      try {
+        await api(`/api/admin/classes/${id}`, 'PATCH', { system: inp.dataset.list, yardstick: inp.value });
+        inp.style.outline = '';
+      } catch (err) {
+        inp.style.outline = '2px solid var(--danger)';
+        throw err;
+      }
+      const cls = regatta.classes.find((c) => c.id === id);
+      if (cls) { cls.yardsticks = { ...(cls.yardsticks || {}) }; if (inp.value === '') delete cls.yardsticks[inp.dataset.list]; else cls.yardsticks[inp.dataset.list] = Number(inp.value); }
+    })));
   }
+  $('ys-sys').addEventListener('change', renderClasses);
   $('ys-import').addEventListener('click', guard(async () => {
-    const r = await api('/api/admin/classes/import', 'POST', { text: $('ys-text').value, replace: $('ys-replace').checked });
-    $('ys-msg').textContent = `${r.added} importiert` + (r.skipped.length ? `, ${r.skipped.length} uebersprungen (${r.skipped.slice(0, 3).join(' | ')})` : '');
+    const system = $('ys-sys').value || 'dsv';
+    const r = await api('/api/admin/classes/import', 'POST', { text: $('ys-text').value, replace: $('ys-replace').checked, system });
+    $('ys-msg').textContent = `${r.added} in Liste ${listLabel(system)} importiert` + (r.skipped.length ? `, ${r.skipped.length} uebersprungen (${r.skipped.slice(0, 3).join(' | ')})` : '');
     $('ys-text').value = '';
     await load();
   }));
   $('ys-add').addEventListener('click', guard(async () => {
-    await api('/api/admin/classes', 'POST', { name: $('ys-name').value, yardstick: $('ys-num').value });
+    await api('/api/admin/classes', 'POST', { name: $('ys-name').value, yardstick: $('ys-num').value, system: $('ys-sys').value || 'dsv' });
     $('ys-name').value = ''; $('ys-num').value = '';
     await load();
   }));
+
+  // ---------- Wertungssystem je Wettfahrt (Auswahl beim Anlegen und in jeder Wettfahrt-Karte) ----------
+  const sysOptions = (sel) => systems().map((s) => `<option value="${esc(s.id)}" ${s.id === sel ? 'selected' : ''}>${esc(s.label)}${s.provisional ? ' (vorläufig)' : ''}</option>`).join('');
+  const listOptions = (sel) => lists().map((l) => `<option value="${esc(l.id)}" ${l.id === sel ? 'selected' : ''}>${esc(listLabel(l.id))}</option>`).join('');
+  /**
+   * Verdrahtet Systemauswahl, Faktor und (nur bei "eigener Faktor") Listenauswahl in einem Container. Systemwechsel belegt den Faktor vor
+   * (DSV 100, ÖSV 600, Schweiz 100 vorlaeufig); der Faktor bleibt danach aenderbar. noteEl zeigt Hinweise (Schweiz vorlaeufig, ÖSV ungeprueft).
+   */
+  function bindHandicap(box, noteEl) {
+    const sys = box.querySelector('.hc-sys');
+    const fac = box.querySelector('.hc-factor');
+    const listField = box.querySelector('.hc-list-field');
+    const update = (prefill) => {
+      const s = systems().find((x) => x.id === sys.value) || systems()[0];
+      if (prefill && s.factor != null) fac.value = s.factor;
+      if (prefill && s.factor == null) fac.value = '';
+      if (listField) listField.style.display = s.id === 'custom' ? '' : 'none';
+      if (noteEl) { noteEl.textContent = s.note ? `${s.label}: ${s.note}` : ''; noteEl.style.display = s.note ? 'block' : 'none'; }
+    };
+    sys.addEventListener('change', () => update(true));
+    update(false);
+  }
+  const readHandicap = (box) => ({
+    system: box.querySelector('.hc-sys').value,
+    factor: box.querySelector('.hc-factor').value,
+    list: box.querySelector('.hc-list') ? box.querySelector('.hc-list').value : undefined
+  });
 
   // ---------- Boote ----------
   // Noch nicht gespeicherte Eingaben je Tracker: bleiben beim Auto-Refresh und bei jedem Neuaufbau der Liste erhalten.
@@ -72,7 +136,7 @@
   function renderBoats() {
     if (!trackers.length) { $('boats').innerHTML = '<p class="hint">Noch keine Tracker angelegt.</p>'; return; }
     const opts = (sel) => '<option value="">–</option>' + regatta.classes
-      .map((c) => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.name)} (${c.yardstick})</option>`).join('');
+      .map((c) => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.name)} (${esc(ysSummary(c))})</option>`).join('');
     $('boats').innerHTML = trackers.map((t) => {
       const b = { ...(regatta.boats[t.id] || {}), ...(boatDraft[t.id] || {}) };
       return `<div class="row" data-id="${t.id}">
@@ -424,10 +488,21 @@
   }));
 
   // ---------- Wettfahrten ----------
+  let handicapFormBound = false;
+  /** Auswahl "Wertungssystem" im Formular "Wettfahrt anlegen" fuellen (einmal verdrahten; eine getroffene Auswahl bleibt beim Nachladen). */
+  function renderHandicapForm() {
+    const keepSys = $('race-hc').value || 'dsv';
+    const keepList = $('race-hclist').value || 'dsv';
+    $('race-hc').innerHTML = sysOptions(keepSys);
+    $('race-hclist').innerHTML = listOptions(keepList);
+    if (!handicapFormBound) { bindHandicap($('race-hc').closest('.row'), $('race-hc-note')); handicapFormBound = true; }
+  }
+
   $('race-create').addEventListener('click', guard(async () => {
     const startTs = fromLocalInput($('race-start').value);
     await api('/api/admin/races', 'POST', {
-      name: $('race-name').value, courseId: $('race-course').value || undefined, laps: $('race-laps').value, cutoffMinutes: $('race-cutoff').value, lapMode: $('race-mode').value, startOnExtension: $('race-ext').checked, auto: $('race-auto').checked, startTs: $('race-auto').checked ? undefined : (startTs || undefined)
+      name: $('race-name').value, courseId: $('race-course').value || undefined, laps: $('race-laps').value, cutoffMinutes: $('race-cutoff').value, lapMode: $('race-mode').value, startOnExtension: $('race-ext').checked, auto: $('race-auto').checked, startTs: $('race-auto').checked ? undefined : (startTs || undefined),
+      handicap: readHandicap($('race-hc').closest('.row'))
     });
     $('race-name').value = '';
     $('race-start').value = '';
@@ -454,6 +529,7 @@
         ${r.courseName ? `<span class="badge">${esc(r.courseName)}</span>` : ''}
         ${r.official ? '<span class="badge official">OFFIZIELL</span>' : '<span class="badge warn">vorlaeufig</span>'}
         ${r.auto ? '<span class="badge">automatischer Start</span>' : ''}
+        ${r.handicap ? `<span class="badge ${r.handicap.provisional ? 'warn' : ''}" title="${esc(r.handicap.note || '')}">${esc(r.handicap.label)}</span>` : ''}
         ${started ? `<span class="badge">Start ${fmtClock(r.startTs)}</span>` : `<span class="badge">${r.auto ? 'wartet auf Start' : 'nicht gestartet'}</span>`}
       </div>
       ${r.auto ? autoClassRows(r) : ''}`;
@@ -475,6 +551,11 @@
             <option value="bounce" ${r.lapMode === 'bounce' ? 'selected' : ''}>hin und zurueck (gegenlaeufig)</option>
             <option value="distance" ${r.lapMode === 'distance' ? 'selected' : ''}>Langstrecke: Start - Bojen - Ziel</option></select></div>
         <label style="margin:0"><input type="checkbox" class="rc-ext" ${r.startOnExtension === true ? 'checked' : ''} /> Erster Start darf in der Verlaengerung der Linie liegen</label>
+        <span class="rc-hc row" style="margin:0">
+          <span class="field"><label>Wertungssystem</label><select class="hc-sys" style="width:auto">${sysOptions((r.handicap || {}).system || 'dsv')}</select></span>
+          <span class="field"><label>Faktor</label><input type="number" class="hc-factor" min="0.01" step="any" value="${(r.handicap || {}).factor ?? 100}" style="width:80px" /></span>
+          <span class="field hc-list-field" style="display:none"><label>Zahlen aus Liste</label><select class="hc-list" style="width:auto">${listOptions((r.handicap || {}).list || 'dsv')}</select></span>
+        </span>
         <button class="secondary rc-save">Speichern</button>
         <button class="secondary rc-geo" title="Setzt Linie und Kurs dieser Wettfahrt auf die aktuell gespeicherten Werte">Linie &amp; Kurs aktuell uebernehmen</button>
         ${r.hasLine ? '' : '<span class="warn-text">keine Linie gespeichert</span>'}
@@ -537,7 +618,7 @@
     return `<tr>
       <td class="num"><b>${e.rank ?? ''}</b></td>
       <td>${esc(e.sailNo)} ${esc(e.name)}<div class="hint">${esc(e.helm)}</div>${e.marks ? `<div class="hint">Bojen: ${e.marks.map((m) => `${m.n}${m.ts ? (m.wrongSide ? ' ⚠' : ' ✓') : ' ✗'}`).join(' · ')}</div>` : ''}${qualityHtml(e.quality)}${warn}${note}</td>
-      <td>${esc(e.className)} / ${e.yardstick}</td>
+      <td>${esc(e.className)} / ${e.yardstick != null ? e.yardstick : '<span class="warn-text">fehlt</span>'}</td>
       <td><span class="badge">${e.status}</span></td>
       <td class="num hint">${lapTxt}</td>
       <td class="num">${fmtDur(e.elapsedSec)}<span class="hint">${unc}</span></td>
@@ -550,6 +631,8 @@
     $('races').querySelectorAll('[data-race]').forEach((card) => {
       const id = card.dataset.race;
       const on = (sel, fn) => { const el = card.querySelector(sel); if (el) el.addEventListener('click', guard(fn)); };
+      const hcBox = card.querySelector('.rc-hc');
+      if (hcBox) bindHandicap(hcBox, null);
       on('.start-now', async () => { await api(`/api/admin/races/${id}/start`, 'POST', {}); await load(); });
       on('.start-set', async () => {
         const ts = fromLocalInput(card.querySelector('.start-at').value);
@@ -558,7 +641,7 @@
       });
       on('.start-clear', async () => { await api(`/api/admin/races/${id}/clear-start`, 'POST'); await load(); });
       on('.rc-save', async () => {
-        await api(`/api/admin/races/${id}`, 'PATCH', { laps: card.querySelector('.rc-laps').value, cutoffMinutes: card.querySelector('.rc-cutoff').value, lapMode: card.querySelector('.rc-mode').value, startOnExtension: card.querySelector('.rc-ext').checked });
+        await api(`/api/admin/races/${id}`, 'PATCH', { laps: card.querySelector('.rc-laps').value, cutoffMinutes: card.querySelector('.rc-cutoff').value, lapMode: card.querySelector('.rc-mode').value, startOnExtension: card.querySelector('.rc-ext').checked, handicap: readHandicap(card.querySelector('.rc-hc')) });
         await load();
       });
       on('.rc-geo', async () => {
@@ -599,7 +682,7 @@
     await Promise.all(regatta.races.filter((r) => r.startTs != null || r.auto).map(async (r) => {
       results[r.id] = await api(`/api/races/${r.id}/results`);
     }));
-    renderClasses(); renderBoats(); renderRaces(); renderCourseSelect(); renderFinishPanel(); renderLiveButton();
+    renderClasses(); renderBoats(); renderRaces(); renderCourseSelect(); renderFinishPanel(); renderLiveButton(); renderHandicapForm();
     await loadHistory();
     await loadDetectedMarks();
   }

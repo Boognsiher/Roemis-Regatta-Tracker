@@ -441,7 +441,10 @@
     const rows = (live.entries || []).filter((e) => e.rank != null).slice(0, 5);
     const state = !live.race || live.race.startTs == null ? 'wartet auf Start' : live.race.official ? 'offiziell' : live.race.running ? 'laeuft' : 'beendet';
     const sel = rows.find((e) => e.trackerId === selectedRankId);
-    rankBox.innerHTML = `<div class="rank-head"><b>${raceMode ? '' : escHtml(live.race ? live.race.name : '')}</b>${racePickerHtml()} <span class="hint">${state} · Yardstick</span><span class="rank-arrow">${rankCollapsed ? '&#9662;' : '&#9652;'}</span></div>`
+    // Wertungssystem der Wettfahrt nennen (z. B. "Yardstick DSV, Faktor 100"); ohne Angabe (alter Server) wie bisher nur "Yardstick"
+    const hc = live.race && live.race.handicap;
+    const hcTxt = hc ? `${escHtml(hc.label)}${hc.provisional ? ' ⚠' : ''}` : 'Yardstick';
+    rankBox.innerHTML = `<div class="rank-head"><b>${raceMode ? '' : escHtml(live.race ? live.race.name : '')}</b>${racePickerHtml()} <span class="hint" title="${escHtml((hc && hc.note) || '')}">${state} · ${hcTxt}</span><span class="rank-arrow">${rankCollapsed ? '&#9662;' : '&#9652;'}</span></div>`
       + `<div class="rank-body">${rows.length ? rows.map((e) => `<div class="rank-row${e.trackerId === selectedRankId ? ' sel' : ''}" data-id="${escHtml(e.trackerId)}" title="Klick: Details"><span class="rank-n">${e.rank}</span><span class="rank-boat">${escHtml([e.sailNo, e.name].filter(Boolean).join(' '))}<span class="hint"> ${escHtml(e.className || '')}</span></span><span class="rank-t">${e.status === 'FIN' ? fmtRankTime(e.correctedSec) : (e.gapCorrectedSec ? fmtRankGap(e.gapCorrectedSec) : 'vorn')}${e.status === 'FIN' ? '' : `<span class="hint"> ${Math.round(e.progressPct || 0)}%</span>`}</span></div>`).join('') : '<div class="hint">Noch keine Wertung.</div>'}${sel ? rankDetailHtml(sel) : '<div class="hint" style="margin-top:0.2rem">berechnete Zeit (Yardstick); unterwegs: Rueckstand auf den Ersten. Boot anklicken fuer Details.</div>'}${bestOfHtml()}</div>`;
     rankBox.classList.toggle('collapsed', rankCollapsed);
     rankBox.style.display = 'block';
@@ -582,7 +585,7 @@
         if (!(live.entries || []).some((e) => e.rank != null)) {
           // Kein Kurs/keine Live-Wertung: Endergebnis der Wettfahrt zeigen
           const r2 = await fetch(`/api/races/${mode.id}/results`);
-          if (r2.ok) { const results = await r2.json(); live = { race: { name: results.race.name, startTs: results.race.startTs, official: results.race.official, running: false }, entries: results.entries }; }
+          if (r2.ok) { const results = await r2.json(); live = { race: { name: results.race.name, startTs: results.race.startTs, official: results.race.official, running: false, handicap: results.race.handicap }, entries: results.entries }; }
         }
         if (raceMode !== mode) return;
         lastLive = live;

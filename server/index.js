@@ -415,11 +415,16 @@ app.get('/api/admin/trackers/:id/qrcode.png', requireAdmin, async (req, res) => 
 
 // ---------- Admin-API Regatta (Wettfahrtleitung) ----------
 
+// system = Yardstick-Liste ('dsv' Standard, 'oesv', 'ch'); ohne Angabe wie bisher DSV.
 app.post('/api/admin/classes', requireAdmin, (req, res) => {
-  res.status(201).json({ class: regatta.addClass(req.body.name, req.body.yardstick) });
+  res.status(201).json({ class: regatta.addClass(req.body.name, req.body.yardstick, req.body.system || 'dsv') });
 });
 app.post('/api/admin/classes/import', requireAdmin, (req, res) => {
-  res.json(regatta.importClasses(req.body.text, !!req.body.replace));
+  res.json(regatta.importClasses(req.body.text, !!req.body.replace, req.body.system || 'dsv'));
+});
+// Zahl einer Klasse in einer Liste setzen oder (yardstick leer/null) entfernen
+app.patch('/api/admin/classes/:id', requireAdmin, (req, res) => {
+  res.json({ class: regatta.setClassYardstick(req.params.id, (req.body && req.body.system) || 'dsv', req.body ? req.body.yardstick : null) });
 });
 app.delete('/api/admin/classes/:id', requireAdmin, (req, res) => {
   regatta.deleteClass(req.params.id);
