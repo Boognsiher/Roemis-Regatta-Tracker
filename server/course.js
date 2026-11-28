@@ -310,11 +310,14 @@ function speedKn(pts) {
 
 /**
  * Live-Rangliste.
- * boats: [{ trackerId, name, sailNo, helm, className, yardstick, fixes }], race: { startTs, laps, minLapSeconds, endTs },
+ * boats: [{ trackerId, name, sailNo, helm, className, yardstick, fixes }], race: { startTs, laps, minLapSeconds, endTs, handicapFactor },
  * approxMarks: gezeichnete Bojenpunkte [{lat, lon}], now: Zeitpunkt (ms).
+ * handicapFactor: Faktor des Wertungssystems (DSV 100, ÖSV 600; ohne Angabe 100 wie bisher). yardstick null = Klasse hat keine Zahl im
+ * System der Wettfahrt: das Boot erscheint mit Fortschritt, aber ohne berechnete Zeit/Prognose und ohne Rang (noYardstick = true).
  */
 function liveRanking({ line, race, approxMarks, boats, now, options = {} }) {
   const o = { ...DEFAULTS, ...options };
+  const factor = race.handicapFactor > 0 ? race.handicapFactor : 100;
   const out = { updatedAt: now, elapsedSec: race.startTs == null ? null : Math.max(0, (now - race.startTs) / 1000), needsCourse: false, marks: [], lapLenM: null, totalM: null, entries: [], leaderId: null, foremostId: null };
   const pl = timing.prepareLine(line);
   if (!pl || race.startTs == null) return out;
@@ -336,6 +339,7 @@ function liveRanking({ line, race, approxMarks, boats, now, options = {} }) {
       status: 'NODATA', lapsDone: analysis.laps.length, lapNow: analysis.laps.length + 1, lapUncertain: false, marksDone: 0, progressM: 0, progressPct: 0, elapsedSec: null,
       correctedSec: null, projectedCorrectedSec: null, rank: null, gapCorrectedSec: null, gapM: null, speedKn: null, lastFixAgeSec: null
     };
+    if (!(b.yardstick > 0)) e.noYardstick = true;
     if (!pts.length) return e;
     const last = pts[pts.length - 1];
     e.lastFixAgeSec = Math.max(0, (now - last.t) / 1000);
@@ -345,7 +349,7 @@ function liveRanking({ line, race, approxMarks, boats, now, options = {} }) {
       e.lapsDone = race.laps;
       e.progressM = geo.totalLen;
       e.elapsedSec = analysis.elapsedSec;
-      e.correctedSec = timing.correctedSeconds(analysis.elapsedSec, b.yardstick);
+      e.correctedSec = timing.correctedSeconds(analysis.elapsedSec, b.yardstick, factor);   // null, wenn die Klasse keine Zahl im System hat
     } else if (last.t < race.startTs) {
       e.status = 'PRESTART';
     } else {
@@ -373,7 +377,7 @@ function liveRanking({ line, race, approxMarks, boats, now, options = {} }) {
       if (e.speedKn != null && e.headingDeg != null) e.vmgKn = Math.round(e.speedKn * Math.cos((angDiff(e.headingDeg, e.nextMark.bearingDeg) * Math.PI) / 180) * 10) / 10;
       const frac = geo.totalLen > 0 ? e.progressM / geo.totalLen : 0;
       if (frac >= o.minProgressFrac && e.elapsedSec >= o.minElapsedS) {
-        e.projectedCorrectedSec = timing.correctedSeconds((e.elapsedSec * geo.totalLen) / e.progressM, b.yardstick);
+        e.projectedCorrectedSec = timing.correctedSeconds((e.elapsedSec * geo.totalLen) / e.progressM, b.yardstick, factor);
       }
     }
     e.progressPct = geo.totalLen > 0 ? Math.min(100, (100 * e.progressM) / geo.totalLen) : 0;

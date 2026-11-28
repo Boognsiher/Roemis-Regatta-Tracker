@@ -180,7 +180,7 @@ Berechnung:
   Richtung Kursseite; jede Rueckkehr durch die Linie zaehlt eine Runde, die letzte ist das Ziel.
 - Durchgangszeit = lineare Interpolation zwischen den zwei GPS-Fixes beidseits der Linie. Zeitstempel sind
   GPS-Zeit (nicht die Handy-Uhr). Typische Genauigkeit bei 2s-Takt: unter 1-2 s; ausgewiesen als `±`.
-- Berechnete Zeit = gesegelte Zeit * 100 / Yardstick, Rang nach auf ganze Sekunden gerundeter Zeit
+- Berechnete Zeit = gesegelte Zeit * Faktor / Yardstick (Faktor je Wertungssystem, Standard DSV 100; siehe "Yardstick-Systeme"), Rang nach auf ganze Sekunden gerundeter Zeit
   (gleiche Zeit = gleicher Rang).
 - Wettfahrtleitung kann pro Boot korrigieren: Status (DNS/DNF/DSQ/OCS/RET/DNC), Zielzeit manuell,
   Zeitstrafe (Sekunden auf die berechnete Zeit), Bemerkung. Auffaelligkeiten (OCS-Verdacht, GPS-Luecke am
@@ -190,6 +190,34 @@ Berechnung:
 - Export: CSV pro Wettfahrt.
 
 Tests der Rechenlogik: `npm test`.
+
+### Yardstick-Systeme (Deutschland, Österreich, Schweiz, eigener Faktor)
+
+Berechnete Zeit = gesegelte Zeit × **Faktor** / Yardstickzahl. Pro Wettfahrt gilt **ein** Wertungssystem (nicht gemischt), gewählt beim Anlegen oder in der Wettfahrt-Karte (`/regatta.html`, Bereich 4):
+
+| System | Faktor (Vorbelegung) | Zahlenliste | Stand |
+|---|---|---|---|
+| DSV | 100 | Liste „DSV“ | DSV-Yardstickregeln 2026. Revierlisten haben Vorrang vor der DSV-Liste. |
+| Österreich (ÖSV) | 600 | Revier wählbar: „Österreich Tiefwasser“ (Standard) oder „Österreich Neusiedlersee“ | ÖSV Yardstick-Regulativ, Fassung 2024 – **Faktor 600 nicht gegen die aktuelle Quelle geprüft**. Revierlisten 2025 liegen vor, **Zahlen nicht gegen die Quelle geprüft**. |
+| Schweiz | 100 | Liste „Schweiz“ | **vorläufig**: Zahlenliste 2026 liegt vor (nicht gegen die Quelle geprüft), die **Formel aus dem Reglement (Swiss Sailing) ist nicht bestätigt**; Faktor 100 ist eine Annahme. Überall als „vorläufig“ gekennzeichnet. |
+| Eigener Faktor | frei (> 0) | jede Liste wählbar (Standard DSV) | – |
+
+- Ein fester Faktor ändert die **Rangfolge nicht**, nur die angezeigte berechnete Zeit. Unterschiedlich sind die Zahlenlisten.
+- **Fehlt einer Klasse die Zahl** des gewählten Systems, bekommt das Boot **keine berechnete Zeit und keinen Rang**, und im Ergebnis steht „Klasse X hat keine Yardstickzahl für …“. Es wird bewusst **nicht** auf eine andere Liste zurückgegriffen.
+- Ergebnisse, Live-Rangliste, Ranglisten-Feld auf der Karte, Best-of und CSV nennen das System (z. B. „Yardstick DSV, Faktor 100“). Eine Änderung des Systems rechnet alles neu.
+- Bestehende Wettfahrten ohne Angabe rechnen unverändert mit DSV / 100; bestehende Klassen (nur `yardstick`) gelten als Liste DSV.
+
+**Klassen mit mehreren Listen:** Jede Klasse kann eine Zahl je Liste haben (`yardsticks: { dsv, oesv, oesv_ns, ch }`, `oesv` = ÖSV Tiefwasser, `oesv_ns` = ÖSV Neusiedlersee; `yardstick` bleibt die DSV-Zahl für ältere Clients). In Bereich 1 die **Liste** wählen und importieren; Klassen mit gleichem Namen (Groß/Klein egal) werden ergänzt, nicht verdoppelt. Die Tabelle zeigt je Liste eine Spalte, Zahlen lassen sich dort direkt ändern (leer = entfernen). DSV-Zahlen werden wie bisher auf 30–400 geprüft; für die anderen Listen ist der Wertebereich nicht bekannt, dort gilt nur „> 0“.
+
+**DSV-Liste 2026 importieren:** Im Projekt liegen `docs/yardstick/yardstick-dsv-2026-auswahl.txt` (42 gängige Klassen) und `docs/yardstick/yardstick-dsv-2026-komplett.txt` (1985 Einträge), Format `Name;Zahl`. Inhalt der Datei in Bereich 1 einfügen, Liste „DSV“ wählen, „Liste importieren“.
+Quelle: DSV „Yardstickzahlen“ 2026 (PDF). Alle 1985 Zahlen wurden am 28.11.2026 gegen das PDF abgeglichen (keine Abweichung). Die Zusatzkennzeichen **A/B** hinter manchen Zahlen im PDF wurden **nicht** übernommen – ihre Bedeutung ist nicht bekannt (das PDF erklärt sie nicht). Bootstypen, die im PDF mehrfach vorkommen, tragen die Zusatzkennung (Kiel/Segel/Motor) in Klammern im Namen. **Revierlisten haben Vorrang** vor der DSV-Liste: wer eine Revierliste hat, importiert diese (oder ändert die betroffenen Zahlen in der Tabelle).
+
+**Listen Schweiz und Österreich importieren:** Im Projekt liegen außerdem `docs/yardstick/yardstick-ch-2026.txt` (1033 Klassen, Liste „Schweiz“), `docs/yardstick/yardstick-oesv-tiefwasser-2025.txt` (981, Liste „Österreich Tiefwasser“) und `docs/yardstick/yardstick-oesv-neusiedlersee-2025.txt` (658, Liste „Österreich Neusiedlersee“) – Import wie oben, jeweils die passende Liste wählen.
+Diese drei Listen kamen **ohne Quell-PDF** und sind **nicht gegen die Quelle geprüft**. Plausibilitätsprüfung (28.11.2026) über gleichnamige Klassen in der DSV-Liste: Schweiz im Median gleich groß wie DSV (Verhältnis 1,00; 31 Klassen), ÖSV Tiefwasser im Median das 6-Fache (6,00; 154 Klassen), Neusiedlersee 6,15 (67 Klassen) – passend zu Faktor 100 bzw. 600, aber **kein Beleg** für die Formeln. Ein automatischer Test importiert alle vier Listen und prüft, dass jede Zeile mit genau ihrer Zahl ankommt.
+
+**Testklassen bereinigen:** Auf dem Server stehen Testklassen („Laser SB3“ 85, „Musto“ 78, „Soling“ 100) – das sind **keine** offiziellen Werte. Bereinigen: Boote, die sie verwenden, auf die richtige Klasse umstellen (Bereich 2), dann die DSV-Liste mit Häkchen „Zahlen dieser Liste ersetzen“ importieren – unbenutzte Klassen ohne Zahl verschwinden dabei; übrige Testklassen mit ✕ löschen. Es gibt bewusst keine automatische Umbenennung.
+
+API: `POST /api/admin/classes/import` `{ text, replace, system }` (system = Liste `dsv` | `oesv` | `oesv_ns` | `ch`, Standard `dsv`); `POST /api/admin/classes` `{ name, yardstick, system }`; `PATCH /api/admin/classes/:id` `{ system, yardstick }` (leer = entfernen); Wettfahrt `POST/PATCH /api/admin/races` mit `handicap: { system: 'dsv'|'oesv'|'ch'|'custom', factor, list }` (`list` bei `oesv`: Revier `oesv` oder `oesv_ns`; bei `custom`: jede Liste; sonst ignoriert). `GET /api/regatta` liefert je Wettfahrt `handicap` (mit `label`, `provisional`, `note`) sowie `handicapSystems` und `yardstickLists`.
 
 ### Datenqualität
 

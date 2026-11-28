@@ -411,9 +411,13 @@ function analyzeBoat(pl, fixesRaw, { startTs, laps: totalLaps, minLapSeconds, en
   };
 }
 
-/** Berechnete Zeit (Sekunden) = gesegelte Zeit * 100 / Yardstick. */
-function correctedSeconds(elapsedSec, yardstick) {
-  return (elapsedSec * 100) / yardstick;
+/**
+ * Berechnete Zeit (Sekunden) = gesegelte Zeit * Faktor / Yardstick. Faktor je Wertungssystem (DSV 100, ÖSV 600, siehe handicap.js).
+ * Ohne gueltige Yardstickzahl (null: Klasse hat keine Zahl im gewaehlten System) gibt es keine berechnete Zeit - null statt einer erfundenen Zahl.
+ */
+function correctedSeconds(elapsedSec, yardstick, factor = 100) {
+  if (!(Number(yardstick) > 0) || elapsedSec == null) return null;
+  return (elapsedSec * factor) / yardstick;
 }
 
 /**
