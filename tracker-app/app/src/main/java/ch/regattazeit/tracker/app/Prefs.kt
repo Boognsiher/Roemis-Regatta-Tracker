@@ -1,6 +1,7 @@
 package ch.regattazeit.tracker.app
 
 import android.content.Context
+import ch.regattazeit.tracker.Registration
 import ch.regattazeit.tracker.TrackerLink
 
 /** Gespeicherte Einstellungen: der eingelesene Tracker-Link, der Name des Boots und ob der Tracker laufen soll (fuer den Neustart des Dienstes). */
@@ -22,9 +23,40 @@ object Prefs {
         // (28.11.2026) Vergleich mit der zuletzt benutzten Tracker-ID statt mit link(c): nach "Anderen Link einrichten" (clearLink) ist link(c) null,
         // dadurch blieb der Puffer des alten Boots stehen und wurde unter dem NEUEN Tracker hochgeladen.
         val oldId = sp(c).getString("trackerId", null)
-        if (oldId != null && oldId != link.trackerId) java.io.File(c.filesDir, QUEUE_FILE).delete()
-        sp(c).edit().putString("serverUrl", link.serverUrl).putString("trackerId", link.trackerId).putString("token", link.token)
+        val e = sp(c).edit()
+        if (oldId != null && oldId != link.trackerId) {
+            java.io.File(c.filesDir, QUEUE_FILE).delete()
+            clearRegistration(e)                                    // Registrierung gehoert zum alten Boot
+        }
+        e.putString("serverUrl", link.serverUrl).putString("trackerId", link.trackerId).putString("token", link.token)
             .remove("boatName").apply()
+    }
+
+    // ---- Boots-Registrierung (28.11.2026): Zwischenspeicher der Server-Angaben, damit die App sie auch ohne Netz anzeigt ----
+
+    /** Gespeicherte Registrierung als Kurztext ("SUI 12 · Hans · Laser (YS 113)") oder null. Die Wahrheit liegt auf dem Server. */
+    fun registrationSummary(c: Context): String? = sp(c).getString("regSummary", null)
+
+    fun registration(c: Context): Registration? {
+        val p = sp(c)
+        val sail = p.getString("regSail", null) ?: return null
+        val cls = p.getString("regClass", null) ?: return null
+        return Registration(sail, p.getString("regHelm", "") ?: "", cls)
+    }
+
+    fun setRegistration(c: Context, r: Registration?, summary: String?) {
+        val e = sp(c).edit()
+        if (r == null) clearRegistration(e)
+        else e.putString("regSail", r.sailNo).putString("regHelm", r.helm).putString("regClass", r.classId).putString("regSummary", summary)
+        e.apply()
+    }
+
+    /** "Ohne Registrierung weiter" (z. B. Training nur fuer die Live-Karte): Formular nicht erneut aufdraengen. */
+    fun registrationSkipped(c: Context): Boolean = sp(c).getBoolean("regSkipped", false)
+    fun setRegistrationSkipped(c: Context, v: Boolean) = sp(c).edit().putBoolean("regSkipped", v).apply()
+
+    private fun clearRegistration(e: android.content.SharedPreferences.Editor) {
+        e.remove("regSail").remove("regHelm").remove("regClass").remove("regSummary").remove("regSkipped")
     }
 
     /**

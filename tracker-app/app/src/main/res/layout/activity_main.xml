@@ -35,7 +35,15 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Tracker-Link einfügen oder den QR-Code aus dem Admin-Bereich scannen."
+                android:text="Schritt 1 von 2: Tracker verbinden"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Tracker-Link der Wettfahrtleitung einfügen oder den QR-Code scannen."
                 android:textSize="15sp" />
 
             <Button
@@ -61,6 +69,86 @@
                 android:text="Verbinden" />
         </LinearLayout>
 
+        <!-- Registrierung (28.11.2026): fester zweiter Schritt nach dem Verbinden, damit das Boot in die Wertung kommt -->
+        <LinearLayout
+            android:id="@+id/regGroup"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Schritt 2 von 2: Boot registrieren"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Nur registrierte Boote kommen in die Wertung. Die Angaben lassen sich später ändern."
+                android:textSize="15sp" />
+
+            <EditText
+                android:id="@+id/etSail"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:hint="Segelnummer (z. B. SUI 12)"
+                android:inputType="textCapCharacters"
+                android:maxLength="20"
+                android:minHeight="56dp" />
+
+            <EditText
+                android:id="@+id/etHelm"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Steuermann/-frau (freiwillig)"
+                android:inputType="textPersonName|textCapWords"
+                android:maxLength="60"
+                android:minHeight="56dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Klasse (Yardstick)"
+                android:textSize="13sp" />
+
+            <Spinner
+                android:id="@+id/spClass"
+                android:layout_width="match_parent"
+                android:layout_height="56dp" />
+
+            <TextView
+                android:id="@+id/tvRegMsg"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textColor="#C62828"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/btnRegSave"
+                android:layout_width="match_parent"
+                android:layout_height="64dp"
+                android:layout_marginTop="8dp"
+                android:text="Registrieren"
+                android:textSize="18sp" />
+
+            <Button
+                android:id="@+id/btnRegSkip"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:minHeight="48dp"
+                android:text="Ohne Registrierung weiter (nur Live-Karte, keine Wertung)"
+                android:textSize="13sp" />
+        </LinearLayout>
+
         <!-- Betrieb -->
         <LinearLayout
             android:id="@+id/runGroup"
@@ -68,6 +156,22 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
             android:orientation="vertical">
+
+            <!-- Registrierungs-Stand immer sichtbar ueber START: gruen = in der Wertung, rot = nicht registriert -->
+            <TextView
+                android:id="@+id/tvReg"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/btnRegEdit"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:minHeight="44dp"
+                android:text="Registrierung ändern"
+                android:textSize="13sp" />
 
             <Button
                 android:id="@+id/btnToggle"

@@ -3,11 +3,12 @@
 Stark vereinfachte reine Tracker-App: sendet die GPS-Position des Handys im Hintergrund an den Regatta-Server. Keine Karte, keine Wertung – die Ansicht gibt es im Browser (Knopf „Karte im Browser öffnen“).
 
 ## Bedienung
-1. Tracker-Link der Wettfahrtleitung (`https://regattazeit.ch/t/<id>?token=…`) einfügen oder QR-Code scannen.
-2. START drücken, Standort erlauben, Akku-Optimierung ausschalten (einmaliger Hinweis).
-3. Läuft als Vordergrunddienst (Benachrichtigung mit „Stopp“), auch bei ausgeschaltetem Bildschirm. Ohne Netz wird gepuffert (max. 20 000 Positionen) und nachgesendet.
+1. **Verbinden:** Tracker-Link der Wettfahrtleitung (`https://regattazeit.ch/t/<id>?token=…`) einfügen oder QR-Code scannen.
+2. **Boot registrieren:** Segelnummer, Steuermann/-frau (freiwillig) und Klasse wählen – die Klassen kommen vom Server. Nur registrierte Boote kommen in die Wertung. „Ohne Registrierung weiter“ ist für Training möglich; dann steht über START rot „Nicht registriert“. Ändern jederzeit über „Registrierung ändern“; Änderungen der Wettfahrtleitung im Admin-Bereich übernimmt die App beim nächsten Öffnen.
+3. START drücken, Standort erlauben, Akku-Optimierung ausschalten (einmaliger Hinweis).
+4. Läuft als Vordergrunddienst (Benachrichtigung mit „Stopp“), auch bei ausgeschaltetem Bildschirm. Ohne Netz wird gepuffert (max. 20 000 Positionen) und nachgesendet.
 
-Server-Schnittstelle: `POST /api/trackers/:id/positions` mit `Authorization: Bearer <token>`.
+Server-Schnittstellen (alle mit `Authorization: Bearer <token>`): `POST /api/trackers/:id/positions`, `GET /api/regatta` (Klassen, Registrierungen), `PUT /api/trackers/:id/registration`.
 
 ## Aufbau
 - `core/` – reine Kotlin-Logik (Link, Fix, Warteschlange, Uploader), ohne Android. Test: `cd core && gradle selfTest` (7 Tests).

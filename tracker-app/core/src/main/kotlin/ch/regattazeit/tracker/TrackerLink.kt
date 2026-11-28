@@ -40,6 +40,12 @@ data class TrackerLink(val serverUrl: String, val trackerId: String, val token: 
     /** Adresse der Tracker-Daten (Name usw.), mit dem Tracker-Token abrufbar. */
     val infoUrl: String get() = "$serverUrl/api/trackers/$trackerId"
 
+    /** Klassen und Registrierungen der Regatta (GET, mit dem Tracker-Token lesbar). */
+    val regattaUrl: String get() = "$serverUrl/api/regatta"
+
+    /** Boots-Registrierung dieses Trackers (PUT mit Segelnummer, Steuermann, Klasse). */
+    val registrationUrl: String get() = "$serverUrl/api/trackers/$trackerId/registration"
+
     /** Live-Karte im Browser (die App selbst zeigt keine Karte). */
     val mapUrl: String get() = "$serverUrl/index.html"
 }
