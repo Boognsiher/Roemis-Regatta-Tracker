@@ -28,6 +28,14 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- (28.11.2026) Tracker-Link antippen (WhatsApp, Mail, SMS) oeffnet direkt die App. autoVerify: Android prueft
+                 https://regattazeit.ch/.well-known/assetlinks.json - ohne diese Bestaetigung oeffnet Android 12+ den Link im Browser. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="regattazeit.ch" android:pathPrefix="/t/" />
+            </intent-filter>
         </activity>
 
         <service
