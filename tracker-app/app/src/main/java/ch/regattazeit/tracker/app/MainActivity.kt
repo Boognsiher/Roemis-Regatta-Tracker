@@ -12,6 +12,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.ArrayAdapter
@@ -60,7 +62,10 @@ class MainActivity : Activity() {
     private lateinit var btnRegSkip: Button
     private lateinit var tvReg: TextView
     private lateinit var btnRegEdit: Button
-    private var classes: List<BoatClass> = emptyList()
+    private var classes: List<BoatClass> = emptyList()          // alle Klassen vom Server
+    private var shownClasses: List<BoatClass> = emptyList()     // davon in der Auswahl angezeigt (Suchtreffer)
+    private lateinit var etClassQuery: EditText
+    private lateinit var tvClassHint: TextView
     private var regEditing = false        // Formular von Hand geoeffnet ("Registrierung aendern")
     private var regBusy = false           // Laden/Speichern laeuft
     private var regOffline = false        // letzter Abgleich mit dem Server ging nicht (Anzeige = zwischengespeicherter Stand)
@@ -107,7 +112,14 @@ class MainActivity : Activity() {
         btnRegSkip = findViewById(R.id.btnRegSkip)
         tvReg = findViewById(R.id.tvReg)
         btnRegEdit = findViewById(R.id.btnRegEdit)
-        setClassChoices(emptyList(), null)
+        etClassQuery = findViewById(R.id.etClassQuery)
+        tvClassHint = findViewById(R.id.tvClassHint)
+        etClassQuery.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) { setClassChoices(currentFormClass()) }
+        })
+        setClassChoices(null)
         btnRegSave.setOnClickListener { saveRegistration() }
         btnRegSkip.setOnClickListener {
             // Beim Aendern einer bestehenden Registrierung ist das "Abbrechen"; sonst bewusst ohne Wertung weiter.
@@ -186,7 +198,7 @@ class MainActivity : Activity() {
                     val typedClass = currentFormClass()        // VOR dem Austausch der Liste lesen (Index passt nur zur alten Liste)
                     classes = info.classes
                     Prefs.setRegistration(this, info.mine, info.mine?.summary(info.classes))
-                    setClassChoices(info.classes, if (regEditing || info.mine == null) typedClass ?: info.mine?.classId else info.mine.classId)
+                    setClassChoices(if (regEditing || info.mine == null) typedClass ?: info.mine?.classId else info.mine.classId)
                     fillForm(info.mine, force = false)
                     tvRegMsg.text = if (info.classes.isEmpty()) "Die Wettfahrtleitung hat noch keine Klassen angelegt - bitte dort melden oder ohne Registrierung weiter." else ""
                 }.onFailure { e ->
@@ -207,19 +219,33 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Aktuell gewaehlte Klasse im Formular (null = "Klasse waehlen"). */
+    /** Aktuell gewaehlte Klasse im Formular (null = "Klasse waehlen"). Index bezieht sich auf die angezeigten Klassen (Suchtreffer). */
     private fun currentFormClass(): String? {
         val i = spClass.selectedItemPosition
-        return if (i > 0 && i - 1 < classes.size) classes[i - 1].id else null
+        return if (i > 0 && i - 1 < shownClasses.size) shownClasses[i - 1].id else null
     }
 
-    private fun setClassChoices(list: List<BoatClass>, selectId: String?) {
-        val labels = listOf(if (list.isEmpty()) "Keine Klassen geladen" else "Klasse wählen …") + list.map { it.label }
+    /**
+     * Auswahl neu fuellen: alle Klassen, gefiltert durch das Suchfeld (28.11.2026: mit vollstaendigen Yardstick-Listen sind es Tausende -
+     * ohne Suche auf dem Handy nicht bedienbar). selectId bleibt immer in der Liste und gewaehlt.
+     */
+    private fun setClassChoices(selectId: String?) {
+        val query = etClassQuery.text.toString()
+        val (shown, total) = BoatClass.filter(classes, query, selectId)
+        shownClasses = shown
+        val labels = listOf(if (classes.isEmpty()) "Keine Klassen geladen" else "Klasse wählen …") + shown.map { it.label }
         val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, labels)
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         spClass.adapter = adapter
-        val idx = list.indexOfFirst { it.id == selectId }
+        val idx = shown.indexOfFirst { it.id == selectId }
         spClass.setSelection(if (idx >= 0) idx + 1 else 0)
+        tvClassHint.text = when {
+            classes.isEmpty() -> ""
+            query.isBlank() -> if (total > BoatClass.MAX_SHOWN) "$total Klassen – Namen eintippen zum Suchen" else ""
+            total == 0 -> "Keine Klasse gefunden – anders schreiben oder bei der Wettfahrtleitung melden"
+            total > BoatClass.MAX_SHOWN -> "$total Treffer – genauer suchen"
+            else -> "$total Treffer"
+        }
     }
 
     /** Formular mit einer Registrierung fuellen; ohne force nur, wenn noch nichts eingetippt ist (Eingaben nicht ueberschreiben). */
@@ -227,8 +253,7 @@ class MainActivity : Activity() {
         if (r == null) return
         if (force || etSail.text.isBlank()) etSail.setText(r.sailNo)
         if (force || etHelm.text.isBlank()) etHelm.setText(r.helm)
-        val idx = classes.indexOfFirst { it.id == r.classId }
-        if (idx >= 0 && (force || spClass.selectedItemPosition == 0)) spClass.setSelection(idx + 1)
+        if (classes.any { it.id == r.classId } && (force || spClass.selectedItemPosition == 0)) setClassChoices(r.classId)
     }
 
     private fun saveRegistration() {

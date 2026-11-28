@@ -98,7 +98,9 @@ function addClass(name, yardstick, list = 'dsv') {
   name = String(name || '').trim().slice(0, 60);
   if (!name) throw httpError(400, 'Klassenname fehlt');
   checkYardstick(ys, list);
-  const existing = state.classes.find((c) => c.name.toLowerCase() === name.toLowerCase());
+  // Auch zusammengelegte Namen (aliases) treffen: sonst legt der naechste Import derselben Liste "J/70" wieder als eigene Klasse an
+  const lower = name.toLowerCase();
+  const existing = state.classes.find((c) => c.name.toLowerCase() === lower || (c.aliases || []).some((a) => a.toLowerCase() === lower));
   if (existing) {
     setListValue(existing, list, ys);
     save();
@@ -170,6 +172,68 @@ function deleteClass(id) {
   state.classes = state.classes.filter((c) => c.id !== id);
   if (state.classes.length === before) throw httpError(404, 'Klasse unbekannt');
   save();
+}
+
+/**
+ * Klassen von Hand zusammenlegen (28.11.2026): dieselbe Klasse heisst in den Listen oft verschieden ("J 70 OD" DSV, "J/70" ÖSV, "J70" CH).
+ * Bewusst KEIN automatisches Zusammenfuehren nach aehnlichen Namen - das waere Raten; die Wettfahrtleitung entscheidet.
+ * target behaelt Namen und Id; von den Quellen kommen die Zahlen der Listen, in denen target keine hat, ihre Namen als aliases (damit ein
+ * erneuter Import sie wieder trifft) und ihre Boote. Widersprechen sich Zahlen derselben Liste, wird abgebrochen (Wettfahrtleitung gleicht
+ * erst an) - sonst ginge eine Zahl still verloren.
+ * Freigegebene Wettfahrten bleiben unveraendert (eingefrorene Teilnehmerliste, siehe freezeRace). Nicht freigegebene Wettfahrten mit
+ * automatischer Start-Erkennung: der erkannte Start der Quelle geht auf target ueber; sind beide Klassen dort getrennt gestartet, wird
+ * abgebrochen (sonst bekaemen die Boote der Quelle still eine andere Startzeit).
+ */
+function mergeClasses(targetId, sourceIds) {
+  const target = state.classes.find((c) => c.id === targetId);
+  if (!target) throw httpError(404, 'Klasse unbekannt');
+  const ids = [...new Set((Array.isArray(sourceIds) ? sourceIds : [sourceIds]).map(String))].filter((id) => id !== targetId);
+  if (!ids.length) throw httpError(400, 'Keine weitere Klasse zum Zusammenlegen gewählt');
+  const sources = ids.map((id) => state.classes.find((c) => c.id === id) || (() => { throw httpError(404, `Klasse unbekannt: ${id}`); })());
+  const all = [target, ...sources];
+
+  const conflicts = [];
+  for (const l of Object.keys(handicap.LISTS)) {
+    const vals = all.map((c) => ({ c, v: handicap.yardstickFor(c, l) })).filter((x) => x.v != null);
+    if (new Set(vals.map((x) => x.v)).size > 1) conflicts.push(`${handicap.LISTS[l].label}: ${vals.map((x) => `${x.c.name} ${x.v}`).join(', ')}`);
+  }
+  if (conflicts.length) throw httpError(409, `Zahlen widersprechen sich (${conflicts.join('; ')}) - erst angleichen, dann zusammenlegen`);
+
+  const open = state.races.filter((r) => !r.official);
+  for (const r of open) {
+    const starts = r.classStarts || {};
+    const started = all.filter((c) => starts[c.id]);
+    if (new Set(started.map((c) => starts[c.id].ts)).size > 1) {
+      throw httpError(409, `In der Wettfahrt "${r.name}" sind ${started.map((c) => c.name).join(' und ')} getrennt gestartet - erst dort die Starts klären`);
+    }
+  }
+
+  for (const s of sources) {
+    for (const l of Object.keys(handicap.LISTS)) {
+      const v = handicap.yardstickFor(s, l);
+      if (v != null && handicap.yardstickFor(target, l) == null) setListValue(target, l, v);
+    }
+  }
+  const aliases = new Set(target.aliases || []);
+  for (const s of sources) [s.name, ...(s.aliases || [])].forEach((n) => { if (n.toLowerCase() !== target.name.toLowerCase()) aliases.add(n); });
+  target.aliases = [...aliases].sort((a, b) => a.localeCompare(b, 'de'));
+
+  let boatsMoved = 0;
+  for (const b of Object.values(state.boats)) if (ids.includes(b.classId)) { b.classId = target.id; boatsMoved += 1; }
+  for (const r of open) {
+    for (const key of ['classStarts', 'classEnds']) {
+      const m = r[key];
+      if (!m) continue;
+      for (const id of ids) {
+        if (m[id] && !m[target.id]) m[target.id] = m[id];
+        delete m[id];
+      }
+    }
+    liveCache.delete(r.id);
+  }
+  state.classes = state.classes.filter((c) => !ids.includes(c.id));
+  save();
+  return { class: target, merged: sources.map((s) => s.name), boatsMoved };
 }
 
 // ---------- Boote ----------
@@ -668,9 +732,50 @@ function setOfficial(id, official) {
   if (official && race.startTs == null) throw httpError(400, 'Wettfahrt hat keinen Start');
   race.official = !!official;
   race.officialAt = official ? Date.now() : null;
+  // Freigeben friert Teilnehmer, Klassen und Yardstickzahlen ein; Zuruecknehmen loest das (beim erneuten Freigeben gilt der dann aktuelle Stand)
+  if (race.official) freezeRace(race); else delete race.frozen;
   save();
   return race;
 }
+
+/**
+ * Teilnehmerliste einer Wettfahrt einfrieren (28.11.2026): je Tracker Segelnummer, Steuermann, Klasse und die Yardstickzahl der Liste der
+ * Wettfahrt. Grund: ÖSV-Regulativ und Swiss-Sailing-Reglement verlangen dieselbe Zahl fuer die ganze Serie bzw. Saison - und ein
+ * freigegebenes Ergebnis darf sich nicht aendern, nur weil spaeter jemand eine Zahl korrigiert, eine Liste neu importiert, ein Boot
+ * umregistriert oder Klassen zusammenlegt. Vorher rechnete auch eine freigegebene Wettfahrt immer mit den aktuellen Zahlen.
+ * Eine Serie (mehrere Wettfahrten mit gemeinsamer Zahl) gibt es im System nicht; eingefroren wird je Wettfahrt beim Freigeben.
+ */
+function freezeRace(race) {
+  const list = handicap.normalize(race.handicap).list;
+  const boats = {};
+  for (const [trackerId, b] of Object.entries(state.boats)) {
+    const cls = state.classes.find((c) => c.id === b.classId);
+    if (!store.getTracker(trackerId) || !cls) continue;
+    boats[trackerId] = { sailNo: b.sailNo, helm: b.helm, classId: cls.id, className: cls.name, yardstick: handicap.yardstickFor(cls, list) };
+  }
+  race.frozen = { at: Date.now(), boats };
+}
+
+/**
+ * Teilnehmer einer Wettfahrt: freigegeben = eingefrorene Liste, sonst die aktuelle Registrierung mit den aktuellen Zahlen.
+ * Je Eintrag { trackerId, sailNo, helm, classId, className, yardstick, yardstickNow } (yardstickNow nur bei eingefrorenen: heutige Zahl).
+ */
+function roster(race) {
+  const list = handicap.normalize(race.handicap).list;
+  const now = (classId) => handicap.yardstickFor(state.classes.find((c) => c.id === classId), list);
+  if (race.official && race.frozen) {
+    return Object.entries(race.frozen.boats).filter(([id]) => store.getTracker(id))
+      .map(([trackerId, f]) => ({ trackerId, ...f, yardstickNow: now(f.classId) }));
+  }
+  return Object.entries(state.boats).map(([trackerId, b]) => {
+    const cls = state.classes.find((c) => c.id === b.classId);
+    return cls && store.getTracker(trackerId) ? { trackerId, sailNo: b.sailNo, helm: b.helm, classId: cls.id, className: cls.name, yardstick: handicap.yardstickFor(cls, list) } : null;
+  }).filter(Boolean);
+}
+
+// Bestand: vor dem 28.11.2026 freigegebene Wettfahrten haben noch keine eingefrorene Liste - jetzt mit dem aktuellen Stand nachholen
+// (genau die Zahlen, mit denen sie bisher angezeigt wurden), damit sie sich ab jetzt nicht mehr aendern.
+if (state.races.some((r) => r.official && !r.frozen)) { for (const r of state.races) if (r.official && !r.frozen) freezeRace(r); save(); }
 
 // ---------- Auswertung ----------
 
@@ -688,7 +793,7 @@ function computeResults(race, now = Date.now()) {
     race: {
       id: race.id, name: race.name, laps: race.laps, startTs: race.startTs,
       official: race.official, officialAt: race.officialAt || null, auto: !!race.auto, classes: race.auto ? autoClasses(race) : [],
-      handicap: hc
+      handicap: hc, frozenAt: race.official && race.frozen ? race.frozen.at : null
     },
     entries: []
   };
@@ -700,10 +805,10 @@ function computeResults(race, now = Date.now()) {
   const finishPl = finishLine ? timing.prepareLine(finishLine) : null;
   const entries = [];
   const meta = [];
-  for (const [trackerId, boat] of Object.entries(state.boats)) {
+  for (const boat of roster(race)) {
+    const { trackerId } = boat;
     const tracker = store.getTracker(trackerId);
-    const cls = state.classes.find((c) => c.id === boat.classId);
-    if (!tracker || !cls) continue;
+    const cls = { id: boat.classId, name: boat.className };
     const ov = race.overrides[trackerId] || {};
     const cStart = classStart(race, cls.id);                       // Startzeit dieser Klasse (null = Klasse noch nicht gestartet)
     const cEnd = cStart == null ? null : classCutoffTs(race, cStart);
@@ -765,7 +870,9 @@ function computeResults(race, now = Date.now()) {
 
     // Zahl aus der Liste des Wertungssystems der Wettfahrt. Fehlt sie: keine berechnete Zeit, kein Rang, deutliche Warnung -
     // bewusst kein Zurueckfallen auf eine andere Liste (das wuerde Boote nach unterschiedlichen Massstaeben werten, ohne dass es auffaellt).
-    const ys = handicap.yardstickFor(cls, hc.list);
+    // Freigegeben: Zahl vom Zeitpunkt der Freigabe (eingefroren); weicht die heutige ab, steht das als Hinweis dabei
+    const ys = boat.yardstick;
+    if ('yardstickNow' in boat && boat.yardstickNow !== ys) warnings.push(`Yardstickzahl beim Freigeben eingefroren: ${ys ?? 'keine'} (heute in der Liste: ${boat.yardstickNow ?? 'keine'})`);
     if (ys == null) warnings.push(`Klasse ${cls.name} hat keine Yardstickzahl für ${hc.listLabel} - keine berechnete Zeit, bitte Zahl in der Yardstick-Liste ergänzen`);
     let correctedSec = null;
     if (status === 'FIN' && elapsedSec != null && ys != null) {
@@ -940,10 +1047,10 @@ function raceView(id, { max = 3000, now = Date.now() } = {}) {
   if (race.startTs == null) return out;
   const to = Math.min(now, (raceEnd(race) || race.startTs + cutoffMs) + 5 * 60000);
   out.window = { from: race.startTs - 15 * 60000, to };
-  for (const b of raceBoats()) {
+  for (const b of roster(race)) {
     const tracker = store.getTracker(b.trackerId);
-    const cls = state.classes.find((c) => c.id === b.classId);
-    const boat = state.boats[b.trackerId];
+    const cls = { name: b.className };
+    const boat = b;
     const start = classStart(race, b.classId) ?? race.startTs;
     const from = start - 15 * 60000;
     const pts = timing.normalizeFixes(store.readHistoryCached(b.trackerId).filter((f) => f.ts >= from && f.ts <= to));   // ohne schlechte Genauigkeit und Rauschen
@@ -1117,7 +1224,7 @@ module.exports = {
   exportSelection, computeLive, getLive, getLiveAt, raceView, raceStats, isRunning, runningRaces,
   flush, state, STATUS_CODES, httpError, publicState,
   setCourse, setFinishLine, setLiveCourse, resolveFinishLine, applyGeometry, raceEnd, windowFixes,
-  addClass, importClasses, setClassYardstick, deleteClass, registerBoat, unregisterBoat, setLine,
+  addClass, importClasses, setClassYardstick, deleteClass, mergeClasses, registerBoat, unregisterBoat, setLine,
   getRace, tickAuto, createRace, updateRace, deleteRace, startRace, clearStart, setOverride, setOfficial,
   computeResults, toCsv
 };

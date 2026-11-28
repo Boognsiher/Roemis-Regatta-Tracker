@@ -191,15 +191,23 @@
     btn: document.getElementById('reg-btn'),
     msg: document.getElementById('reg-msg')
   };
+  // Klassenauswahl mit Suchfeld (lange Yardstick-Listen); Klassen ohne DSV-Zahl ohne "YS" - welche Liste gilt, entscheidet die Wettfahrt
+  let classes = [];
+  const q = document.getElementById('reg-class-q');
+  const qHint = document.getElementById('reg-class-hint');
+  const clsLabel = (c) => `${c.name}${c.yardstick != null ? ` (YS ${c.yardstick})` : ''}`;
+  const refill = (selectedId) => {
+    const r = ClassFilter.fill(reg.cls, classes, { query: q.value, selectedId, label: clsLabel });
+    qHint.textContent = ClassFilter.hint(r, q.value);
+  };
+  q.addEventListener('input', () => refill(reg.cls.value));
   fetch('/api/regatta', { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json()).then((data) => {
-    reg.cls.innerHTML = '<option value="">Klasse waehlen...</option>' + data.classes
-      // Klassen ohne DSV-Zahl (z. B. nur ÖSV-Liste) ohne "YS undefined"; welche Liste gilt, entscheidet die Wettfahrt
-      .map((c) => `<option value="${c.id}">${c.name}${c.yardstick != null ? ` (YS ${c.yardstick})` : ''}</option>`).join('');
+    classes = data.classes;
     const mine = data.boats[id];
+    refill(mine ? mine.classId : '');
     if (mine) {
       reg.sail.value = mine.sailNo;
       reg.helm.value = mine.helm;
-      reg.cls.value = mine.classId;
       reg.msg.textContent = 'Registriert';
     }
   }).catch(() => {});

@@ -68,7 +68,9 @@ object Net {
             val classes = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
                 val o = arr!!.optJSONObject(i) ?: return@mapNotNull null
                 val id = o.optString("id")
-                if (id.isBlank()) null else BoatClass(id, o.optString("name", id), o.optDouble("yardstick", 100.0))
+                // Ohne DSV-Zahl (Klasse nur in ÖSV- oder Schweizer Liste) null statt einer erfundenen 100
+                val ys = if (o.has("yardstick") && !o.isNull("yardstick")) o.optDouble("yardstick").takeIf { !it.isNaN() } else null
+                if (id.isBlank()) null else BoatClass(id, o.optString("name", id), ys)
             }.sortedBy { it.name.lowercase() }
             val mine = json.optJSONObject("boats")?.optJSONObject(link.trackerId)?.let {
                 Registration(it.optString("sailNo"), it.optString("helm"), it.optString("classId"))

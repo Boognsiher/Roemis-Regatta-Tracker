@@ -111,10 +111,27 @@
                 android:maxLength="60"
                 android:minHeight="56dp" />
 
-            <TextView
+            <!-- Suche in der Klassenliste (bei vollstaendigen Yardstick-Listen Tausende Eintraege) -->
+            <EditText
+                android:id="@+id/etClassQuery"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
+                android:hint="Klasse suchen (z. B. ilca 7, optimist, j70)"
+                android:inputType="text"
+                android:imeOptions="actionSearch"
+                android:minHeight="56dp" />
+
+            <TextView
+                android:id="@+id/tvClassHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textSize="13sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
                 android:text="Klasse (Yardstick)"
                 android:textSize="13sp" />
 

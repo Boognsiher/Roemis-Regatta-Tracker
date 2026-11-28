@@ -64,13 +64,24 @@
     const ch = systems().find((s) => s.id === 'ch');
     $('ys-ch-note').style.display = keep === 'ch' && ch && ch.note ? 'block' : 'none';
     $('ys-ch-note').textContent = ch && ch.note ? `Schweiz: ${ch.note}` : '';
-    if (!regatta.classes.length) { $('ys-list').innerHTML = 'Noch keine Klassen.'; return; }
+    if (!regatta.classes.length) { $('ys-list').innerHTML = 'Noch keine Klassen.'; $('ys-count').textContent = ''; return; }
+    // Suchfeld ueber der Tabelle: bei vollstaendigen Listen (Tausende Klassen) hoechstens 200 Zeilen zeigen, sonst wird die Seite traege
+    const query = $('ys-filter').value;
+    const hits = regatta.classes.filter((c) => ClassFilter.matchesClass(c, query));
+    const rows = hits.slice(0, 200);
+    $('ys-count').textContent = `${regatta.classes.length} Klassen` + (query ? `, ${hits.length} Treffer` : '') + (hits.length > rows.length ? ` - ${rows.length} angezeigt, genauer suchen` : '');
     // Tabelle: je Liste eine Spalte; Zahl direkt aendern (Enter/Verlassen speichert, leer = entfernen)
     $('ys-list').innerHTML = `<table class="results"><thead><tr><th>Klasse</th>${lists().map((l) => `<th>${esc(listLabel(l.id))}</th>`).join('')}<th></th></tr></thead><tbody>
-      ${regatta.classes.map((c) => `<tr data-cls="${esc(c.id)}"><td>${esc(c.name)}</td>
+      ${rows.map((c) => `<tr data-cls="${esc(c.id)}"><td><label style="margin:0;font-weight:normal"><input type="checkbox" class="ys-pick" ${picked.has(c.id) ? 'checked' : ''} /> ${esc(c.name)}</label>${(c.aliases || []).length ? `<div class="hint">auch: ${esc(c.aliases.join(', '))}</div>` : ''}</td>
         ${lists().map((l) => `<td><input type="number" step="any" class="ys-cell" data-list="${esc(l.id)}" value="${ysOf(c, l.id) ?? ''}" placeholder="–" style="width:80px" /></td>`).join('')}
         <td><a href="#" data-del="${esc(c.id)}" title="Klasse loeschen" style="color:var(--danger);text-decoration:none">✕</a></td></tr>`).join('')}
       </tbody></table>`;
+    $('ys-list').querySelectorAll('.ys-pick').forEach((cb) => cb.addEventListener('change', () => {
+      const id = cb.closest('tr').dataset.cls;
+      if (cb.checked) picked.add(id); else picked.delete(id);
+      renderMerge();
+    }));
+    renderMerge();
     $('ys-list').querySelectorAll('[data-del]').forEach((a) => a.addEventListener('click', guard(async (e) => {
       e.preventDefault();
       await api(`/api/admin/classes/${a.dataset.del}`, 'DELETE');
@@ -89,7 +100,32 @@
       if (cls) { cls.yardsticks = { ...(cls.yardsticks || {}) }; if (inp.value === '') delete cls.yardsticks[inp.dataset.list]; else cls.yardsticks[inp.dataset.list] = Number(inp.value); }
     })));
   }
+  // ---------- Klassen zusammenlegen (gleiche Klasse, verschiedene Namen in den Listen) ----------
+  // Bewusst von Hand: die Wettfahrtleitung markiert die Klassen (auch ueber mehrere Suchen hinweg) und waehlt, welcher Name bleibt.
+  const picked = new Set();
+  function renderMerge() {
+    for (const id of [...picked]) if (!regatta.classes.some((c) => c.id === id)) picked.delete(id);
+    const box = $('ys-merge');
+    if (picked.size < 2) {
+      box.innerHTML = picked.size ? '<span class="hint">1 Klasse markiert - mindestens eine weitere markieren, um sie zusammenzulegen.</span>' : '';
+      return;
+    }
+    const cls = [...picked].map((id) => regatta.classes.find((c) => c.id === id));
+    box.innerHTML = `<div class="row"><span>${cls.length} Klassen markiert. Name behalten:</span>
+      <select id="ys-merge-target">${cls.map((c) => `<option value="${esc(c.id)}">${esc(c.name)} (${esc(ysSummary(c))})</option>`).join('')}</select>
+      <button id="ys-merge-go" class="secondary">Zusammenlegen</button> <a href="#" id="ys-merge-clear">Markierung aufheben</a></div>
+      <p class="hint">Die anderen Namen bleiben als Alias erhalten (ein erneuter Import trifft sie). Zahlen derselben Liste muessen gleich sein; Boote wechseln mit. Freigegebene Wettfahrten bleiben unveraendert.</p>`;
+    $('ys-merge-clear').addEventListener('click', (e) => { e.preventDefault(); picked.clear(); renderClasses(); });
+    $('ys-merge-go').addEventListener('click', guard(async () => {
+      const target = $('ys-merge-target').value;
+      const r = await api(`/api/admin/classes/${target}/merge`, 'POST', { from: [...picked].filter((id) => id !== target) });
+      $('ys-msg').textContent = `${r.merged.join(', ')} in ${r.class.name} zusammengelegt` + (r.boatsMoved ? `, ${r.boatsMoved} Boot(e) umgestellt` : '');
+      picked.clear();
+      await load();
+    }));
+  }
   $('ys-sys').addEventListener('change', renderClasses);
+  $('ys-filter').addEventListener('input', renderClasses);
   $('ys-import').addEventListener('click', guard(async () => {
     const system = $('ys-sys').value || 'dsv';
     const r = await api('/api/admin/classes/import', 'POST', { text: $('ys-text').value, replace: $('ys-replace').checked, system });
@@ -149,21 +185,27 @@
   const boatDraft = {};
   function renderBoats() {
     if (!trackers.length) { $('boats').innerHTML = '<p class="hint">Noch keine Tracker angelegt.</p>'; return; }
-    const opts = (sel) => '<option value="">–</option>' + regatta.classes
-      .map((c) => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.name)} (${esc(ysSummary(c))})</option>`).join('');
+    // Klassenauswahl mit Suchfeld je Boot (siehe js/classfilter.js): bei vollstaendigen Listen sind es Tausende Klassen
+    const clsLabel = (c) => `${c.name} (${ysSummary(c)})`;
     $('boats').innerHTML = trackers.map((t) => {
       const b = { ...(regatta.boats[t.id] || {}), ...(boatDraft[t.id] || {}) };
       return `<div class="row" data-id="${t.id}">
         <div style="min-width:130px;font-weight:600"><span class="boat-dot" style="display:inline-block;width:10px;height:10px;background:${t.color};margin-right:6px"></span>${esc(t.name)}</div>
         <div class="field"><label>Segelnr.</label><input type="text" class="sail" value="${esc(b.sailNo)}" style="width:90px" /></div>
         <div class="field"><label>Steuermann</label><input type="text" class="helm" value="${esc(b.helm)}" style="width:150px" /></div>
-        <div class="field"><label>Klasse</label><select class="cls">${opts(b.classId)}</select></div>
+        <div class="field"><label>Klasse suchen</label><input type="search" class="cls-q" placeholder="z. B. ilca 7" autocomplete="off" style="width:130px" /><span class="hint cls-hint"></span></div>
+        <div class="field"><label>Klasse</label><select class="cls" data-sel="${esc(b.classId || '')}"></select></div>
         <button class="secondary save">Speichern</button>
         ${b.classId ? '<button class="danger unreg">Abmelden</button>' : ''}
       </div>`;
     }).join('');
     $('boats').querySelectorAll('.row').forEach((row) => {
       const id = row.dataset.id;
+      const sel = row.querySelector('.cls');
+      const q = row.querySelector('.cls-q');
+      const refill = (selectedId) => { row.querySelector('.cls-hint').textContent = ClassFilter.hint(ClassFilter.fill(sel, regatta.classes, { query: q.value, selectedId, label: clsLabel, placeholder: '–' }), q.value); };
+      refill(sel.dataset.sel);
+      q.addEventListener('input', () => refill(sel.value));
       const remember = () => { boatDraft[id] = { sailNo: row.querySelector('.sail').value, helm: row.querySelector('.helm').value, classId: row.querySelector('.cls').value }; };
       row.querySelectorAll('input,select').forEach((el) => { el.addEventListener('input', remember); el.addEventListener('change', remember); });
       row.querySelector('.save').addEventListener('click', guard(async () => {
@@ -590,6 +632,7 @@
     const footer = `<div class="row" style="margin-top:0.6rem">
         ${started ? `<button class="${r.official ? 'secondary' : ''} official-toggle">${r.official ? 'Freigabe zuruecknehmen' : 'Ergebnis offiziell freigeben'}</button>
         <a href="/api/races/${r.id}/results.csv" style="color:var(--accent)">CSV</a>` : ''}
+        ${res && res.race && res.race.frozenAt ? `<span class="hint">Teilnehmer und Yardstickzahlen eingefroren seit ${esc(new Date(res.race.frozenAt).toLocaleString('de-CH'))}</span>` : ''}
       </div>`;
     return `<div class="card" data-race="${r.id}" style="background:var(--panel-2)">${head}${controls}${settings}${table}${footer}${links}</div>`;
   }
@@ -666,7 +709,8 @@
       on('.race-del', async () => { if (confirm('Wettfahrt wirklich loeschen?')) { await api(`/api/admin/races/${id}`, 'DELETE'); await load(); } });
       on('.official-toggle', async () => {
         const r = regatta.races.find((x) => x.id === id);
-        if (!r.official && !confirm('Ergebnis offiziell freigeben? Danach ist es gesperrt.')) return;
+        if (!r.official && !confirm('Ergebnis offiziell freigeben? Danach ist es gesperrt; Teilnehmer, Klassen und Yardstickzahlen werden eingefroren (spaetere Aenderungen an der Liste wirken nicht mehr auf diese Wettfahrt).')) return;
+        if (r.official && !confirm('Freigabe zuruecknehmen? Die eingefrorenen Zahlen werden verworfen; danach rechnet die Wettfahrt wieder mit dem aktuellen Stand der Klassen-Liste.')) return;
         await api(`/api/admin/races/${id}/official`, 'POST', { official: !r.official }); await load();
       });
       card.querySelectorAll('.edit').forEach((a) => a.addEventListener('click', (e) => {

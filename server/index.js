@@ -426,6 +426,10 @@ app.post('/api/admin/classes/import', requireAdmin, (req, res) => {
 app.patch('/api/admin/classes/:id', requireAdmin, (req, res) => {
   res.json({ class: regatta.setClassYardstick(req.params.id, (req.body && req.body.system) || 'dsv', req.body ? req.body.yardstick : null) });
 });
+// Klassen zusammenlegen: :id behaelt Namen, body.from = Liste der Klassen-Ids, die darin aufgehen
+app.post('/api/admin/classes/:id/merge', requireAdmin, (req, res) => {
+  res.json(regatta.mergeClasses(req.params.id, (req.body && req.body.from) || []));
+});
 app.delete('/api/admin/classes/:id', requireAdmin, (req, res) => {
   regatta.deleteClass(req.params.id);
   res.json({ ok: true });
