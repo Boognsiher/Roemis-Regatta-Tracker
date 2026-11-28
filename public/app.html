@@ -19,10 +19,11 @@
 <ol>
   <li>APK herunterladen und öffnen. Android fragt einmalig, ob dieser Quelle die Installation erlaubt ist – erlauben.</li>
   <li>App starten. Den persönlichen Tracker-Link der Wettfahrtleitung einfügen oder den QR-Code scannen.</li>
+  <li><b>Boot registrieren:</b> Segelnummer, Name und Klasse eintragen und „Registrieren“ drücken. Ohne Registrierung kommt das Boot nicht in die Wertung.</li>
   <li>„START“ drücken, Standort erlauben und die Akku-Optimierung für die App ausschalten.</li>
   <li>Handy einstecken – die App sendet auch bei ausgeschaltetem Bildschirm weiter. Ohne Netz werden die Positionen gespeichert und später nachgesendet.</li>
 </ol>
-<p class="note">Handy-Tracker erscheinen auf der Live-Karte. In die Wertung kommen sie nur, wenn die Wettfahrtleitung sie als Boot erfasst hat.</p>
+<p class="note">Handy-Tracker erscheinen auf der Live-Karte. In die Wertung kommen sie, sobald das Boot registriert ist (in der App oder durch die Wettfahrtleitung). Über START zeigt die App, ob das Boot registriert ist.</p>
 <script>
 fetch('/api/app').then(r=>r.json()).then(j=>{ if(!j.available){ document.getElementById('dl').classList.add('off'); document.getElementById('na').hidden=false; } }).catch(()=>{});
 </script>

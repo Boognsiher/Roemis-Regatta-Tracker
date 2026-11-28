@@ -105,6 +105,26 @@ class CoreTest {
         assertTrue(bad.first is FlushResult.Retry && bad.second == 0)                   // fehlerhaftes Stueck wird verworfen
         assertEquals(FlushResult.Empty, Uploader(PositionQueue(tmp()), { _, _, _ -> 200 }, link).flushOnce())
     }
+
+    fun registrierungPruefenUndJson() {
+        val classes = listOf(BoatClass("k1", "Laser", 113.0), BoatClass("k2", "J/70", 92.5))
+        assertEquals("Laser (YS 113)", classes[0].label)
+        assertEquals("J/70 (YS 92.5)", classes[1].label)
+        assertEquals("Bitte die Segelnummer eintragen", Registration.validate("  ", "k1", classes))
+        assertEquals("Bitte die Klasse wählen", Registration.validate("SUI 12", null, classes))
+        assertEquals("Bitte die Klasse wählen", Registration.validate("SUI 12", "geloescht", classes))     // Klasse inzwischen entfernt
+        assertTrue(Registration.validate("SUI 12", "k1", emptyList())!!.contains("keine Klassen"))
+        assertNull(Registration.validate("SUI 12", "k1", classes))
+        val r = Registration.of("  SUI 12  ", " Hans \"Hansi\" Muster ", "k1")
+        assertEquals("SUI 12", r.sailNo)
+        assertEquals("""{"sailNo":"SUI 12","helm":"Hans \"Hansi\" Muster","classId":"k1"}""", r.toJson())
+        assertEquals("SUI 12 · Hans \"Hansi\" Muster · Laser (YS 113)", r.summary(classes))
+        assertEquals("SUI 12 · Laser (YS 113)", Registration.of("SUI 12", "", "k1").summary(classes))   // ohne Name keine leere Stelle
+        assertEquals(Registration.MAX_SAIL, Registration.of("X".repeat(50), "", "k1").sailNo.length)
+        val l = TrackerLink.parse("https://regattazeit.ch/t/54qvek?token=t")!!
+        assertEquals("https://regattazeit.ch/api/regatta", l.regattaUrl)
+        assertEquals("https://regattazeit.ch/api/trackers/54qvek/registration", l.registrationUrl)
+    }
 }
 
 /** Startet alle Tests; bei einem Fehler Abbruch mit Meldung und Exit-Code 1. */
@@ -118,6 +138,7 @@ fun main() {
         "warteschlangeVerliertAelteste" to t::warteschlangeVerliertAelteste,
         "uploaderSendetStueckeUndEntferntErstNachBestaetigung" to t::uploaderSendetStueckeUndEntferntErstNachBestaetigung,
         "uploaderBehaeltBeiFehlernUndFuerLinkProbleme" to t::uploaderBehaeltBeiFehlernUndFuerLinkProbleme,
+        "registrierungPruefenUndJson" to t::registrierungPruefenUndJson,
     )
     var failed = 0
     for ((name, test) in tests) {

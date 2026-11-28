@@ -13,12 +13,17 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
+import android.view.inputmethod.InputMethodManager
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import ch.regattazeit.tracker.BoatClass
 import ch.regattazeit.tracker.PositionQueue
+import ch.regattazeit.tracker.Registration
 import ch.regattazeit.tracker.TrackerLink
 import ch.regattazeit.tracker.R
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -28,8 +33,11 @@ import java.io.File
 import kotlin.concurrent.thread
 
 /**
- * Eine Seite, ein Zweck: Link einrichten (einfuegen oder QR-Code), START/STOPP, Status. Die Karte gibt es nur im Browser (Knopf "Karte im Browser oeffnen").
- * (28.11.2026) Noch nicht auf einem Geraet getestet.
+ * Eine Seite, drei Zustaende: 1. Link einrichten (einfuegen oder QR-Code), 2. Boot registrieren, 3. START/STOPP mit Status.
+ * Die Karte gibt es nur im Browser (Knopf "Karte im Browser oeffnen").
+ * (28.11.2026) Registrierung als fester zweiter Schritt: vorher ging sie nur ueber die Webseite des Links, und wer das nicht wusste,
+ * segelte ohne Wertung. "Ohne Registrierung weiter" bleibt moeglich (Training nur fuer die Live-Karte), dann steht ueber START rot,
+ * dass das Boot nicht gewertet wird.
  */
 class MainActivity : Activity() {
 
@@ -41,6 +49,20 @@ class MainActivity : Activity() {
     private lateinit var runGroup: View
     private lateinit var btnToggle: Button
     private lateinit var etLink: EditText
+
+    // ---- Registrierung ----
+    private lateinit var regGroup: View
+    private lateinit var etSail: EditText
+    private lateinit var etHelm: EditText
+    private lateinit var spClass: Spinner
+    private lateinit var tvRegMsg: TextView
+    private lateinit var btnRegSave: Button
+    private lateinit var btnRegSkip: Button
+    private lateinit var tvReg: TextView
+    private lateinit var btnRegEdit: Button
+    private var classes: List<BoatClass> = emptyList()
+    private var regEditing = false        // Formular von Hand geoeffnet ("Registrierung aendern")
+    private var regBusy = false           // Laden/Speichern laeuft
 
     private val tick = object : Runnable {
         override fun run() {
@@ -69,7 +91,34 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btnReset).setOnClickListener {
             if (TrackingStatus.running) stopService(Intent(this, TrackingService::class.java).setAction(TrackingService.ACTION_STOP))
             Prefs.clearLink(this)
+            regEditing = false
             render()
+        }
+
+        regGroup = findViewById(R.id.regGroup)
+        etSail = findViewById(R.id.etSail)
+        etHelm = findViewById(R.id.etHelm)
+        spClass = findViewById(R.id.spClass)
+        tvRegMsg = findViewById(R.id.tvRegMsg)
+        btnRegSave = findViewById(R.id.btnRegSave)
+        btnRegSkip = findViewById(R.id.btnRegSkip)
+        tvReg = findViewById(R.id.tvReg)
+        btnRegEdit = findViewById(R.id.btnRegEdit)
+        setClassChoices(emptyList(), null)
+        btnRegSave.setOnClickListener { saveRegistration() }
+        btnRegSkip.setOnClickListener {
+            // Beim Aendern einer bestehenden Registrierung ist das "Abbrechen"; sonst bewusst ohne Wertung weiter.
+            if (Prefs.registration(this) == null) Prefs.setRegistrationSkipped(this, true)
+            regEditing = false
+            hideKeyboard()
+            render()
+        }
+        btnRegEdit.setOnClickListener {
+            regEditing = true
+            fillForm(Prefs.registration(this), force = true)
+            tvRegMsg.text = ""
+            render()
+            if (classes.isEmpty()) loadRegatta()
         }
     }
 
@@ -77,6 +126,8 @@ class MainActivity : Activity() {
         super.onResume()
         // Link aus der Zwischenablage-/Teilen-Funktion: ACTION_VIEW mit dem Tracker-Link wird nicht abgefangen (bewusst einfach), Einfuegen genuegt.
         tick.run()
+        // Registrierung vom Server auffrischen (die Wettfahrtleitung kann sie im Admin-Bereich aendern oder loeschen)
+        if (Prefs.link(this) != null) loadRegatta()
     }
 
     override fun onPause() {
@@ -94,6 +145,11 @@ class MainActivity : Activity() {
         }
         Prefs.setLink(this, link)
         etLink.setText("")
+        hideKeyboard()
+        regEditing = false
+        etSail.setText("")
+        etHelm.setText("")
+        loadRegatta()                       // Schritt 2: Klassen und ggf. bestehende Registrierung holen
         // Namen des Boots holen (nur zur Anzeige und als Pruefung, ob der Link stimmt)
         thread {
             val name = Net.fetchBoatName(link)
@@ -104,6 +160,92 @@ class MainActivity : Activity() {
             }
         }
         render()
+    }
+
+    // ---- Registrierung ----
+
+    /** Laedt Klassen und die Registrierung dieses Trackers vom Server; der Server ist die Wahrheit (die Wettfahrtleitung kann aendern). */
+    private fun loadRegatta() {
+        val link = Prefs.link(this) ?: return
+        if (regBusy) return
+        regBusy = true
+        render()
+        thread {
+            val result = try { Result.success(Net.fetchRegatta(link)) } catch (e: Exception) { Result.failure(e) }
+            runOnUiThread {
+                regBusy = false
+                if (Prefs.link(this)?.trackerId != link.trackerId) return@runOnUiThread       // inzwischen anderer Link
+                result.onSuccess { info ->
+                    val typedClass = currentFormClass()        // VOR dem Austausch der Liste lesen (Index passt nur zur alten Liste)
+                    classes = info.classes
+                    Prefs.setRegistration(this, info.mine, info.mine?.summary(info.classes))
+                    setClassChoices(info.classes, if (regEditing || info.mine == null) typedClass ?: info.mine?.classId else info.mine.classId)
+                    fillForm(info.mine, force = false)
+                    tvRegMsg.text = if (info.classes.isEmpty()) "Die Wettfahrtleitung hat noch keine Klassen angelegt - bitte dort melden oder ohne Registrierung weiter." else ""
+                }.onFailure { e ->
+                    // Ohne Netz bleibt der zwischengespeicherte Stand sichtbar; im Formular steht, warum nichts geladen wurde.
+                    tvRegMsg.text = (e as? Net.NetError)?.message ?: "Server nicht erreichbar"
+                }
+                render()
+            }
+        }
+    }
+
+    /** Aktuell gewaehlte Klasse im Formular (null = "Klasse waehlen"). */
+    private fun currentFormClass(): String? {
+        val i = spClass.selectedItemPosition
+        return if (i > 0 && i - 1 < classes.size) classes[i - 1].id else null
+    }
+
+    private fun setClassChoices(list: List<BoatClass>, selectId: String?) {
+        val labels = listOf(if (list.isEmpty()) "Keine Klassen geladen" else "Klasse wählen …") + list.map { it.label }
+        val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, labels)
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        spClass.adapter = adapter
+        val idx = list.indexOfFirst { it.id == selectId }
+        spClass.setSelection(if (idx >= 0) idx + 1 else 0)
+    }
+
+    /** Formular mit einer Registrierung fuellen; ohne force nur, wenn noch nichts eingetippt ist (Eingaben nicht ueberschreiben). */
+    private fun fillForm(r: Registration?, force: Boolean) {
+        if (r == null) return
+        if (force || etSail.text.isBlank()) etSail.setText(r.sailNo)
+        if (force || etHelm.text.isBlank()) etHelm.setText(r.helm)
+        val idx = classes.indexOfFirst { it.id == r.classId }
+        if (idx >= 0 && (force || spClass.selectedItemPosition == 0)) spClass.setSelection(idx + 1)
+    }
+
+    private fun saveRegistration() {
+        val link = Prefs.link(this) ?: return
+        if (classes.isEmpty()) { loadRegatta(); return }          // Klassen noch nicht geladen (z. B. offline): erst laden
+        val classId = currentFormClass()
+        val error = Registration.validate(etSail.text.toString(), classId, classes)
+        if (error != null) { tvRegMsg.text = error; return }
+        val r = Registration.of(etSail.text.toString(), etHelm.text.toString(), classId!!)
+        regBusy = true
+        tvRegMsg.text = ""
+        render()
+        thread {
+            val err = Net.saveRegistration(link, r)
+            runOnUiThread {
+                regBusy = false
+                if (err != null) {
+                    tvRegMsg.text = err
+                } else {
+                    Prefs.setRegistration(this, r, r.summary(classes))
+                    Prefs.setRegistrationSkipped(this, false)
+                    regEditing = false
+                    hideKeyboard()
+                    Toast.makeText(this, "Registriert: ${r.summary(classes)}", Toast.LENGTH_LONG).show()
+                }
+                render()
+            }
+        }
+    }
+
+    private fun hideKeyboard() {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+        currentFocus?.let { imm.hideSoftInputFromWindow(it.windowToken, 0) }
     }
 
     private fun scan() {
@@ -163,8 +305,29 @@ class MainActivity : Activity() {
     private fun render() {
         val link = Prefs.link(this)
         val configured = link != null
+        val reg = Prefs.registration(this)
+        // Registrierungs-Formular: nach dem Verbinden, solange nicht registriert und nicht bewusst uebersprungen - oder von Hand geoeffnet
+        val showReg = configured && (regEditing || (reg == null && !Prefs.registrationSkipped(this)))
         setupGroup.visibility = if (configured) View.GONE else View.VISIBLE
-        runGroup.visibility = if (configured) View.VISIBLE else View.GONE
+        regGroup.visibility = if (showReg) View.VISIBLE else View.GONE
+        runGroup.visibility = if (configured && !showReg) View.VISIBLE else View.GONE
+        btnRegSave.isEnabled = !regBusy
+        btnRegSave.text = when {
+            regBusy -> "Bitte warten …"
+            classes.isEmpty() -> "Klassen laden"
+            reg != null -> "Änderung speichern"
+            else -> "Registrieren"
+        }
+        btnRegSkip.text = if (reg != null) "Abbrechen" else "Ohne Registrierung weiter (nur Live-Karte, keine Wertung)"
+        if (reg != null) {
+            tvReg.text = "✓ Registriert: ${Prefs.registrationSummary(this) ?: reg.sailNo}"
+            tvReg.setTextColor(0xFF2E7D32.toInt())
+            btnRegEdit.text = "Registrierung ändern"
+        } else {
+            tvReg.text = "Nicht registriert – dieses Boot kommt nicht in die Wertung"
+            tvReg.setTextColor(0xFFC62828.toInt())
+            btnRegEdit.text = "Jetzt registrieren"
+        }
         tvBoat.text = when {
             !configured -> "Noch nicht eingerichtet"
             Prefs.boatName(this) != null -> "Boot: ${Prefs.boatName(this)}"

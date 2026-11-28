@@ -1,6 +1,8 @@
 package ch.regattazeit.tracker.app
 
+import ch.regattazeit.tracker.BoatClass
 import ch.regattazeit.tracker.Poster
+import ch.regattazeit.tracker.Registration
 import ch.regattazeit.tracker.TrackerLink
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -26,6 +28,69 @@ object Net {
         } finally {
             c.disconnect()
         }
+    }
+
+    /** Klassen der Regatta und die Registrierung dieses Trackers (mine = null: noch nicht registriert). */
+    class RegattaInfo(val classes: List<BoatClass>, val mine: Registration?)
+
+    /** Fehler mit einer Meldung, die man dem Nutzer direkt zeigen kann. */
+    class NetError(msg: String) : Exception(msg)
+
+    private fun open(url: String, token: String, method: String): HttpURLConnection =
+        (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 10_000
+            readTimeout = 15_000
+            setRequestProperty("Authorization", "Bearer $token")
+        }
+
+    private fun HttpURLConnection.body(): String =
+        ((if (responseCode >= 400) errorStream else inputStream)?.bufferedReader()?.use { it.readText() }) ?: ""
+
+    private fun errorText(code: Int, body: String): String = when (code) {
+        401, 403 -> "Der Link ist ungültig (Zugang abgelehnt) - bitte den Link der Wettfahrtleitung neu einlesen"
+        404 -> "Dieser Tracker existiert auf dem Server nicht mehr - bitte bei der Wettfahrtleitung melden"
+        else -> (try { JSONObject(body).optString("error") } catch (e: Exception) { "" }).ifBlank { "Fehler vom Server ($code)" }
+    }
+
+    /** Laedt Klassen und eigene Registrierung (GET /api/regatta mit dem Tracker-Token). Wirft NetError mit lesbarer Meldung. */
+    fun fetchRegatta(link: TrackerLink): RegattaInfo {
+        val c = try { open(link.regattaUrl, link.token, "GET") } catch (e: Exception) { throw NetError("Server nicht erreichbar") }
+        try {
+            val code = try { c.responseCode } catch (e: Exception) { throw NetError("Server nicht erreichbar - Internet prüfen") }
+            val body = c.body()
+            if (code != 200) throw NetError(errorText(code, body))
+            val json = JSONObject(body)
+            val arr = json.optJSONArray("classes")
+            val classes = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
+                val o = arr!!.optJSONObject(i) ?: return@mapNotNull null
+                val id = o.optString("id")
+                if (id.isBlank()) null else BoatClass(id, o.optString("name", id), o.optDouble("yardstick", 100.0))
+            }.sortedBy { it.name.lowercase() }
+            val mine = json.optJSONObject("boats")?.optJSONObject(link.trackerId)?.let {
+                Registration(it.optString("sailNo"), it.optString("helm"), it.optString("classId"))
+            }
+            return RegattaInfo(classes, mine)
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** Speichert die Registrierung (PUT /api/trackers/:id/registration). Rueckgabe: null bei Erfolg, sonst eine lesbare Meldung. */
+    fun saveRegistration(link: TrackerLink, r: Registration): String? = try {
+        val c = open(link.registrationUrl, link.token, "PUT")
+        try {
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            c.outputStream.use { it.write(r.toJson().toByteArray(Charsets.UTF_8)) }
+            val code = c.responseCode
+            val body = c.body()
+            if (code in 200..299) null else errorText(code, body)
+        } finally {
+            c.disconnect()
+        }
+    } catch (e: Exception) {
+        "Server nicht erreichbar - Internet prüfen und erneut speichern"
     }
 
     /** Name des Boots vom Server (nur zur Anzeige). null bei jedem Fehler. */
