@@ -34,7 +34,10 @@ object Net {
     class RegattaInfo(val classes: List<BoatClass>, val mine: Registration?)
 
     /** Fehler mit einer Meldung, die man dem Nutzer direkt zeigen kann. */
-    class NetError(msg: String) : Exception(msg)
+    /** code = HTTP-Status (0 = keine Verbindung). 401/403/404 heisst: der Link gilt nicht mehr - anders als "nur offline". */
+    class NetError(msg: String, val code: Int = 0) : Exception(msg) {
+        val linkRejected: Boolean get() = code == 401 || code == 403 || code == 404
+    }
 
     private fun open(url: String, token: String, method: String): HttpURLConnection =
         (URL(url).openConnection() as HttpURLConnection).apply {
@@ -59,7 +62,7 @@ object Net {
         try {
             val code = try { c.responseCode } catch (e: Exception) { throw NetError("Server nicht erreichbar - Internet prüfen") }
             val body = c.body()
-            if (code != 200) throw NetError(errorText(code, body))
+            if (code != 200) throw NetError(errorText(code, body), code)
             val json = JSONObject(body)
             val arr = json.optJSONArray("classes")
             val classes = (0 until (arr?.length() ?: 0)).mapNotNull { i ->

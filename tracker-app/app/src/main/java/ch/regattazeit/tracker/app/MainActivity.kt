@@ -63,6 +63,8 @@ class MainActivity : Activity() {
     private var classes: List<BoatClass> = emptyList()
     private var regEditing = false        // Formular von Hand geoeffnet ("Registrierung aendern")
     private var regBusy = false           // Laden/Speichern laeuft
+    private var regOffline = false        // letzter Abgleich mit dem Server ging nicht (Anzeige = zwischengespeicherter Stand)
+    private var linkProblem: String? = null   // Server lehnt den Link ab (401/404): rot ueber START statt eines veralteten "Registriert"
 
     private val tick = object : Runnable {
         override fun run() {
@@ -92,6 +94,7 @@ class MainActivity : Activity() {
             if (TrackingStatus.running) stopService(Intent(this, TrackingService::class.java).setAction(TrackingService.ACTION_STOP))
             Prefs.clearLink(this)
             regEditing = false
+            linkProblem = null
             render()
         }
 
@@ -147,6 +150,8 @@ class MainActivity : Activity() {
         etLink.setText("")
         hideKeyboard()
         regEditing = false
+        linkProblem = null
+        regOffline = false
         etSail.setText("")
         etHelm.setText("")
         loadRegatta()                       // Schritt 2: Klassen und ggf. bestehende Registrierung holen
@@ -176,6 +181,8 @@ class MainActivity : Activity() {
                 regBusy = false
                 if (Prefs.link(this)?.trackerId != link.trackerId) return@runOnUiThread       // inzwischen anderer Link
                 result.onSuccess { info ->
+                    regOffline = false
+                    linkProblem = null
                     val typedClass = currentFormClass()        // VOR dem Austausch der Liste lesen (Index passt nur zur alten Liste)
                     classes = info.classes
                     Prefs.setRegistration(this, info.mine, info.mine?.summary(info.classes))
@@ -183,8 +190,17 @@ class MainActivity : Activity() {
                     fillForm(info.mine, force = false)
                     tvRegMsg.text = if (info.classes.isEmpty()) "Die Wettfahrtleitung hat noch keine Klassen angelegt - bitte dort melden oder ohne Registrierung weiter." else ""
                 }.onFailure { e ->
-                    // Ohne Netz bleibt der zwischengespeicherte Stand sichtbar; im Formular steht, warum nichts geladen wurde.
-                    tvRegMsg.text = (e as? Net.NetError)?.message ?: "Server nicht erreichbar"
+                    val ne = e as? Net.NetError
+                    tvRegMsg.text = ne?.message ?: "Server nicht erreichbar"
+                    if (ne != null && ne.linkRejected) {
+                        // Der Link gilt nicht mehr (Tracker geloescht oder Token neu): eine gespeicherte Registrierung ist dann wertlos -
+                        // auf dem Test-Geraet zeigte die App sonst weiter gruen "Registriert" fuer einen Tracker, den es nicht mehr gab.
+                        Prefs.setRegistration(this, null, null)
+                        linkProblem = ne.message
+                        regOffline = false
+                    } else {
+                        regOffline = true                       // nur offline: letzter bekannter Stand bleibt sichtbar
+                    }
                 }
                 render()
             }
@@ -307,7 +323,8 @@ class MainActivity : Activity() {
         val configured = link != null
         val reg = Prefs.registration(this)
         // Registrierungs-Formular: nach dem Verbinden, solange nicht registriert und nicht bewusst uebersprungen - oder von Hand geoeffnet
-        val showReg = configured && (regEditing || (reg == null && !Prefs.registrationSkipped(this)))
+        // Bei abgelehntem Link nicht ins Registrierungsformular springen (Speichern ginge ohnehin nicht) - der rote Hinweis ueber START sagt, was zu tun ist.
+        val showReg = configured && linkProblem == null && (regEditing || (reg == null && !Prefs.registrationSkipped(this)))
         setupGroup.visibility = if (configured) View.GONE else View.VISIBLE
         regGroup.visibility = if (showReg) View.VISIBLE else View.GONE
         runGroup.visibility = if (configured && !showReg) View.VISIBLE else View.GONE
@@ -319,8 +336,12 @@ class MainActivity : Activity() {
             else -> "Registrieren"
         }
         btnRegSkip.text = if (reg != null) "Abbrechen" else "Ohne Registrierung weiter (nur Live-Karte, keine Wertung)"
-        if (reg != null) {
-            tvReg.text = "✓ Registriert: ${Prefs.registrationSummary(this) ?: reg.sailNo}"
+        btnRegEdit.visibility = if (linkProblem != null) View.GONE else View.VISIBLE
+        if (linkProblem != null) {
+            tvReg.text = "⚠ $linkProblem"
+            tvReg.setTextColor(0xFFC62828.toInt())
+        } else if (reg != null) {
+            tvReg.text = "✓ Registriert: ${Prefs.registrationSummary(this) ?: reg.sailNo}" + if (regOffline) " (Stand ohne Netz)" else ""
             tvReg.setTextColor(0xFF2E7D32.toInt())
             btnRegEdit.text = "Registrierung ändern"
         } else {
