@@ -204,6 +204,10 @@ class MainActivity : Activity() {
         regOffline = false
         etSail.setText("")
         etHelm.setText("")
+        // Suche und Klassenwahl des vorherigen Trackers nicht mitnehmen (Geraetetest 28.11.2026: nach dem Wechsel stand noch
+        // "optimist" im Suchfeld und die alte Klasse war vorgewaehlt). Erst leeren (TextWatcher), dann Auswahl ohne Vorgabe neu fuellen.
+        etClassQuery.setText("")
+        setClassChoices(null)
         loadRegatta()                       // Schritt 2: Klassen und ggf. bestehende Registrierung holen
         // Namen des Boots holen (nur zur Anzeige und als Pruefung, ob der Link stimmt)
         thread {
