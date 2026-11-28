@@ -8,15 +8,19 @@
  * Deshalb: ein System pro Wettfahrt (nicht mischen), Zahlen je Klasse und Liste getrennt gespeichert, KEIN stilles Zurueckfallen auf eine
  * andere Liste, wenn einer Klasse die Zahl fehlt (das wuerde die Wertung verfaelschen, ohne dass es jemand merkt).
  *
- * Herkunft der Angaben (Stand 28.11.2026):
- *  - DSV: Faktor 100 aus den DSV-Yardstickregeln 2026 (Angabe des Projekts; das Regel-PDF liegt im Repo nicht vor). Zahlenliste DSV 2026 in
- *    docs/yardstick/ (gegen das DSV-PDF "Yardstickzahlen" 2026 abgeglichen, alle 1985 Zahlen stimmen).
- *  - Oesterreich: Faktor 600 laut ÖSV Yardstick-Regulativ, Fassung 2024 (Angabe des Projekts, NICHT gegen die Quelle geprueft - das
- *    Regulativ liegt nicht vor). Zwei Revierlisten 2025 (Tiefwasser, Neusiedlersee) in docs/yardstick/ - geliefert ohne Quell-PDF, also
- *    NICHT gegen die Quelle geprueft. Plausibel: gleichnamige Klassen liegen im Median beim 6-Fachen der DSV-Zahl (passt zu Faktor 600).
- *  - Schweiz: Zahlenliste 2026 in docs/yardstick/ (ohne Quell-PDF, nicht gegen die Quelle geprueft). Die Formel aus dem Swiss-Sailing-
- *    Reglement liegt NICHT vor; Faktor 100 bleibt eine Annahme (die Zahlen liegen auf der DSV-Skala, Median-Verhaeltnis 1,00 - ein Hinweis,
- *    kein Beleg). Deshalb weiter "vorlaeufig", bis das Reglement vorliegt.
+ * Herkunft der Angaben (geprueft am 28.11.2026 an den Primaerquellen):
+ *  - DSV: DSV-Yardstickregeln 2026: "Berechnete Zeit = gesegelte Zeit x 100 : Yardstickzahl"; "Revierlisten haben Vorrang vor der DSV-Liste".
+ *    Zahlenliste DSV 2026 in docs/yardstick/ (gegen das DSV-PDF "Yardstickzahlen" 2026 abgeglichen, alle 1985 Zahlen stimmen).
+ *  - Oesterreich: Yardstickregulativ des OeSV 2026 (gueltig ab 2026, letzte Aenderung 27.3.2026), B.1: "Gesegelte Zeit mal 600 gebrochen
+ *    durch die Yardstickzahl", als ganze Zahl kaufmaennisch gerundet; gleiche berechnete Zeit = gleicher Platz (WRS A7) - beides macht
+ *    timing.rankEntries bereits (Math.round, gleicher Rang). Listen: Tiefwasser gilt auf allen oesterreichischen Revieren inkl. Donau,
+ *    AUSGENOMMEN Bodensee und Neusiedler See; Flachwasser ausschliesslich am Neusiedler See; Bodensee: Zahlen des Bodensee-Segler-Verbands
+ *    (nicht enthalten). Die beiden Listen in docs/yardstick/ sind Stand 2025 und kamen ohne Quell-PDF: NICHT gegen die Quelle geprueft
+ *    (Plausibilitaet: gleichnamige Klassen im Median 6-fache DSV-Zahl).
+ *  - Schweiz: Das Swiss-Sailing-Reglement Yardstick (Ausgabe Dezember 2021) enthaelt KEINE Formel fuer die berechnete Zeit - nur, wie die
+ *    Zahlen entstehen und gelten ("Es gilt die ganze Saison dieselbe Yardstickzahl", Einzelboote nur mit der Zahl ihres Zertifikats).
+ *    Faktor 100 bleibt deshalb eine Annahme (die Zahlen liegen auf der DSV-Skala, Median-Verhaeltnis 1,00 - ein Hinweis, kein Beleg),
+ *    weiter "vorlaeufig". Zahlenliste 2026 in docs/yardstick/ ohne Quell-PDF, nicht gegen die Quelle geprueft.
  *  - Eigener Faktor: frei (> 0), mit den Zahlen einer waehlbaren Liste (Standard DSV).
  */
 
@@ -32,8 +36,8 @@ const UNCHECKED = 'Zahlen nicht gegen die Quelle geprüft (kein Quell-PDF)';
 /** lists: erlaubte Zahlenlisten des Systems (die erste ist die Vorgabe); bei mehreren waehlt man sie pro Wettfahrt (z. B. das ÖSV-Revier). */
 const SYSTEMS = {
   dsv: { label: 'DSV', factor: 100, lists: ['dsv'], provisional: false },
-  oesv: { label: 'Österreich (ÖSV)', factor: 600, lists: ['oesv', 'oesv_ns'], provisional: false, note: `Faktor 600 laut ÖSV Yardstick-Regulativ 2024 - nicht gegen die aktuelle Quelle geprüft; ${UNCHECKED}` },
-  ch: { label: 'Schweiz', factor: 100, lists: ['ch'], provisional: true, note: `vorläufig: Zahlenliste 2026 vorhanden, aber die Schweizer Formel ist noch nicht bestätigt - Faktor 100 ist eine Annahme; ${UNCHECKED}` },
+  oesv: { label: 'Österreich (ÖSV)', factor: 600, lists: ['oesv', 'oesv_ns'], provisional: false, note: `Faktor 600 laut OeSV-Yardstickregulativ 2026 (B.1). Tiefwasser: alle Reviere inkl. Donau, nicht Bodensee/Neusiedler See; Neusiedlersee: nur Neusiedler See; Bodensee: Zahlen des Bodensee-Segler-Verbands. Listen Stand 2025, ${UNCHECKED}` },
+  ch: { label: 'Schweiz', factor: 100, lists: ['ch'], provisional: true, note: `vorläufig: das Swiss-Sailing-Reglement Yardstick (2021) enthält keine Formel für die berechnete Zeit - Faktor 100 ist eine Annahme; Zahlenliste 2026, ${UNCHECKED}` },
   custom: { label: 'Eigener Faktor', factor: null, lists: ['dsv', 'oesv', 'oesv_ns', 'ch'], provisional: false }
 };
 

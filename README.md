@@ -197,9 +197,11 @@ Berechnete Zeit = gesegelte Zeit × **Faktor** / Yardstickzahl. Pro Wettfahrt gi
 
 | System | Faktor (Vorbelegung) | Zahlenliste | Stand |
 |---|---|---|---|
-| DSV | 100 | Liste „DSV“ | DSV-Yardstickregeln 2026. Revierlisten haben Vorrang vor der DSV-Liste. |
-| Österreich (ÖSV) | 600 | Revier wählbar: „Österreich Tiefwasser“ (Standard) oder „Österreich Neusiedlersee“ | ÖSV Yardstick-Regulativ, Fassung 2024 – **Faktor 600 nicht gegen die aktuelle Quelle geprüft**. Revierlisten 2025 liegen vor, **Zahlen nicht gegen die Quelle geprüft**. |
-| Schweiz | 100 | Liste „Schweiz“ | **vorläufig**: Zahlenliste 2026 liegt vor (nicht gegen die Quelle geprüft), die **Formel aus dem Reglement (Swiss Sailing) ist nicht bestätigt**; Faktor 100 ist eine Annahme. Überall als „vorläufig“ gekennzeichnet. |
+| DSV | 100 | Liste „DSV“ | [DSV-Yardstickregeln 2026](https://www.dsv.org/app/uploads/2026/03/Yardstickregeln_2026.pdf): „Berechnete Zeit = gesegelte Zeit x 100 : Yardstickzahl“ (geprüft). Revierlisten haben Vorrang vor der DSV-Liste. |
+| Österreich (ÖSV) | 600 | Revier wählbar: „Österreich Tiefwasser“ (Standard) oder „Österreich Neusiedlersee“ | [Yardstickregulativ des OeSV 2026](https://www.segelverband.at/fileadmin/user_upload/oesv-web/Dokumente-Website/Dokumente_Breitensport_alt/Dokumente_-_Yardstick_Zahlen_und_Regulativ/Yardstick/ys-regulativ_2026_fin.pdf), B.1: „Gesegelte Zeit mal 600 gebrochen durch die Yardstickzahl“, ganze Sekunden kaufmännisch gerundet, Gleichstand = gleicher Platz (geprüft; beides macht die Rangberechnung bereits). Tiefwasser gilt auf allen österreichischen Revieren inkl. Donau, **nicht** am Bodensee und Neusiedler See; Neusiedlersee (Flachwasser) nur am Neusiedler See; Bodensee: Zahlen des Bodensee-Segler-Verbands (nicht enthalten). Die Listen sind **Stand 2025** und **nicht gegen die Quelle geprüft**. |
+| Schweiz | 100 | Liste „Schweiz“ | **vorläufig**: Das [Swiss-Sailing-Reglement Yardstick](https://swiss-sailing.ch/_Resources/Persistent/b/6/8/9/b689aed3bd89d348e4c25fa5cab093539eeb112c/Reglement%20Yardstick_DE_2021.pdf) (Ausgabe Dezember 2021) **enthält keine Formel für die berechnete Zeit**; Faktor 100 ist eine Annahme. Zahlenliste 2026 liegt vor (nicht gegen die Quelle geprüft). Überall als „vorläufig“ gekennzeichnet. |
+
+**Noch nicht umgesetzt (Regeln aus den Quellen):** ÖSV: „Diese Zahl bleibt nach Festlegung ab dem Zeitpunkt der Registrierung für die gesamte Wettfahrtserie unverändert“; Schweiz: „Es gilt die ganze Saison dieselbe Yardstickzahl“. Das System rechnet immer mit der aktuellen Zahl der Klasse – wer Zahlen mitten in einer Serie ändert, ändert damit auch frühere Wettfahrten. Zahlen deshalb während einer Serie nicht ändern (oder freigegebene Ergebnisse vorher als CSV sichern).
 | Eigener Faktor | frei (> 0) | jede Liste wählbar (Standard DSV) | – |
 
 - Ein fester Faktor ändert die **Rangfolge nicht**, nur die angezeigte berechnete Zeit. Unterschiedlich sind die Zahlenlisten.

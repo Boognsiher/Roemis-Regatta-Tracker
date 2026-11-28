@@ -64,10 +64,15 @@
     const ch = systems().find((s) => s.id === 'ch');
     $('ys-ch-note').style.display = keep === 'ch' && ch && ch.note ? 'block' : 'none';
     $('ys-ch-note').textContent = ch && ch.note ? `Schweiz: ${ch.note}` : '';
-    if (!regatta.classes.length) { $('ys-list').innerHTML = 'Noch keine Klassen.'; return; }
+    if (!regatta.classes.length) { $('ys-list').innerHTML = 'Noch keine Klassen.'; $('ys-count').textContent = ''; return; }
+    // Suchfeld ueber der Tabelle: bei vollstaendigen Listen (Tausende Klassen) hoechstens 200 Zeilen zeigen, sonst wird die Seite traege
+    const query = $('ys-filter').value;
+    const hits = regatta.classes.filter((c) => ClassFilter.matches(c.name, query));
+    const rows = hits.slice(0, 200);
+    $('ys-count').textContent = `${regatta.classes.length} Klassen` + (query ? `, ${hits.length} Treffer` : '') + (hits.length > rows.length ? ` - ${rows.length} angezeigt, genauer suchen` : '');
     // Tabelle: je Liste eine Spalte; Zahl direkt aendern (Enter/Verlassen speichert, leer = entfernen)
     $('ys-list').innerHTML = `<table class="results"><thead><tr><th>Klasse</th>${lists().map((l) => `<th>${esc(listLabel(l.id))}</th>`).join('')}<th></th></tr></thead><tbody>
-      ${regatta.classes.map((c) => `<tr data-cls="${esc(c.id)}"><td>${esc(c.name)}</td>
+      ${rows.map((c) => `<tr data-cls="${esc(c.id)}"><td>${esc(c.name)}</td>
         ${lists().map((l) => `<td><input type="number" step="any" class="ys-cell" data-list="${esc(l.id)}" value="${ysOf(c, l.id) ?? ''}" placeholder="–" style="width:80px" /></td>`).join('')}
         <td><a href="#" data-del="${esc(c.id)}" title="Klasse loeschen" style="color:var(--danger);text-decoration:none">✕</a></td></tr>`).join('')}
       </tbody></table>`;
@@ -90,6 +95,7 @@
     })));
   }
   $('ys-sys').addEventListener('change', renderClasses);
+  $('ys-filter').addEventListener('input', renderClasses);
   $('ys-import').addEventListener('click', guard(async () => {
     const system = $('ys-sys').value || 'dsv';
     const r = await api('/api/admin/classes/import', 'POST', { text: $('ys-text').value, replace: $('ys-replace').checked, system });
@@ -149,21 +155,27 @@
   const boatDraft = {};
   function renderBoats() {
     if (!trackers.length) { $('boats').innerHTML = '<p class="hint">Noch keine Tracker angelegt.</p>'; return; }
-    const opts = (sel) => '<option value="">–</option>' + regatta.classes
-      .map((c) => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.name)} (${esc(ysSummary(c))})</option>`).join('');
+    // Klassenauswahl mit Suchfeld je Boot (siehe js/classfilter.js): bei vollstaendigen Listen sind es Tausende Klassen
+    const clsLabel = (c) => `${c.name} (${ysSummary(c)})`;
     $('boats').innerHTML = trackers.map((t) => {
       const b = { ...(regatta.boats[t.id] || {}), ...(boatDraft[t.id] || {}) };
       return `<div class="row" data-id="${t.id}">
         <div style="min-width:130px;font-weight:600"><span class="boat-dot" style="display:inline-block;width:10px;height:10px;background:${t.color};margin-right:6px"></span>${esc(t.name)}</div>
         <div class="field"><label>Segelnr.</label><input type="text" class="sail" value="${esc(b.sailNo)}" style="width:90px" /></div>
         <div class="field"><label>Steuermann</label><input type="text" class="helm" value="${esc(b.helm)}" style="width:150px" /></div>
-        <div class="field"><label>Klasse</label><select class="cls">${opts(b.classId)}</select></div>
+        <div class="field"><label>Klasse suchen</label><input type="search" class="cls-q" placeholder="z. B. ilca 7" autocomplete="off" style="width:130px" /><span class="hint cls-hint"></span></div>
+        <div class="field"><label>Klasse</label><select class="cls" data-sel="${esc(b.classId || '')}"></select></div>
         <button class="secondary save">Speichern</button>
         ${b.classId ? '<button class="danger unreg">Abmelden</button>' : ''}
       </div>`;
     }).join('');
     $('boats').querySelectorAll('.row').forEach((row) => {
       const id = row.dataset.id;
+      const sel = row.querySelector('.cls');
+      const q = row.querySelector('.cls-q');
+      const refill = (selectedId) => { row.querySelector('.cls-hint').textContent = ClassFilter.hint(ClassFilter.fill(sel, regatta.classes, { query: q.value, selectedId, label: clsLabel, placeholder: '–' }), q.value); };
+      refill(sel.dataset.sel);
+      q.addEventListener('input', () => refill(sel.value));
       const remember = () => { boatDraft[id] = { sailNo: row.querySelector('.sail').value, helm: row.querySelector('.helm').value, classId: row.querySelector('.cls').value }; };
       row.querySelectorAll('input,select').forEach((el) => { el.addEventListener('input', remember); el.addEventListener('change', remember); });
       row.querySelector('.save').addEventListener('click', guard(async () => {
