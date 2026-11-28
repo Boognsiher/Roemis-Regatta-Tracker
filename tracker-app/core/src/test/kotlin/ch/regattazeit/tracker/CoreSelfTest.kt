@@ -125,6 +125,26 @@ class CoreTest {
         assertEquals("https://regattazeit.ch/api/regatta", l.regattaUrl)
         assertEquals("https://regattazeit.ch/api/trackers/54qvek/registration", l.registrationUrl)
     }
+
+    fun klassenOhneDsvZahlUndSuche() {
+        // Klasse nur in einer anderen Liste (z. B. ÖSV): keine erfundene "YS 100" mehr
+        assertEquals("J/70", BoatClass("j", "J/70", null).label)
+        assertEquals("J 70 OD (YS 93)", BoatClass("d", "J 70 OD", 93.0).label)
+        // Suche wie auf der Webseite
+        assertTrue(BoatClass.matches("Laser Standard ILCA 7", "ilca7"))
+        assertTrue(BoatClass.matches("Laser Standard ILCA 7", "LASER 7"))
+        assertTrue(BoatClass.matches("J 70 OD", "j70"))
+        assertFalse(BoatClass.matches("Laser Pico", "laser 7"))
+        val many = (0 until 500).map { BoatClass("k$it", "Boot $it", 100.0) } + BoatClass("opt", "Optimist", 173.0)
+        val (shown1, total1) = BoatClass.filter(many, "optim", null)
+        assertEquals(1, total1)
+        assertEquals("opt", shown1.single().id)
+        val (shown2, total2) = BoatClass.filter(many, "", "opt")
+        assertEquals(501, total2)
+        assertEquals(BoatClass.MAX_SHOWN + 1, shown2.size)                 // 200 Treffer + die gewaehlte Klasse
+        assertEquals("opt", shown2.first().id)
+        assertEquals("opt", BoatClass.filter(many, "boot 4", "opt").first.first().id)   // gewaehlte bleibt, auch wenn sie nicht passt
+    }
 }
 
 /** Startet alle Tests; bei einem Fehler Abbruch mit Meldung und Exit-Code 1. */
@@ -139,6 +159,7 @@ fun main() {
         "uploaderSendetStueckeUndEntferntErstNachBestaetigung" to t::uploaderSendetStueckeUndEntferntErstNachBestaetigung,
         "uploaderBehaeltBeiFehlernUndFuerLinkProbleme" to t::uploaderBehaeltBeiFehlernUndFuerLinkProbleme,
         "registrierungPruefenUndJson" to t::registrierungPruefenUndJson,
+        "klassenOhneDsvZahlUndSuche" to t::klassenOhneDsvZahlUndSuche,
     )
     var failed = 0
     for ((name, test) in tests) {
