@@ -32,3 +32,12 @@ test('Klassensuche fuellt die Auswahl, behaelt die gewaehlte Klasse und begrenzt
   assert.strictEqual(hint({ total: 0, truncated: false }, 'xyz'), 'Keine Klasse gefunden - anders schreiben oder bei der Wettfahrtleitung melden');
   assert.ok(fill(select, [{ id: 'x', name: '<b>' }], {}).shown === 1 && select.innerHTML.includes('&lt;b&gt;'), 'Namen werden escaped');
 });
+
+test('Klassensuche trifft auch Alias-Namen zusammengelegter Klassen', () => {
+  const { matchesClass } = global.window.ClassFilter;
+  const c = { id: 'j', name: 'J 70 OD', aliases: ['J/70', 'J70 Sportboot'] };
+  assert.ok(matchesClass(c, 'sportboot'));
+  assert.ok(matchesClass({ id: 'o', name: 'Optimist' }, 'opti'));
+  const select = { innerHTML: '', value: '' };
+  assert.strictEqual(fill(select, [c, { id: 'x', name: 'Laser' }], { query: 'sportboot', selectedId: '' }).total, 1);
+});

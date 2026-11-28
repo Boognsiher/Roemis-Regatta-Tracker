@@ -18,12 +18,15 @@
     return words.every((w) => n.includes(w));
   }
 
+  /** Klasse passt, wenn ihr Name oder einer ihrer Alias-Namen (zusammengelegte Klassen, z. B. "J/70" in "J 70 OD") passt. */
+  const matchesClass = (c, query) => [c.name, ...(c.aliases || [])].some((n) => matches(n, query));
+
   /**
    * Fuellt select mit den Klassen, die zu query passen. label(c) liefert den Anzeigetext. Gibt { shown, total, truncated } zurueck.
    * placeholder: erster leerer Eintrag ("Klasse waehlen ...").
    */
   function fill(select, classes, { query = '', selectedId = select.value, label = (c) => c.name, placeholder = 'Klasse wählen …' } = {}) {
-    const hits = classes.filter((c) => matches(c.name, query));
+    const hits = classes.filter((c) => matchesClass(c, query));
     const shownList = hits.slice(0, MAX);
     const sel = classes.find((c) => c.id === selectedId);
     if (sel && !shownList.includes(sel)) shownList.unshift(sel);
@@ -39,5 +42,5 @@
     return r.truncated ? `${r.total} Treffer - genauer suchen` : `${r.total} Treffer`;
   }
 
-  window.ClassFilter = { fill, hint, matches };
+  window.ClassFilter = { fill, hint, matches, matchesClass };
 })();
