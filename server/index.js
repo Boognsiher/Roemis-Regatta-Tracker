@@ -553,6 +553,14 @@ app.get('/tracker.apk', (req, res) => {
 });
 app.get('/api/app', (req, res) => res.json({ available: fs.existsSync(APK_PATH) }));
 
+// Android App Links: bestaetigt Android, dass die Tracker-App Links auf /t/... oeffnen darf (Antippen des Links in WhatsApp/Mail oeffnet
+// direkt die App statt des Browsers). Fingerabdruck = oeffentliches Zertifikat des Release-Schluessels (kein Geheimnis; steht in jeder APK).
+// Andere Server/Schluessel: ANDROID_CERT_SHA256 (mehrere durch Komma getrennt).
+const APP_CERTS = (process.env.ANDROID_CERT_SHA256 || '84:C6:21:EF:9E:73:09:6D:97:2C:97:3F:1A:D8:58:A1:54:02:23:3E:DF:71:37:09:18:70:D0:58:E3:7D:DF:7D').split(',').map((s) => s.trim()).filter(Boolean);
+app.get('/.well-known/assetlinks.json', (req, res) => {
+  res.json([{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: 'ch.regattazeit.tracker', sha256_cert_fingerprints: APP_CERTS } }]);
+});
+
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 
 

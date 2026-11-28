@@ -135,11 +135,49 @@ class MainActivity : Activity() {
             render()
             if (classes.isEmpty()) loadRegatta()
         }
+        handleLinkIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleLinkIntent(intent)
+    }
+
+    /**
+     * (28.11.2026) Angetippter Tracker-Link (App Link https://regattazeit.ch/t/...): direkt verbinden, ohne Kopieren und Einfuegen.
+     * Gleicher Tracker wie gespeichert: nichts tun. Anderer Tracker: erst fragen (sonst wechselt ein versehentlich angetippter Link
+     * mitten in der Wettfahrt das Boot) und einen laufenden Tracker dabei stoppen.
+     */
+    private fun handleLinkIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val text = intent.dataString ?: return
+        intent.data = null                                     // nicht erneut auswerten (Drehen, Zurueckkehren)
+        val link = TrackerLink.parse(text)
+        if (link == null) {
+            Toast.makeText(this, "Das ist kein gültiger Tracker-Link", Toast.LENGTH_LONG).show()
+            return
+        }
+        val current = Prefs.link(this)
+        when {
+            current == null -> connect(text)
+            current.trackerId == link.trackerId && current.token == link.token -> Toast.makeText(this, "Dieser Tracker ist schon eingerichtet", Toast.LENGTH_SHORT).show()
+            else -> AlertDialog.Builder(this)
+                .setTitle("Anderen Tracker einrichten?")
+                .setMessage("Die App ist schon mit \"${Prefs.boatName(this) ?: current.trackerId}\" verbunden." +
+                    (if (TrackingStatus.running) " Der laufende Tracker wird gestoppt." else "") + " Mit dem neuen Link verbinden?")
+                .setPositiveButton("Verbinden") { _, _ ->
+                    if (TrackingStatus.running) startService(Intent(this, TrackingService::class.java).setAction(TrackingService.ACTION_STOP))
+                    Prefs.clearLink(this)
+                    connect(text)
+                }
+                .setNegativeButton("Abbrechen", null)
+                .show()
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        // Link aus der Zwischenablage-/Teilen-Funktion: ACTION_VIEW mit dem Tracker-Link wird nicht abgefangen (bewusst einfach), Einfuegen genuegt.
         tick.run()
         // Registrierung vom Server auffrischen (die Wettfahrtleitung kann sie im Admin-Bereich aendern oder loeschen)
         if (Prefs.link(this) != null) loadRegatta()

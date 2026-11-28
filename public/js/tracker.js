@@ -224,3 +224,6 @@
 
   els.btn.addEventListener('click', () => (sending ? stop() : start()));
 })();
+
+// Hinweis auf die Android-App (nur auf Android-Geraeten; ist die App installiert, oeffnet Android den Link ohnehin direkt in der App)
+if (/Android/i.test(navigator.userAgent)) { const h = document.getElementById('app-hint'); if (h) h.style.display = 'block'; }
