@@ -44,17 +44,17 @@
 
   // ---------- Yardstick ----------
   // Listen und Wertungssysteme kommen vom Server (publicState: yardstickLists, handicapSystems) - eine Quelle fuer Faktor-Vorbelegung und Hinweise.
-  const LISTS_FALLBACK = [{ id: 'dsv', label: 'DSV' }, { id: 'oesv', label: 'Österreich (ÖSV)' }, { id: 'ch', label: 'Schweiz' }];
+  const LISTS_FALLBACK = [{ id: 'dsv', label: 'DSV', short: 'DSV' }];
   const lists = () => regatta.yardstickLists || LISTS_FALLBACK;
-  const systems = () => regatta.handicapSystems || [{ id: 'dsv', label: 'DSV', factor: 100, list: 'dsv' }];
+  const systems = () => regatta.handicapSystems || [{ id: 'dsv', label: 'DSV', factor: 100, list: 'dsv', lists: ['dsv'] }];
   /** Zahl einer Klasse in einer Liste (wie server/handicap.yardstickFor: altes Feld "yardstick" = DSV, sonst null). */
   const ysOf = (c, list) => {
     const v = c.yardsticks && c.yardsticks[list] != null ? c.yardsticks[list] : (list === 'dsv' ? c.yardstick : null);
     return v != null && Number(v) > 0 ? Number(v) : null;
   };
   const listLabel = (id) => (lists().find((l) => l.id === id) || { label: id }).label + (id === 'ch' ? ' (vorläufig)' : '');
-  /** Kurzanzeige der Zahlen einer Klasse fuer Auswahllisten, z. B. "DSV 113 · ÖSV 640". */
-  const ysSummary = (c) => lists().map((l) => (ysOf(c, l.id) != null ? `${l.id === 'dsv' ? 'DSV' : l.id === 'oesv' ? 'ÖSV' : 'CH'} ${ysOf(c, l.id)}` : null)).filter(Boolean).join(' · ') || 'keine Zahl';
+  /** Kurzanzeige der Zahlen einer Klasse fuer Auswahllisten, z. B. "DSV 113 · ÖSV-TW 678". */
+  const ysSummary = (c) => lists().map((l) => (ysOf(c, l.id) != null ? `${l.short || l.id} ${ysOf(c, l.id)}` : null)).filter(Boolean).join(' · ') || 'keine Zahl';
 
   function renderClasses() {
     const sel = $('ys-sys');
@@ -105,20 +105,34 @@
 
   // ---------- Wertungssystem je Wettfahrt (Auswahl beim Anlegen und in jeder Wettfahrt-Karte) ----------
   const sysOptions = (sel) => systems().map((s) => `<option value="${esc(s.id)}" ${s.id === sel ? 'selected' : ''}>${esc(s.label)}${s.provisional ? ' (vorläufig)' : ''}</option>`).join('');
-  const listOptions = (sel) => lists().map((l) => `<option value="${esc(l.id)}" ${l.id === sel ? 'selected' : ''}>${esc(listLabel(l.id))}</option>`).join('');
+  /** Auswahl der Zahlenliste; allowed = erlaubte Listen des Systems (z. B. ÖSV: Tiefwasser/Neusiedlersee). */
+  const listOptions = (sel, allowed) => lists().filter((l) => !allowed || allowed.includes(l.id))
+    .map((l) => `<option value="${esc(l.id)}" ${l.id === sel ? 'selected' : ''}>${esc(listLabel(l.id))}</option>`).join('');
   /**
-   * Verdrahtet Systemauswahl, Faktor und (nur bei "eigener Faktor") Listenauswahl in einem Container. Systemwechsel belegt den Faktor vor
-   * (DSV 100, ÖSV 600, Schweiz 100 vorlaeufig); der Faktor bleibt danach aenderbar. noteEl zeigt Hinweise (Schweiz vorlaeufig, ÖSV ungeprueft).
+   * Verdrahtet Systemauswahl, Faktor und Listenauswahl in einem Container. Systemwechsel belegt den Faktor vor (DSV 100, ÖSV 600,
+   * Schweiz 100 vorlaeufig); der Faktor bleibt danach aenderbar. Die Listenauswahl erscheint nur, wenn das System mehrere Listen erlaubt
+   * (ÖSV: Revier; eigener Faktor: jede Liste). noteEl zeigt Hinweise (Schweiz vorlaeufig, ÖSV ungeprueft).
    */
   function bindHandicap(box, noteEl) {
     const sys = box.querySelector('.hc-sys');
     const fac = box.querySelector('.hc-factor');
     const listField = box.querySelector('.hc-list-field');
+    const listSel = box.querySelector('.hc-list');
     const update = (prefill) => {
       const s = systems().find((x) => x.id === sys.value) || systems()[0];
       if (prefill && s.factor != null) fac.value = s.factor;
       if (prefill && s.factor == null) fac.value = '';
-      if (listField) listField.style.display = s.id === 'custom' ? '' : 'none';
+      const allowed = s.lists || [s.list];
+      if (listSel) {
+        const keep = allowed.includes(listSel.value) ? listSel.value : allowed[0];
+        listSel.innerHTML = listOptions(keep, allowed);
+        listSel.value = keep;
+      }
+      if (listField) {
+        listField.style.display = allowed.length > 1 ? '' : 'none';
+        const lab = listField.querySelector('label');
+        if (lab) lab.textContent = s.id === 'oesv' ? 'Revier (Liste)' : 'Zahlen aus Liste';
+      }
       if (noteEl) { noteEl.textContent = s.note ? `${s.label}: ${s.note}` : ''; noteEl.style.display = s.note ? 'block' : 'none'; }
     };
     sys.addEventListener('change', () => update(true));

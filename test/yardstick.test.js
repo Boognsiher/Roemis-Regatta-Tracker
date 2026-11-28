@@ -60,7 +60,7 @@ test('handicap: Standard ohne Feld = DSV/100, Vorbelegung je System, eigener Fak
   assert.throws(() => handicap.normalize({ system: 'custom', factor: -5 }), /Faktor/);
   assert.throws(() => handicap.normalize({ system: 'xyz' }), /Unbekanntes/);
   assert.strictEqual(handicap.label(undefined), 'Yardstick DSV, Faktor 100');
-  assert.strictEqual(handicap.label({ system: 'oesv' }), 'Yardstick Österreich (ÖSV), Faktor 600');
+  assert.strictEqual(handicap.label({ system: 'oesv' }), 'Yardstick Österreich (ÖSV) Tiefwasser, Faktor 600');
   assert.strictEqual(handicap.label({ system: 'ch' }), 'Yardstick Schweiz (vorläufig), Faktor 100');
   assert.strictEqual(handicap.describe({ system: 'ch' }).provisional, true);
   assert.strictEqual(handicap.label({ system: 'custom', factor: 250 }), 'Yardstick eigener Faktor 250 (Zahlen: DSV)');
@@ -140,7 +140,7 @@ test('computeResults: ÖSV/600 = gesegelte Zeit x 600 / Zahl, gleiche Rangfolge 
   const oesv = regatta.computeResults(oesvRace, GUN + 3600000);
 
   assert.strictEqual(dsv.race.handicap.label, 'Yardstick DSV, Faktor 100');
-  assert.strictEqual(oesv.race.handicap.label, 'Yardstick Österreich (ÖSV), Faktor 600');
+  assert.strictEqual(oesv.race.handicap.label, 'Yardstick Österreich (ÖSV) Tiefwasser, Faktor 600');
   const get = (res, id) => res.entries.find((e) => e.trackerId === id);
   for (const t of [ta, tb]) {
     const d = get(dsv, t.id); const o = get(oesv, t.id);
@@ -158,14 +158,14 @@ test('computeResults: ÖSV/600 = gesegelte Zeit x 600 / Zahl, gleiche Rangfolge 
   assert.strictEqual(oc.correctedSec, null);
   assert.strictEqual(oc.rank, null);
   assert.strictEqual(oc.yardstick, null);
-  assert.ok(oc.warnings.some((w) => w === 'Klasse Nur DSV hat keine Yardstickzahl für Österreich (ÖSV) - keine berechnete Zeit, bitte Zahl in der Yardstick-Liste ergänzen'), oc.warnings.join(' | '));
+  assert.ok(oc.warnings.some((w) => w === 'Klasse Nur DSV hat keine Yardstickzahl für Österreich Tiefwasser - keine berechnete Zeit, bitte Zahl in der Yardstick-Liste ergänzen'), oc.warnings.join(' | '));
   assert.deepStrictEqual([get(oesv, ta.id).rank, get(oesv, tb.id).rank].sort(), [1, 2]);
   assert.ok(!get(dsv, ta.id).warnings.some((w) => /keine Yardstickzahl/.test(w)));
 
   // CSV nennt das System und markiert die fehlende Zahl
   const csv = regatta.toCsv(oesv);
-  assert.ok(csv.includes('"Wertung";"Yardstick Österreich (ÖSV), Faktor 600"'));
-  assert.ok(csv.includes('"YS (Österreich (ÖSV))"'));
+  assert.ok(csv.includes('"Wertung";"Yardstick Österreich (ÖSV) Tiefwasser, Faktor 600"'));
+  assert.ok(csv.includes('"YS (Österreich Tiefwasser)"'));
   assert.ok(csv.includes('"fehlt"'));
 
   // Wertungssystem nachtraeglich aendern rechnet neu

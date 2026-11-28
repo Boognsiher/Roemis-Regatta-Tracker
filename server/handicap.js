@@ -12,24 +12,29 @@
  *  - DSV: Faktor 100 aus den DSV-Yardstickregeln 2026 (Angabe des Projekts; das Regel-PDF liegt im Repo nicht vor). Zahlenliste DSV 2026 in
  *    docs/yardstick/ (gegen das DSV-PDF "Yardstickzahlen" 2026 abgeglichen, alle 1985 Zahlen stimmen).
  *  - Oesterreich: Faktor 600 laut ÖSV Yardstick-Regulativ, Fassung 2024 (Angabe des Projekts, NICHT gegen die Quelle geprueft - das
- *    Regulativ liegt nicht vor). Eine ÖSV-Zahlenliste liegt nicht vor.
- *  - Schweiz: Reglement Yardstick 2021 von Swiss Sailing - Formel und Zahlenliste NOCH NICHT bekannt. Faktor 100 ist eine vorlaeufige Annahme,
- *    damit das System vorbereitet ist; es ist ueberall als "vorlaeufig" gekennzeichnet, bis das Reglement vorliegt.
+ *    Regulativ liegt nicht vor). Zwei Revierlisten 2025 (Tiefwasser, Neusiedlersee) in docs/yardstick/ - geliefert ohne Quell-PDF, also
+ *    NICHT gegen die Quelle geprueft. Plausibel: gleichnamige Klassen liegen im Median beim 6-Fachen der DSV-Zahl (passt zu Faktor 600).
+ *  - Schweiz: Zahlenliste 2026 in docs/yardstick/ (ohne Quell-PDF, nicht gegen die Quelle geprueft). Die Formel aus dem Swiss-Sailing-
+ *    Reglement liegt NICHT vor; Faktor 100 bleibt eine Annahme (die Zahlen liegen auf der DSV-Skala, Median-Verhaeltnis 1,00 - ein Hinweis,
+ *    kein Beleg). Deshalb weiter "vorlaeufig", bis das Reglement vorliegt.
  *  - Eigener Faktor: frei (> 0), mit den Zahlen einer waehlbaren Liste (Standard DSV).
  */
 
-/** Zahlenlisten, die je Klasse gespeichert werden koennen. */
+/** Zahlenlisten, die je Klasse gespeichert werden koennen. short: Kurzform fuer Tabellen und Auswahllisten. */
 const LISTS = {
-  dsv: { label: 'DSV' },
-  oesv: { label: 'Österreich (ÖSV)' },
-  ch: { label: 'Schweiz' }
+  dsv: { label: 'DSV', short: 'DSV' },
+  oesv: { label: 'Österreich Tiefwasser', short: 'ÖSV-TW' },
+  oesv_ns: { label: 'Österreich Neusiedlersee', short: 'ÖSV-NS' },
+  ch: { label: 'Schweiz', short: 'CH' }
 };
 
+const UNCHECKED = 'Zahlen nicht gegen die Quelle geprüft (kein Quell-PDF)';
+/** lists: erlaubte Zahlenlisten des Systems (die erste ist die Vorgabe); bei mehreren waehlt man sie pro Wettfahrt (z. B. das ÖSV-Revier). */
 const SYSTEMS = {
-  dsv: { label: 'DSV', factor: 100, list: 'dsv', provisional: false },
-  oesv: { label: 'Österreich (ÖSV)', factor: 600, list: 'oesv', provisional: false, note: 'Faktor 600 laut ÖSV Yardstick-Regulativ 2024 - nicht gegen die aktuelle Quelle geprüft' },
-  ch: { label: 'Schweiz', factor: 100, list: 'ch', provisional: true, note: 'vorläufig: Schweizer Formel und Zahlenliste noch nicht bekannt, Faktor 100 ist eine Annahme' },
-  custom: { label: 'Eigener Faktor', factor: null, list: 'dsv', provisional: false }
+  dsv: { label: 'DSV', factor: 100, lists: ['dsv'], provisional: false },
+  oesv: { label: 'Österreich (ÖSV)', factor: 600, lists: ['oesv', 'oesv_ns'], provisional: false, note: `Faktor 600 laut ÖSV Yardstick-Regulativ 2024 - nicht gegen die aktuelle Quelle geprüft; ${UNCHECKED}` },
+  ch: { label: 'Schweiz', factor: 100, lists: ['ch'], provisional: true, note: `vorläufig: Zahlenliste 2026 vorhanden, aber die Schweizer Formel ist noch nicht bestätigt - Faktor 100 ist eine Annahme; ${UNCHECKED}` },
+  custom: { label: 'Eigener Faktor', factor: null, lists: ['dsv', 'oesv', 'oesv_ns', 'ch'], provisional: false }
 };
 
 const DEFAULT = { system: 'dsv', factor: 100, list: 'dsv' };
@@ -40,7 +45,8 @@ const validFactor = (f) => Number.isFinite(f) && f > 0 && f <= 100000;
 /**
  * Wertungssystem einer Wettfahrt normalisieren. Fehlt das Feld (bestehende Wettfahrten), gilt DSV mit Faktor 100 - genau wie bisher.
  * factor: Vorbelegung je System, darf ueberschrieben werden (z. B. wenn ein Verband den Faktor aendert); bei "custom" Pflicht.
- * list: welche Zahlenliste gilt; fuer dsv/oesv/ch fest, nur bei "custom" waehlbar.
+ * list: welche Zahlenliste gilt - eine der erlaubten Listen des Systems (ÖSV: Revier Tiefwasser oder Neusiedlersee; eigener Faktor: jede),
+ * sonst die Vorgabe des Systems.
  * Wirft bei ungueltigen Angaben einen Fehler mit status 400 (damit die API eine klare Meldung liefert).
  */
 function normalize(h) {
@@ -50,7 +56,7 @@ function normalize(h) {
   if (!def) throw Object.assign(new Error(`Unbekanntes Wertungssystem: ${system}`), { status: 400 });
   const raw = h.factor === undefined || h.factor === null || h.factor === '' ? def.factor : Number(h.factor);
   if (!validFactor(raw)) throw Object.assign(new Error('Faktor muss eine Zahl grösser als 0 sein'), { status: 400 });
-  const list = system === 'custom' ? (LISTS[h.list] ? h.list : 'dsv') : def.list;
+  const list = def.lists.includes(h.list) ? h.list : def.lists[0];
   return { system, factor: raw, list };
 }
 
@@ -70,7 +76,9 @@ function label(h) {
   const def = SYSTEMS[n.system];
   const fmt = (f) => String(f).replace('.', ',');
   if (n.system === 'custom') return `Yardstick eigener Faktor ${fmt(n.factor)} (Zahlen: ${LISTS[n.list].label})`;
-  return `Yardstick ${def.label}${def.provisional ? ' (vorläufig)' : ''}, Faktor ${fmt(n.factor)}`;
+  // Bei mehreren Listen (ÖSV-Revier) gehoert die Liste in die Bezeichnung - sonst ist das Ergebnis nicht nachpruefbar
+  const which = def.lists.length > 1 ? ` ${LISTS[n.list].label.replace(/^Österreich /, '')}` : '';
+  return `Yardstick ${def.label}${which}${def.provisional ? ' (vorläufig)' : ''}, Faktor ${fmt(n.factor)}`;
 }
 
 /** Fuer Anzeige und API: normalisiertes System plus Bezeichnung und Hinweis. */

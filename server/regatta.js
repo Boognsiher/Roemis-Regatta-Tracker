@@ -839,8 +839,8 @@ function publicState() {
       handicap: handicap.describe(r.handicap)
     })),
     // Fuer die Oberflaeche: verfuegbare Wertungssysteme und Listen mit Vorbelegung und Hinweisen (eine Quelle fuer Server und Browser)
-    handicapSystems: Object.entries(handicap.SYSTEMS).map(([id, s]) => ({ id, label: s.label, factor: s.factor, list: s.list, provisional: !!s.provisional, note: s.note || null })),
-    yardstickLists: Object.entries(handicap.LISTS).map(([id, l]) => ({ id, label: l.label }))
+    handicapSystems: Object.entries(handicap.SYSTEMS).map(([id, s]) => ({ id, label: s.label, factor: s.factor, list: s.lists[0], lists: s.lists, provisional: !!s.provisional, note: s.note || null })),
+    yardstickLists: Object.entries(handicap.LISTS).map(([id, l]) => ({ id, label: l.label, short: l.short }))
   };
 }
 

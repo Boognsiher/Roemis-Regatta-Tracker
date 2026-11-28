@@ -1,0 +1,981 @@
+11m one Design;516
+12m OD;492
+12 Fuss Dinghy;770
+14-Foot-Dinghi;558
+15m² Jollenkreuzer Oldie (Vollholz);630
+15m² Jollenkreuzer Peiso Sport;654
+15m² Jollenkreuzer Regatta ab Bj. 91;600
+15m² Jollenkreuzer Regatta bis Bj. 90;612
+15m² Jollenkreuzer Touren;624
+16m² Jollenkreuzer Regatta;624
+16m² Jollenkreuzer Touren;666
+18-Foot-Skiff;444
+2.4 mR;750
+20m² Jollenkreuzer;660
+20m² Jollenkreuzer Cerpes;612
+20m² Jollenkreuzer mod. AUT 190;534
+20m² Jollenkreuzer Oldie (Vollholz);592
+20m² Jollenkreuzer Prokes/Rumpf;592
+20m² Jollenkreuzer Regatta ab Bj. 93;540
+20m² Jollenkreuzer Regatta bis Bj. 92;551
+20m² Jollenkreuzer Staempfli;597
+29er;600
+30m² Binnenkieler;600
+30m² Jollenkreuzer;588
+420er;684
+470er;624
+49er;468
+505er;576
+808er;600
+8m OD (klassenkonform);552
+8m OD Topspi;540
+Achat-Jolle;726
+Achilles 24;660
+Akros;540
+Albin Alpha 29;624
+Albin Express;612
+Albin Viggen;690
+Alezan Jolle;702
+Alp Sail Putiferio;582
+Alpa 22;702
+Alpa 515;678
+Alpa 550;744
+Alpha 29;684
+Anderson 22;720
+Antila 26 CC;696
+Aphodite 101;576
+Aquila Kiel;678
+Aquila Schwert;660
+Argento 27 / A27;540
+Argo 680;594
+Asso 99;492
+Assunta (Krainer);576
+Atalanta 616;660
+Avar Tobago 26;640
+B-226 Bubamara;624
+Balaton 21;672
+Balaton 24;672
+Balaton 25;678
+Balaton 28 KS, HBK;696
+Ballad;642
+Bandholm 24;714
+Banner 1/2 tonner;594
+Banner 23 Racer;558
+Banner 28 Racer;600
+Bavaria 29 Speed;606
+Bavaria 30/300;666
+Bavaria 31 Cr (Bj 2008);648
+Bavaria 32;636
+Bavaria 33 Cr;636
+Bavaria 34;576
+Bavaria 35 Match;546
+Bavaria 606;696
+Bavaria 707;678
+Bavaria 707 HBK;696
+Bavaria 760;678
+Bavaria 770;678
+Bavaria 770 KS HBK;678
+Bavaria 808;690
+Bavaria 820;666
+Bavaria B/one;564
+BB 11;732
+BB 17;714
+Bente 24 Binnenrigg, Tg. 1,4m;582
+Bente 24 Binnenrigg, Tg. 1,8m;576
+Bente 24 Standard;588
+Bianca 27;690
+Bianca 28;666
+Bianca 36;606
+Big Gipsy 11,9m²;732
+Big Gipsy 14m²;720
+Biga 24;684
+Black Pepper Code;528
+BLU 26;522
+Blue Sail 24;558
+Bolero;732
+Bongo Kielskiff;582
+Brenta 24;558
+Brenta 30;528
+Brenta 33;510
+Brenta 38;498
+Brenta Superstar;510
+Brio 23;690
+C&C 25;666
+C&C 26;660
+C&C 27;648
+C&C 30;642
+C&C 33;612
+C&C 34;612
+C&C 35;546
+C-70 Karman (Condor);696
+Cadet (Jugendboot);912
+Cafe 24 (Sport);582
+Calif;720
+Caprise;678
+Carina;804
+Carrera Formula Uno;510
+Carrera Helmsman;546
+Catalina 22;702
+CBS 750;684
+Challenger 22 SWK;744
+Chaps 30;528
+Chess;636
+Comet 21 Sport;570
+Comet(ino) 700;708
+Comet(ino) 701;672
+Comet(ino) 770;684
+Comet(ino) 800;678
+Comet(ino) 801;672
+Comet(ino) 860;648
+Commander 31;654
+Condor 55 HBK;726
+Condor 70 HBK;684
+Conger;708
+Conrad 20;738
+Conrad 600;714
+Conrad 760 GT;702
+Contender;624
+Contest 25;714
+Contest 27;684
+Contest 28;678
+Contest 30;654
+Corsaire;738
+CR 25 Cruiser;582
+D- 1 UYCWö;600
+Daimio;696
+db 22;552
+Defender 27;666
+Dehler 18;678
+Dehler 22;678
+Dehler 25;660
+Dehler 25 Cr. Genua;642
+Dehler 25 Cr. SWFock;654
+Dehler 25 KS Wasserballast;690
+Dehler 28;648
+Dehler 28 Sonderrigg;612
+Dehler 29;600
+Dehler 32;618
+Dehler 33 Comp.;534
+Dehler 700;690
+Dehlya 22;678
+Dehlya 25;684
+Delanta 750;678
+Delanta 760;696
+Delanta 780;690
+Delanta 800;702
+Delphia 24;558
+Delphia 28;624
+Delphin 11m²;714
+Delphin 9,5m²;726
+Devoti D-Zero (blue rigg);654
+Devoti D-Zero (grey rigg);636
+Devoti D-One;600
+Diamant 2000 7/8 Spi;600
+Diamant 2000 Topp V;582
+Dolphin 81;540
+Domani S30;576
+Donar 6;690
+Doris 5m;732
+DR 29;540
+Drabant 21;678
+Drachen (Klassik mit Holzrigg);654
+Drachen (Klassik);642
+Drachen (Regatta);636
+Duetta 86;684
+Duetta 94/Dehler 31;624
+Dufour 1800;672
+Dufour 22;720
+Dufour 24;672
+Dufour 2800;660
+Dufour 2800 Binnenrigg;636
+Dufour 29;648
+Dufour 30;642
+Dufour 382 GL;582
+Dufour T6;678
+Dyas ab Bj. 88;600
+Dyas bis Bj. 87;612
+Dynamic 35;546
+E-Scow;564
+Eau Vive;780
+Ecume de Mer/Binnen;636
+Ecume de Mer/Seerigg;678
+Edel 2;720
+Edel 4;684
+Edel 5;744
+Edel 600/660;696
+Edel 730;696
+Efsix;678
+Elan 31/33;618
+Elan E 333;594
+Elan E19;690
+Elan E19 Spoilerheck;678
+Elan E26 Express;612
+Elan E295;588
+Elan E31;600
+Elan E34;630
+Elan S3;636
+Elan ULDB;594
+Electra;600
+Elliot 770;546
+Emka 29;642
+Enigma 34;522
+Eryd open;552
+Esse 750;540
+Esse 850 LE;528
+Esse 850 Racing;498
+Esse 850 Standard;510
+Esse 990;504
+Este 24;552
+Etap 20 HBK;702
+Etap 22 HBK;720
+Etap 23;678
+Etap 24i;648
+Etap 29;642
+Europa 30er;564
+Europe;696
+Express 770;558
+F 31 (Frauscher);594
+Falcon 24;660
+Falcon Junior;666
+Fam;744
+Fantasia 27;684
+Fareast 23R;546
+Fareast 26R;510
+Fareast 28R;516
+Farr 727;642
+Feeling 720;690
+FF 65;660
+Fighter;654
+Finn-Dinghy;654
+Fireball;618
+First 14;636
+First 14 SE;624
+First 18 (Micro);690
+First 18 SE;618
+First 18 SE KUK;624
+First 20;678
+First 21.7;666
+First 211;672
+First 22 SWK;684
+First 24 SE;576
+First 24 SWK;672
+First 25;660
+First 25.7;636
+First 27 SE;552
+First 27.7;606
+First 27 SE #2;534
+First 28;648
+First 29;666
+First 30 7/8;618
+First 30 ab Bj.2010;564
+First 30 Top;624
+First 31,7;582
+First 32;624
+First 34.7;546
+First Class 7 SWK;612
+First Class 7.5;552
+First Class 8 SWK;582
+Flamingo 18;780
+Flamingo 20;774
+Flash;696
+Flirt;690
+Flirt KS HBK;696
+Flying Cruiser Jolle;684
+Flying Cruiser S;750
+Flying Devil;714
+Flying Dutchman;558
+Flying Fish;720
+Flying Fox;792
+Flying Junior;708
+Flying Sailor;684
+Flying Slider 11m²;684
+Flying Slider 15m²;618
+Folkeboot nord.;690
+Forelle normal;666
+Formel 28 (Cat);474
+Foxhound 24;678
+Friendship 22;684
+Friendship 23;696
+Friendship 25;678
+Friendship 25 KS, HBK;684
+Friendship 26;660
+Friendship 27;654
+Friendship 27 HBK, SWK, KS;666
+Friendship Junior;684
+Frou (Achensee);738
+Fun;600
+Gib Sea 105;606
+Gib Sea 114;576
+Gib Sea 234;684
+Gib Sea 24/242;678
+Gib Sea 26;654
+Gib Sea 31;672
+Gib Sea 68;690
+Gib Sea 77;684
+Gib Sea 96;636
+Gib Sea Pico 60;696
+Gin 730;582
+Gipsy Sport 10,5m²;714
+Gipsy Sport 11,7m²;708
+Gipsy Sprint 11,9m²;732
+Gipsy Sprint 14m²;720
+Gipsy Star 11,9m²;744
+Gipsy Star 15,5m²;732
+Gipsy Touring 10,5m²;708
+Gipsy Touring 9m²;720
+Gitana;654
+Gitana Binnenrigg;624
+Global One Design (GOD);552
+Gottschald;624
+Granada 23;636
+Granada 27;648
+Granada 31;594
+Grand Cru;552
+Grand Surprise;534
+Grand Surprise #2;522
+Greyhound 20 Original;696
+Gura 730;666
+H-26;612
+H-26 KK;624
+H-264;636
+H-31;594
+H-323;582
+H-35;594
+H-Boot;618
+H-Boot KS;624
+H-Boot KUK;630
+H-Jolle alt;630
+H-Jolle neu;600
+Hai 710;756
+Hansajolle;726
+Hanse 291;612
+Hanse 291 KUK;630
+Hanse 292;606
+Hanse 345;606
+Happy Sailing;780
+Helium 765;576
+Helium Top;552
+Herreshoff Design "Anny";744
+Hobie 405;684
+Hunter 19;702
+Hunter 26;732
+Hunter 28 KUK;672
+Hunter 29.5;648
+Hunter 616;702
+Hunter 706;684
+Hurley 18;762
+Hurley 20 KMK;786
+Hurley 22;732
+Hurley 22 KMK;762
+Hurley 27/70;750
+IF-Boot;672
+ILCA 4;744
+ILCA 6;696
+ILCA 7;666
+Impala 28;666
+Inferno 31;588
+Infinity;522
+Infinity Streamline;510
+International 806;600
+Invitation;660
+Iso Jolle;588
+Ixylon;654
+J/22;618
+J/70;564
+J/80;564
+J/92;522
+Jaguar 22;702
+Jaguar 25;702
+Jaka;738
+Jantar 21;660
+Jantar 23 KS;702
+Jantar 26 (Zeller See);570
+Javelin;594
+Jeanneau 25;684
+Jeanneau Melody;630
+Jeton;672
+JJ 30;516
+JOD 24;606
+Jofa 450;714
+Joker;522
+Jouber 28;660
+Jouet 18;708
+Jouet 22/660;750
+Jouet 550;750
+JS 9000;546
+K 2000;666
+K 21;678
+K 21 KS HBK;684
+K 25;660
+K 25 KS HBK;678
+K 27;666
+K 30;642
+K 37;576
+K 6 Class;576
+Kanu 5m² (Fünferl);840
+Karavel;588
+Kelt 550;708
+Kelt 760;696
+Kievit 680;732
+Kingfisher 20;798
+Kingfisher 26;768
+Knoll Steilgaffel;714
+Kolibri 7.5m²;822
+Kolibri 8.5m²;786
+Koralle 10.0m²;708
+Koralle 8.5m²;726
+Korsar;636
+Korvette;714
+L- 3-2-1 Magic;464
+L- Libera B;468
+L- Libera I9940;468
+L- Liberté Classica-A N;486
+L- Mira S 2000;492
+L- Mr. Cello Due;480
+L- Principessa 3;480
+L- Principessa 5;444
+Lacustre;588
+Laerling 12;840
+Lago 26F;390
+Lago 26K;540
+Lago 26K Binnenrigg;524
+Lago 26 OneDesign;540
+Lago 26 Sport;552
+Lago 26 Touring;564
+Lanaverre 590;750
+Larsen L23;696
+Laser 5000;522
+Laser EPS;660
+Laser Fun;648
+Laser SB3;576
+Laser Two;648
+L-Boot;630
+Le Jidzo 7/8 Rigg;732
+Le Jidzo Toprigg;714
+Leisure 17;792
+Leisure 22;726
+Leisure 27;660
+Limbo;678
+Lis Jolle;696
+Lis Jollenkreuzer;708
+Liteboat XP20;648
+Longtze;510
+Love Love;690
+M1;618
+M2;600
+Mac Gregor 22;696
+Mac Gregor 26s;660
+Magic;612
+Magic KUK;648
+Majestic 24;576
+Mälar 20;642
+Mälar 22;654
+Mälar 30;618
+Malteserkreuzer;630
+Manta 19;786
+Mantra 28;636
+Manzanita;630
+Marina;714
+Marina 36 Sport;516
+Marina KUK;738
+Mariner 20;666
+Mariner 26;690
+MaxFun 25;552
+Maxi 77;672
+Maxi 80 Racer;594
+Maxi 84;654
+Maxi 95;642
+Maxus 24;696
+Maxus 24 EVO;675
+MD 33;504
+Mega;654
+Melges 14 Blue;648
+Melges 14 Gold;630
+Melges 14 Red;690
+Melges 20;552
+Melges 24;528
+Micro Cruzer bis Bj. 2000;696
+Micro Prokes/Regate;660
+Micro Proto;642
+Micro Tross;690
+Microsail;660
+Mini 650 Atlanticracer;558
+Modulo 126 (Uragan);486
+Monarch;720
+Monark 806;600
+Monas;624
+Monas Duo;606
+Moth (Konstr.Klasse);708
+Moth Foil;312
+Musto Skiff;552
+Nash 20;750
+Nat. Kreuzer 45m²;588
+Nautica 23;672
+Nautica 24;696
+Neptun 20;738
+Neptun 210;708
+Neptun 22 alt;720
+Neptun 22 Hubdach (ab Bj. 1975);726
+Neptun 24;684
+Neptun 25;672
+Neptun 26;696
+Neptun 27;714
+Nordkreuzer;600
+Northship 666;678
+Oceaan 22;684
+Ohlson 8/8;648
+O-Jolle;684
+O-Jolle, fixe Wanten;696
+OK-Jolle;708
+Olsen 31;606
+One Design 30;516
+ONYX 850;510
+Open 19;678
+Open 5,00;612
+Open 650;558
+Optima 101;600
+Optima HT/92;642
+Optimist;1038
+Optimist (Nur Donau);1110
+Ovington K1;666
+Pandora Int.;684
+Pegasus 700;690
+Pegasus 800;666
+Peiso 22 KUK;684
+Peiso 22 LK;678
+Peiso 22 SCH;666
+Peiso 23;720
+Peiso 25;732
+Peiso 26;654
+Petergleiter;672
+Phantom 28;696
+Phantom 30 (Binnen);684
+Phantom 30 (Hochsee);708
+Phobos 24;696
+Pirat Klassik;702
+Pirat Regatta;684
+Pirat-Schulboot;786
+Platu 25;564
+Poney;732
+Pop Corn;642
+Projection 762;564
+Protagonist;570
+Quand 23;354
+Quartas;540
+Ra-Antares;672
+Race 77;600
+Ra-Cruiser;702
+Rafale 600;690
+Ra-Phantastik;696
+RC 44;426
+Reacher 780;528
+Rebell Mk II/Seas.;624
+Regatta;636
+Requin;672
+RN 20 (Lateinersegel);684
+RN 20 (Marco Polosegel 12m²;702
+Robby Jolle;708
+Rommel 34CR;570
+RS 100 10,2m² Segel;576
+RS 100 8,4m² Segel;582
+RS Aero 5;696
+RS Aero 7;654
+RS Aero 9;630
+RS Feva XL;708
+RSK 6;570
+Rubin 23;696
+Rush-Jeanneau;648
+RW 26 (UYCAs);672
+RW 9.9;594
+Sabrina 26;678
+Saffier 24 SE Light;588
+Saffier 27 SE Leisure;551
+Saffier 8.00;672
+Saffier SC 6.50 Cruise;688
+Sailart 17;702
+Sailfish;798
+Sailhorse;672
+Sailhorse-Glider;654
+Sailmaster 22 KS;690
+Samurai;684
+Sanset 77;672
+Sanset 77 (Spoilerheck);666
+Saphire 27 Cruising;552
+Saphire 27 Sport;534
+Saturn 23 GT;618
+Saturn 24 RC;615
+Saturn 25 Sport;612
+Schärenkr. 30/40m²;510
+Schärenkreuzer 22m²;594
+Schärenkreuzer 30m²;576
+Schärenkreuzer 40m²;540
+Scholz 22 HBK;606
+Scholz 22 Racing;582
+Seal 22;690
+Sealat;672
+Sealat Cruiser;696
+Seepferdchen;696
+Seggerling Int.;672
+Selvaggia;588
+SEN 749 Racer;648
+Senorita Helmsman;600
+Shadow 24;762
+Shadow 24Spoilerheck;750
+Shadow 27;750
+Shark 24;684
+Siesta 32;588
+SIX for 4;642
+S-Jolle;726
+SK2;570
+Skeeta (8,5 m²);444
+Skippi 650 Cruiser;600
+Skippi 650 Race;588
+Smiling;642
+Snipe;660
+Solaris 36;498
+Soling;588
+Sonar 23;630
+Sonata 7;672
+Speed Feet 18 Hubkiel;588
+Speed Feet 18 Schwert;594
+Spirit 28;654
+Sportina 620;702
+Sportina 680;690
+Sportster;600
+Sprint 95 Binnen;522
+Sprint 95 Standard;546
+Sprint 98;564
+Sprinta 70;678
+Sprinta D/DS;660
+Sprinta Sport;624
+Sprinto Schwert;606
+Sprinto Kiel;594
+Starboot;564
+Starboot Holz;576
+Storm 22;630
+Storm 26;630
+Streamline;528
+Sudar;624
+Sun 2000;684
+Sun 27;696
+Sun 27 (Mondsee);618
+Sun Light 31;678
+Sun Odyssey 24;678
+Sun Odyssey 24.2;678
+Sun Odyssey 26;684
+Sun Odyssey 28;684
+Sun Odyssey 29;666
+Sun Odyssey 30;636
+Sun Odyssey 31;606
+Sun Odyssey 32;612
+Sun Odyssey 33;600
+Sun Odyssey 33 KK;612
+Sun Odyssey 33i;582
+Sunfast 20;696
+Sunfast 3200;582
+Sunrise;666
+Sunstar 18;780
+Sunway 21;702
+Sunway 21 Flügelkiel;714
+Sunway 25;660
+Sunway 25 Binnenrigg;630
+Sunway 29;648
+Sunwind 21;708
+Superdorado;690
+Superdorado KMK;720
+Surprise 7/8 Spi;588
+Surprise 7/8 Spi KS;606
+Surprise 7/8 Spi SWK;600
+Swallow 18;816
+Swallow 20;816
+Swan 45 Racing;486
+Swift 21 RVS;744
+Swift 21 TVS;762
+Sympathy 600;600
+T680 Club;540
+T680 Sport;528
+T8 SC;510
+Tango 730;708
+Taranga;660
+Tempest alt kl.Spi;588
+Tempest neu gr.Spi;576
+Tempo-Jolle;678
+TES 246 Versus;702
+Thomson 8sc;510
+Tiki;714
+Tirena 26;690
+Tofinou 9.5;600
+Tonic 23;690
+Topper;822
+Toucan;522
+Trainer;660
+Trias;588
+Trident 16;690
+Tridente 14;738
+Trinity 21;534
+Truc 18 Cabrio;684
+Twin;660
+Twister 950;672
+UFO 22;564
+UFO 28;504
+Ultimate 20;576
+Unna 24;666
+Val 30 Racing;552
+Varianta;708
+Varianta 18;678
+Vaurien;720
+VB-Jolle;720
+Venus;768
+Victorie 22;702
+Victorie 25;678
+Viko 550;720
+Viko S21;696
+Vindoe 22;642
+Vindoe 30;660
+Vinzenz Kadett 12;810
+Viper 640;564
+V-Star (mit Spi);714
+V-Star (ohne Spi);726
+Waarship 1/4-Tonner;672
+Waarship 570;684
+Waarship 600;684
+Waarship 700;672
+Wibo I;720
+Wibo II;744
+Wibo III;756
+Windspiel (Drachen);588
+Windy;618
+Winning Cat (Slup);612
+X 18 (Meteor);624
+X 288;624
+X 332 "Dieci per Dieci";558
+X 35 KUK;522
+X 35 KUK, Topspi;510
+X 35 Standardkiel;516
+X 35 Standardkiel, Topspi;504
+X 79;588
+X 79 KUK;594
+X 99;540
+Yngling;654
+Youngster;708
+ZEF Jolle;762
+Zoom 8;840
+Zugvogel Kiel m. Unterw;648
+Zugvogel Kiel o. Unterw;660
+Zugvogel SCH m. Unterw;642
+Zugvogel SCH o. Unterw;654
+ZZ Top;504
+Sonderklasse S-2 "Panther";546
+Sonderklasse S-5 „Erlkönig“;570
+Sonderklasse S-11 "Angela IV";546
+Sonderklasse S-12 "Oh Mei Oh Mei";552
+Sonderklasse S-18 "Frigg";552
+Sonderklasse S-20 "Maharani";570
+Sonderklasse S-31 "Chiavenna";546
+Sonderklasse S-39 "Hecht";546
+Sonderklasse S-41 "Jugend";546
+Sonderklasse S-43 „Wolkuse“;570
+Sonderklasse S-56 "Vidi II";612
+Sonderklasse S-58;570
+Sonderklasse S-59 "Moby Dick";570
+Sonderklasse S-66 "Tilly XV";528
+Sonderklasse S-67 "Lilly";546
+Sonderklasse S-68 "Marion III";546
+Sonderklasse S-69 "Hedy";546
+Sonderklasse S-72 "Hagen";546
+Sonderklasse S-74 "Tilly XVII";546
+Sonderklasse S-77 "Tigra";570
+Sonderklasse S-81 "Franya";564
+Sonderklasse S-85 "Yavenna";570
+Sonderklasse S-116 "Pia";546
+Sonderklasse S-118 "Cima";540
+Sonderklasse S-125 "Bibelot II";534
+Sonderklasse S-126 "Fima";528
+Sonderklasse S-127 "Rosenwind";534
+Rennjolle 10m² N;672
+Rennjolle 15m² M;636
+Rennjolle 15m² M8 "Florina";651
+Rennjolle 20m² Z;552
+Rennjolle 20m² Z-12;582
+Rennjolle 20m² Z-14;582
+Rennjolle 20m² Z-24;582
+Rennjolle 20m² Z-33;564
+Rennjolle 20m² Z-39;564
+Rennjolle 20m² Z-213;588
+Rennjolle 20m² Z-516;582
+Rennjolle 20m² Z-531;558
+Rennjolle 20m² Z-550;558
+Rennjolle 22m² OE-3 "Möwe III";630
+Rennjolle 22m² OE-11 "Meteor";690
+Rennjolle 22m² OE-12 "Pan II";594
+Rennjolle 22m² OE-15 "Rikki Tikki";624
+Rennjolle 22m² OE-17 "Siddartha II";594
+Rennjolle 22m² OE-23 "Aera II";594
+Rennjolle 22m² OE-24 "Gaudeo";600
+Rennjolle 22m² OE-25 "Nöck II ";594
+Rennjolle 22m² OE-27 "Ayesha";594
+Rennjolle 22m² OE-28 "Vorut";648
+Rennjolle 22m² OE-30 "Risa II";618
+Rennjolle 22m² OE-33 "Bongo";630
+Rennjolle 22m² OE-34 "Circe";624
+Rennjolle 22m² OE-35 "Bri";600
+Rennjolle 22m² OE-36 "Windspiel";606
+Rennjolle 22m² OE-37 "Bounty";618
+Rennjolle 22m² OE-40 "Sternenstaub";594
+Rennjolle 22m² OE-41 "Noris";594
+Rennklasse 35m² D-12;588
+Rennklasse 35m² D-20 "Rakete";594
+Rennklasse 35m² DX-100;576
+Rennklasse 35m² DX-147;642
+Rennklasse 35m² DX-154;600
+Rennklasse 35m² X-102;600
+Rennklasse 35m² X-103;600
+Rennklasse 35m² X-105;588
+Rennklasse 35m² X-205;576
+Rennklasse 4 m "Minou";684
+Rennklasse 5 m;648
+Rennklasse 5.5m Classic;600
+Rennklasse 5.5m Evolution;594
+Rennklasse 5.5m Modern;582
+Rennklasse 6m (alt);576
+Rennklasse 6m (neu);540
+Sunbeam 20;642
+Sunbeam 20 KS;654
+Sunbeam 20 SWK;648
+Sunbeam 22;684
+Sunbeam 22 KS;702
+Sunbeam 22.1 Bundesliga;636
+Sunbeam 22.1 Cruiser Racer;648
+Sunbeam 22.1 Cruiser Standard;654
+Sunbeam 23;702
+Sunbeam 23 KS;708
+Sunbeam 24 KS;654
+Sunbeam 24 KUK Regatta;630
+Sunbeam 24 KUK Standard;642
+Sunbeam 24 Regatta;618
+Sunbeam 24 Standard;636
+Sunbeam 24.2 KS Squaretop;648
+Sunbeam 24.2 KS Standard;660
+Sunbeam 24.2 KUK Squaretop;630
+Sunbeam 24.2 KUK Standard;642
+Sunbeam 24.2 Squaretop;624
+Sunbeam 24.2 Standard;636
+Sunbeam 25 ab Bj.83;696
+Sunbeam 25 bis Bj.82;702
+Sunbeam 25 KS ab 83;702
+Sunbeam 25 KS bis 82;708
+Sunbeam 26;690
+Sunbeam 26 Bergström-Rigg;648
+Sunbeam 26 KS neuer Kiel;696
+Sunbeam 26s;648
+Sunbeam 27;672
+Sunbeam 28.1 KS Standard;624
+Sunbeam 28.1 KUK;624
+Sunbeam 28.1 KUK Squaretop;618
+Sunbeam 28.1;622
+Sunbeam 28.1 Squaretop;610
+Sunbeam 28.2;612
+Sunbeam 29;678
+Sunbeam 29 KS;690
+Sunbeam 29.1;588
+Sunbeam 30 Binnenrigg;666
+Sunbeam 30 Meerrigg;678
+Sunbeam 30.1;654
+Sunbeam 30.1 Squaretop;630
+Sunbeam 30.2;654
+Sunbeam 30.2 Squaretop;630
+Sunbeam 32.1;594
+A-Cat;464
+A-Cat Foil;444
+Astus 20.1;582
+Astus 20.2;576
+Astus 20.2 Sport/XL;570
+Astus 20.5;570
+Astus 20.5 #2;570
+Astus 20.5 Sport;564
+Bimare X16F;480
+Corsair 24 Mk-I;564
+Corsair 24 Mk-II;558
+Corsair 27;558
+Corsair 28;534
+Corsair 28R;522
+Corsair 31;540
+Corsair 31R;528
+Corsair 760;528
+Corsair 760 Sport Carbonrigg;522
+Corsair 760R Carbonrigg;516
+Corsair Dash 750;528
+Corsair F24;576
+Corsair F31;540
+Corsair Pulse 600;564
+Corsair Sprint 750 Mk-I/Mk-II;522
+Dart 18;550
+Diam 24;450
+Dragonfly 25 Sport;516
+Dragonfly 25 Touring;522
+Dragonfly 28 Sport/Performance;516
+Dragonfly 28 Touring;522
+Dragonfly 600;534
+Dragonfly 800 mit Swing;516
+Dragonfly 800 ohne Swing;504
+Dragonfly 920 Extreme;528
+Dragonfly 920 Touring;552
+Eagle 20 HF (ohne Wings);430
+Farrier 24;564
+Farrier 27;558
+Farrier 9A;540
+Farrier 9R;528
+Farrier F25A / 82;510
+Farrier F31;540
+Flyer FF;444
+Flyer XL;456
+Flying Phantom 18;426
+Flyte;442
+Glas minicorn;594
+Goodall Viper F16;476
+Goodall Viper F16 foiling;444
+Goodall F18;462
+Hobie Cat 14;612
+Hobie Cat 14 m. Gennaker;550
+Hobie Cat 14 Turbo;576
+Hobie Cat 16;544
+Hobie Cat 18;475
+Hobie Cat Waves;636
+Hobie Fox F20;445
+Hobie FX-One;476
+Hobie Max;540
+Hobie Pacific;514
+Hobie Pacific m. Spi;596
+Hobie Tiger;464
+Hobie WildCat;462
+Laser Vortex;606
+Linkat 3.7;612
+Magnum 21 Classic;504
+Magnum 21 Sport;486
+Nacra 15 m. Spi;506
+Nacra 15 Solo (m. Spi);502
+Nacra 17 oly2016;460
+Nacra 17 oly2020;446
+Nacra 5.7;496
+Nacra F16;684
+Nacra F18;462
+Prindle 16;565
+Prindle 18;532
+Pi 23;642
+Styria 26R;522
+Styria 26T;552
+Topcat 4,5;542
+Topcat F1;540
+Topcat F2;540
+Topcat K1 Classic (m. Reacher);508
+Topcat K1 R;485
+Topcat K2 SC (o. Reacher);544
+Topcat K2 X;500
+Topcat K3 SC (m. Reacher);520
+Topcat K3 X;520
+Topcat K4;592
+Topcat K4 XSC;532
+Topcat Spitfire (m. Reacher);512
+Tornado;436
+Tornado (1 Trapez, ohne Gennaker);458
+Weta 4,4;540
