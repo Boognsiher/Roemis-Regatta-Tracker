@@ -202,6 +202,55 @@ test('computeLive: ÖSV/600 - Prognose und Rangfolge wie DSV/100, Boot ohne Zahl
   assert.ok(d[noNum.trackerId].projectedCorrectedSec != null, 'in der DSV-Wertung hat es eine Prognose');
 });
 
+test('ÖSV-Revier: Tiefwasser (Standard) oder Neusiedlersee waehlbar; Liste muss zum System passen', () => {
+  assert.deepStrictEqual(handicap.normalize({ system: 'oesv' }), { system: 'oesv', factor: 600, list: 'oesv' });
+  assert.deepStrictEqual(handicap.normalize({ system: 'oesv', list: 'oesv_ns' }), { system: 'oesv', factor: 600, list: 'oesv_ns' });
+  assert.strictEqual(handicap.normalize({ system: 'oesv', list: 'dsv' }).list, 'oesv');           // DSV-Liste ist kein ÖSV-Revier
+  assert.strictEqual(handicap.normalize({ system: 'ch', list: 'oesv' }).list, 'ch');
+  assert.strictEqual(handicap.normalize({ system: 'custom', factor: 600, list: 'oesv_ns' }).list, 'oesv_ns');
+  assert.strictEqual(handicap.label({ system: 'oesv', list: 'oesv_ns' }), 'Yardstick Österreich (ÖSV) Neusiedlersee, Faktor 600');
+  assert.ok(/nicht gegen die Quelle geprüft/.test(handicap.describe({ system: 'oesv' }).note));
+  assert.ok(/vorläufig/.test(handicap.describe({ system: 'ch' }).note));
+
+  // Wettfahrt mit Revier Neusiedlersee nimmt die Zahl aus dieser Liste, nicht aus Tiefwasser
+  const A = regatta.publicState().classes.find((c) => c.name === 'Test A');
+  regatta.setClassYardstick(A.id, 'oesv_ns', 650);
+  const st = regatta.publicState();
+  const race = regatta.getRace(st.races.find((r) => r.name === 'ÖSV').id);
+  regatta.updateRace(race.id, { handicap: { system: 'oesv', list: 'oesv_ns' } });
+  const res = regatta.computeResults(race, GUN + 3600000);
+  assert.strictEqual(res.race.handicap.label, 'Yardstick Österreich (ÖSV) Neusiedlersee, Faktor 600');
+  const ea = res.entries.find((e) => e.className === 'Test A');
+  assert.strictEqual(ea.yardstick, 650);
+  assert.ok(Math.abs(ea.correctedSec - (ea.elapsedSec * 600) / 650) < 1e-6);
+  const eb = res.entries.find((e) => e.className === 'Test B');                               // hat nur eine Tiefwasser-Zahl
+  assert.strictEqual(eb.correctedSec, null);
+  assert.ok(eb.warnings.some((w) => /keine Yardstickzahl für Österreich Neusiedlersee/.test(w)));
+});
+
+test('Import der Listen in docs/yardstick: jede Zeile kommt mit genau ihrer Zahl an (auch Namen mit Komma)', () => {
+  const dir = path.join(__dirname, '..', 'docs', 'yardstick');
+  const files = [
+    ['yardstick-dsv-2026-komplett.txt', 'dsv'],
+    ['yardstick-ch-2026.txt', 'ch'],
+    ['yardstick-oesv-tiefwasser-2025.txt', 'oesv'],
+    ['yardstick-oesv-neusiedlersee-2025.txt', 'oesv_ns']
+  ];
+  for (const [file, list] of files) {
+    const lines = fs.readFileSync(path.join(dir, file), 'utf8').split(/\r?\n/).filter((l) => l.includes(';'));
+    const r = regatta.importClasses(lines.join('\n'), false, list);
+    assert.deepStrictEqual(r.skipped, [], `${file}: uebersprungen`);
+    assert.strictEqual(r.added, lines.length, file);
+    const byName = new Map(regatta.publicState().classes.map((c) => [c.name.toLowerCase(), c]));
+    for (const l of lines) {
+      const i = l.lastIndexOf(';');
+      const c = byName.get(l.slice(0, i).trim().toLowerCase());
+      assert.ok(c, `${file}: Klasse fehlt: ${l}`);
+      assert.strictEqual(handicap.yardstickFor(c, list), Number(l.slice(i + 1)), `${file}: ${l}`);
+    }
+  }
+});
+
 test('createRace/updateRace: ungueltiges Wertungssystem wird abgelehnt', () => {
   assert.throws(() => regatta.createRace({ name: 'X', handicap: { system: 'custom', factor: 0 } }), (e) => e.status === 400);
   const r = regatta.createRace({ name: 'Y' });

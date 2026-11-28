@@ -149,7 +149,11 @@ function importClasses(text, replace, list = 'dsv') {
     const m = line.match(/^(.*?)[;\t,]\s*"?(\d+(?:[.,]\d+)?)"?\s*$/);
     if (!m) { skipped.push(line); continue; }
     try {
-      addClass(m[1].replace(/^"|"$/g, ''), m[2].replace(',', '.'), list);
+      // Anfuehrungszeichen nur entfernen, wenn sie den ganzen Namen umschliessen (CSV aus Excel). Vorher wurde jedes einzelne am Rand
+      // entfernt: aus 'Herreshoff Design "Anny"' (ÖSV-Liste) wurde 'Herreshoff Design "Anny'.
+      const rawName = m[1].trim();
+      const name = /^".*"$/.test(rawName) ? rawName.slice(1, -1).replace(/""/g, '"') : rawName;
+      addClass(name, m[2].replace(',', '.'), list);
       added += 1;
     } catch {
       skipped.push(line);
