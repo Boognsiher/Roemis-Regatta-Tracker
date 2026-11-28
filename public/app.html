@@ -15,14 +15,21 @@
 <p>Sendet die Position deines Handys im Hintergrund an die Regatta-Seite. Kein Bildschirm, keine Karte – die Karte öffnest du im Browser.</p>
 <a id="dl" class="btn" href="/tracker.apk">App herunterladen (APK)</a>
 <p id="na" class="note" hidden>Die App ist auf diesem Server noch nicht hinterlegt.</p>
+<h2>Installieren</h2>
+<p>Die App kommt nicht aus dem Play Store, sondern direkt von dieser Seite. Android warnt deshalb bei der Installation – das ist bei jeder App ausserhalb des Play Store so.</p>
+<ol>
+  <li>„App herunterladen“ drücken und die heruntergeladene Datei öffnen.</li>
+  <li>Android meldet, dass der Browser keine Apps installieren darf: „Einstellungen“ öffnen und für den Browser „Apps aus dieser Quelle erlauben“ einschalten, dann zurück.</li>
+  <li>Fragt Google Play Protect nach (App unbekannt oder nicht geprüft): „Weitere Details“ und „Trotzdem installieren“ wählen.</li>
+</ol>
 <h2>Einrichten</h2>
 <ol>
-  <li>APK herunterladen und öffnen. Android fragt einmalig, ob dieser Quelle die Installation erlaubt ist – erlauben.</li>
-  <li>App starten. Den persönlichen Tracker-Link der Wettfahrtleitung einfügen oder den QR-Code scannen.</li>
+  <li>Den persönlichen Tracker-Link der Wettfahrtleitung antippen (z. B. in WhatsApp oder in der Mail) – er öffnet sich direkt in der App. Alternativ die App starten und den QR-Code scannen oder den Link einfügen.</li>
   <li><b>Boot registrieren:</b> Segelnummer, Name und Klasse eintragen und „Registrieren“ drücken. Ohne Registrierung kommt das Boot nicht in die Wertung.</li>
   <li>„START“ drücken, Standort erlauben und die Akku-Optimierung für die App ausschalten.</li>
   <li>Handy einstecken – die App sendet auch bei ausgeschaltetem Bildschirm weiter. Ohne Netz werden die Positionen gespeichert und später nachgesendet.</li>
 </ol>
+<p class="note">Den Tracker-Link nur an den eigenen Skipper schicken, nicht in eine Gruppe: Er enthält den Zugangsschlüssel des Trackers.</p>
 <p class="note">Handy-Tracker erscheinen auf der Live-Karte. In die Wertung kommen sie, sobald das Boot registriert ist (in der App oder durch die Wettfahrtleitung). Über START zeigt die App, ob das Boot registriert ist.</p>
 <script>
 fetch('/api/app').then(r=>r.json()).then(j=>{ if(!j.available){ document.getElementById('dl').classList.add('off'); document.getElementById('na').hidden=false; } }).catch(()=>{});
