@@ -7,5 +7,8 @@ data/*.json
 data/history/
 .pio/
 firmware/include/secrets.h
+# Sicherungskopien der Zugangsdaten (z. B. secrets.h.bak) nie einchecken
+firmware/include/secrets.h.*
+!firmware/include/secrets.h.example
 .github-token
 .update-backup/
