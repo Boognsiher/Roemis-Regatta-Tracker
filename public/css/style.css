@@ -40,6 +40,9 @@ html, body {
   border-radius: 6px;
 }
 .admin-link:hover { color: var(--text); border-color: var(--accent); }
+/* Event-Auswahl in der Kopfzeile (immer sichtbar, auch bei eingeklappter Bootliste) */
+.topbar-event { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; color: var(--muted); margin: 0; }
+.topbar-event select { width: auto; max-width: 60vw; padding: 0.25rem 0.4rem; font-size: 0.9rem; }
 
 .layout { flex: 1; display: flex; min-height: 0; }
 
@@ -57,8 +60,9 @@ html, body {
 /* Griff der Bootliste (nur auf dem Handy sichtbar) */
 #sidebar-toggle { display: none; }
 
-/* Handy / schmale Fenster: die Karte soll den Bildschirm fuellen. Die Bootliste liegt als einklappbares Feld unten (zuerst eingeklappt: eine Zeile). */
-@media (max-width: 760px) {
+/* Handy / schmale Fenster (auch Handy hochkant mit "Desktop-Website" oder grosser Schrift: Screenshot 29.11.2026 zeigte sonst die
+   Liste links ueber fast die ganze Breite und die Karte als schmalen Streifen): die Karte soll den Bildschirm fuellen. Die Bootliste liegt als einklappbares Feld unten (zuerst eingeklappt: eine Zeile). */
+@media (max-width: 760px), (pointer: coarse) and (orientation: portrait) {
   .topbar { flex-wrap: wrap; gap: 0.4rem; padding: 0.4rem 0.6rem; }
   .topbar h1 { font-size: 1rem; }
   .topbar > span { display: flex; flex-wrap: wrap; gap: 0.3rem; }
@@ -280,7 +284,7 @@ table.results td.num { font-variant-numeric: tabular-nums; white-space: nowrap; 
 #rank-overlay .rank-boat { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #rank-overlay .rank-t { font-variant-numeric: tabular-nums; white-space: nowrap; }
 #rank-overlay.collapsed .rank-body { display: none; }
-@media (max-width: 760px) { #rank-overlay { top: 6px; right: 6px; font-size: 0.78rem; max-width: 62vw; padding: 0.3rem 0.45rem; } }
+@media (max-width: 760px), (pointer: coarse) and (orientation: portrait) { #rank-overlay { top: 6px; right: 6px; font-size: 0.78rem; max-width: 62vw; padding: 0.3rem 0.45rem; } }
 #rank-overlay .rank-row { cursor: pointer; border-radius: 4px; padding-left: 0.2rem; padding-right: 0.2rem; }
 #rank-overlay .rank-row:hover, #rank-overlay .rank-row.sel { background: rgba(80, 140, 200, 0.25); }
 #rank-overlay .rank-detail { margin-top: 0.4rem; padding-top: 0.35rem; border-top: 1px solid #2a3a4a; }
@@ -289,7 +293,7 @@ table.results td.num { font-variant-numeric: tabular-nums; white-space: nowrap; 
 #rank-overlay .rank-kv { display: flex; justify-content: space-between; gap: 0.6rem; padding: 0.08rem 0; }
 #rank-overlay .rank-kv span { color: #93a4b5; }
 #rank-overlay .rank-kv b { font-weight: 600; text-align: right; }
-@media (max-width: 760px) { #rank-overlay { max-height: 55vh; overflow-y: auto; } }
+@media (max-width: 760px), (pointer: coarse) and (orientation: portrait) { #rank-overlay { max-height: 55vh; overflow-y: auto; } }
 
 /* Wettfahrt-Auswahl, Zeitleiste und Best-of */
 #rank-overlay .rank-race { max-width: 11rem; font-size: 0.85rem; padding: 0.1rem 0.2rem; }
@@ -301,5 +305,5 @@ table.results td.num { font-variant-numeric: tabular-nums; white-space: nowrap; 
 #timeline .tl-label { font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 0.85rem; }
 #timeline select { width: auto; padding: 0.15rem 0.25rem; }
 #track-controls.in-race #full-track, #track-controls.in-race label:has(#full-track), #track-controls.in-race #track-range { display: none; }
-@media (max-width: 760px) { #timeline { left: 6px; right: 6px; bottom: 22px; gap: 0.3rem; padding: 0.3rem 0.4rem; } #timeline .tl-label { font-size: 0.75rem; } }
+@media (max-width: 760px), (pointer: coarse) and (orientation: portrait) { #timeline { left: 6px; right: 6px; bottom: 22px; gap: 0.3rem; padding: 0.3rem 0.4rem; } #timeline .tl-label { font-size: 0.75rem; } }
 #track-controls.in-race #track-info { display: none; }
