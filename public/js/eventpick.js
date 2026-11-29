@@ -18,11 +18,16 @@
   const hasUnassigned = () => !!reg && ((reg.races || []).some((r) => !r.eventId) || Object.values(reg.boats || {}).some((b) => !b.eventId));
   const valid = (id) => (id === '' ? hasUnassigned() : events().some((e) => e.id === id));
 
-  /** Neuestes Event: das mit der zuletzt gestarteten (oder angelegten) Wettfahrt, sonst das zuletzt eroeffnete. */
+  /**
+   * Vorwahl: die Gruppe mit der zuletzt gestarteten Wettfahrt - auch "ohne Event" (29.11.2026: ein frisch eroeffnetes Event ohne
+   * Wettfahrten verdraengte sonst die laufenden/letzten Wettfahrten ohne Event, und Zuschauer sahen eine leere Karte).
+   * Hat keine Gruppe eine gestartete Wettfahrt: das zuletzt eroeffnete Event.
+   */
   function newest() {
     const score = (id) => Math.max(0, ...(reg.races || []).filter((r) => (r.eventId || '') === id).map((r) => r.startTs || 0));
     const list = events().slice().sort((a, b) => (score(b.id) - score(a.id)) || (b.createdAt - a.createdAt));
-    return list.length ? list[0].id : '';
+    const best = list.length ? list[0].id : '';
+    return hasUnassigned() && score('') > score(best) ? '' : best;
   }
 
   function resolve() {

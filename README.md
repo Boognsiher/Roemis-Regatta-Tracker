@@ -73,6 +73,11 @@ Segelnummer wird abgelehnt, und die Wettfahrtleitung kann den Link in der Übers
 Boote nicht. Der Haken „Anmeldung auch ohne Mail-Adresse erlauben“ (Standard an) schaltet das je Event ab; ohne eingerichteten
 Mailversand geht nur die Anmeldung ohne Mail.
 
+**Tracker stoppen:** In der Event-Karte „Alle Tracker jetzt stoppen“ oder einen Zeitpunkt für den automatischen Stopp planen. Ab dann bekommen
+die Tracker des Events bei ihrer nächsten Positionsmeldung die Anweisung zum Stoppen; die Tracker-App (ab 1.5) und die Tracker-Webseite beenden sich
+und zeigen den Grund. Es stoppen nur Tracker, die vor dem Stopp gestartet wurden: Wer danach neu START drückt (z. B. am nächsten Regattatag),
+sendet normal. Ältere App-Versionen und LoRa-Tracker ignorieren den Stopp. „Stopp aufheben“ nimmt ihn zurück.
+
 **Übersicht und Nachrichten:** Unter dem Anmelde-Link stehen alle Boote des Events (auch die von der Wettfahrtleitung eingetragenen) mit
 Steuermann, Klasse, Mail-Adresse, Anmeldezeit und ob der Tracker gerade sendet; „Link erneut senden“ schickt einem Boot seinen
 Tracker-Link noch einmal, „Liste als CSV“ lädt die Übersicht herunter. **Nachricht an alle Teilnehmer** schickt Betreff und Text an jede

@@ -293,6 +293,13 @@ function updateEvent(id, patch = {}) {
   if (patch.signupOpen != null) ev.signupOpen = patch.signupOpen === true || patch.signupOpen === 'true';
   if (patch.allowNoEmail != null) ev.allowNoEmail = patch.allowNoEmail === true || patch.allowNoEmail === 'true';
   if (patch.newKey) ev.signupKey = genKey();          // alter Anmelde-Link gilt danach nicht mehr
+  // Tracker-Stopp: 'now' = sofort, Zahl = geplanter Zeitpunkt (ms), null = aufheben (siehe trackerStop)
+  if (patch.stopAt !== undefined) {
+    if (patch.stopAt === null || patch.stopAt === '') ev.stopAt = null;
+    else if (patch.stopAt === 'now') ev.stopAt = Date.now();
+    else if (isNum(Number(patch.stopAt)) && Number(patch.stopAt) > 0) ev.stopAt = Number(patch.stopAt);
+    else throw httpError(400, 'stopAt ungueltig');
+  }
   save();
   return ev;
 }
@@ -306,6 +313,19 @@ function deleteEvent(id) {
   if (races || boats) throw httpError(409, `Event hat noch ${races} Wettfahrt(en) und ${boats} Boot(e) - zuerst loeschen oder verschieben`);
   state.events = state.events.filter((e) => e.id !== id);
   save();
+}
+
+/**
+ * Tracker-Stopp eines Events (29.11.2026): Die Wettfahrtleitung setzt stopAt (sofort oder geplant). Ab diesem Zeitpunkt bekommen die
+ * Tracker des Events bei jeder Positionsmeldung { stopAt, stopReason } zurueck. App (ab 1.5) und Tracker-Webseite stoppen dann, wenn sie
+ * VOR stopAt gestartet wurden - wer danach neu startet (naechster Regattatag), sendet normal weiter. Aeltere Apps ignorieren das Feld.
+ * Liefert {} (kein Stopp) oder { stopAt, stopReason }.
+ */
+function trackerStop(trackerId, now = Date.now()) {
+  const b = state.boats[trackerId];
+  const ev = b && eventById(b.eventId);
+  if (!ev || !ev.stopAt || ev.stopAt > now) return {};
+  return { stopAt: ev.stopAt, stopReason: `Die Wettfahrtleitung hat die Tracker für «${ev.name}» gestoppt.` };
 }
 
 /** Event zum Anmelde-Schluessel (Vergleich in konstanter Zeit). */
@@ -1292,7 +1312,7 @@ module.exports = {
   listCourses, createCourse, exportCourse, importCourse, updateCourse, activateCourse, deleteCourse, courseById, activeCourse,
   exportSelection, computeLive, getLive, getLiveAt, raceView, raceStats, isRunning, runningRaces,
   flush, state, STATUS_CODES, httpError, publicState,
-  createEvent, updateEvent, deleteEvent, eventById, eventByKey,
+  createEvent, updateEvent, deleteEvent, eventById, eventByKey, trackerStop,
   setCourse, setFinishLine, setLiveCourse, resolveFinishLine, applyGeometry, raceEnd, windowFixes,
   addClass, importClasses, setClassYardstick, deleteClass, mergeClasses, registerBoat, unregisterBoat, setLine,
   getRace, tickAuto, createRace, updateRace, deleteRace, startRace, clearStart, setOverride, setOfficial,

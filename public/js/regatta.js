@@ -92,6 +92,16 @@
         <button class="secondary" id="ev-rename">Umbenennen</button>
         <button class="danger" id="ev-del">Event löschen</button>
       </div>
+      <div class="row" style="margin-top:0.6rem">
+        <div class="field"><label>Tracker stoppen</label>
+          <span class="hint">${ev.stopAt ? (ev.stopAt <= Date.now() ? `<b>Gestoppt seit ${fmt(ev.stopAt)}</b> – Tracker, die vorher gestartet wurden, beenden sich bei der nächsten Meldung (App ab 1.5, Tracker-Webseite).` : `<b>Automatischer Stopp geplant: ${fmt(ev.stopAt)}</b>`) : 'Kein Stopp gesetzt.'}</span></div>
+      </div>
+      <div class="row">
+        <button class="danger" id="ev-stop-now" title="Alle Tracker dieses Events beenden sich bei ihrer nächsten Meldung (meist innerhalb weniger Sekunden). Wer danach neu START drückt, sendet wieder.">Alle Tracker jetzt stoppen</button>
+        <div class="field"><label for="ev-stop-at">oder automatisch stoppen am</label><input type="datetime-local" id="ev-stop-at" value="${ev.stopAt && ev.stopAt > Date.now() ? toLocalInput(ev.stopAt).slice(0, 16) : ''}" /></div>
+        <button class="secondary" id="ev-stop-plan">Stopp planen</button>
+        ${ev.stopAt ? '<button class="secondary" id="ev-stop-clear">Stopp aufheben</button>' : ''}
+      </div>
       <details id="ev-signups"${(signupsOpen ?? true) ? ' open' : ''}><summary><b>Anmeldungen: ${boats.length} Boot${boats.length === 1 ? '' : 'e'}</b> · ${withMail.length} mit Mail · ${online} sendet gerade</summary>
         ${boats.length ? `<div style="overflow-x:auto"><table class="results"><thead><tr><th>Segelnr.</th><th>Steuermann</th><th>Klasse</th><th>Mail</th><th>Angemeldet</th><th>Tracker</th><th></th></tr></thead><tbody>
           ${boats.map((b) => `<tr data-t="${esc(b.trackerId)}"><td><b>${esc(b.sailNo)}</b></td><td>${esc(b.helm)}</td><td>${esc(b.className)}</td>
@@ -144,6 +154,17 @@
       const b = boats.find((x) => x.trackerId === btn.closest('tr').dataset.t);
       navigator.clipboard.writeText(b.link).then(() => { btn.textContent = 'Kopiert!'; });
     }));
+    $('ev-stop-now').addEventListener('click', guard(async () => {
+      if (!confirm(`Alle Tracker von "${ev.name}" jetzt stoppen? Sie beenden sich bei ihrer nächsten Meldung. Wer danach neu START drückt, sendet wieder.`)) return;
+      await api(`/api/admin/events/${ev.id}`, 'PATCH', { stopAt: 'now' }); await load();
+    }));
+    $('ev-stop-plan').addEventListener('click', guard(async () => {
+      const ts = fromLocalInput($('ev-stop-at').value);
+      if (!ts) throw new Error('Datum und Uhrzeit für den Stopp wählen');
+      if (ts <= Date.now()) throw new Error('Der Zeitpunkt liegt in der Vergangenheit - für sofort „Alle Tracker jetzt stoppen“ verwenden');
+      await api(`/api/admin/events/${ev.id}`, 'PATCH', { stopAt: ts }); await load();
+    }));
+    if ($('ev-stop-clear')) $('ev-stop-clear').addEventListener('click', guard(async () => { await api(`/api/admin/events/${ev.id}`, 'PATCH', { stopAt: null }); await load(); }));
     $('ev-nomail').addEventListener('change', guard(async () => { await api(`/api/admin/events/${ev.id}`, 'PATCH', { allowNoEmail: $('ev-nomail').checked }); await load(); }));
     // QR-Code mit dem Admin-Token im Header laden (nicht in der Adresse) und als lokales Bild anzeigen
     // Nur neu laden, wenn Event oder Anmelde-Schluessel wechseln (der Auto-Refresh baut die Karte alle 10 s neu)

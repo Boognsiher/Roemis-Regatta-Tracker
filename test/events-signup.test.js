@@ -248,3 +248,29 @@ test('Anmeldung ohne Mail: Link direkt zurueck, Segelnummer einmal, abschaltbar,
   assert.strictEqual(again.resent, true);
   assert.strictEqual(again.link, undefined);
 });
+
+test('Tracker-Stopp je Event: sofort, geplant, aufheben; nur Tracker des Events', () => {
+  const ev = regatta.createEvent({ name: 'Stopp-Cup' });
+  const other = regatta.createEvent({ name: 'Anderes' });
+  const t = store.createTracker('S');
+  regatta.registerBoat(t.id, { sailNo: 'ST1', helm: '', classId: cls.id }, { eventId: ev.id });
+  const u = store.createTracker('U');
+  regatta.registerBoat(u.id, { sailNo: 'ST2', helm: '', classId: cls.id }, { eventId: other.id });
+  const free = store.createTracker('ohne Boot');
+  assert.deepStrictEqual(regatta.trackerStop(t.id), {});
+  // Geplant: erst ab dem Zeitpunkt
+  const at = Date.now() + 3600000;
+  regatta.updateEvent(ev.id, { stopAt: at });
+  assert.deepStrictEqual(regatta.trackerStop(t.id), {});
+  const s = regatta.trackerStop(t.id, at + 1);
+  assert.strictEqual(s.stopAt, at);
+  assert.ok(s.stopReason.includes('Stopp-Cup'));
+  // Sofort
+  regatta.updateEvent(ev.id, { stopAt: 'now' });
+  assert.ok(regatta.trackerStop(t.id).stopAt <= Date.now());
+  assert.deepStrictEqual(regatta.trackerStop(u.id), {}, 'anderes Event nicht betroffen');
+  assert.deepStrictEqual(regatta.trackerStop(free.id), {}, 'Tracker ohne Boot nicht betroffen');
+  assert.throws(() => regatta.updateEvent(ev.id, { stopAt: 'morgen' }), (e) => e.status === 400);
+  regatta.updateEvent(ev.id, { stopAt: null });
+  assert.deepStrictEqual(regatta.trackerStop(t.id), {});
+});
