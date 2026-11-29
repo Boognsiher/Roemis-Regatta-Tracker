@@ -52,6 +52,7 @@ class TrackingService : Service(), LocationListener {
     private val worker = Executors.newSingleThreadScheduledExecutor()
     private var sendTask: ScheduledFuture<*>? = null
     private var tracking = false
+    @Volatile private var stopNote: String? = null   // Grund des Stopps der Wettfahrtleitung (bleibt in der App sichtbar)
     @Volatile private var stopping = false     // stopTracking laeuft (letzter Sendeversuch darf keinen zweiten Stopp ausloesen)
     private var lastTs = 0L
 
@@ -105,6 +106,7 @@ class TrackingService : Service(), LocationListener {
         }
         tracking = true
         stopping = false
+        stopNote = null
         // Startzeit merken (nicht beim Neustart des Dienstes durch das System: dann gilt die alte - der Tracker lief ja schon)
         if (!Prefs.running(this) || Prefs.startedAt(this) == 0L) Prefs.setStartedAt(this, System.currentTimeMillis())
         Prefs.setRunning(this, true)
@@ -185,6 +187,13 @@ class TrackingService : Service(), LocationListener {
             TrackingStatus.sentTotal += n
             TrackingStatus.lastSentLocal = System.currentTimeMillis()
         }
+        // Letzter Sendeversuch beim Beenden: die Meldung nicht ueberschreiben (Geraetetest 29.11.2026: der Grund des Stopps der
+        // Wettfahrtleitung stand nur in der Mitteilung, in der App war die Zeile leer). Nur eine Senden-Warnung darf noch kommen.
+        if (stopping) {
+            if (result is FlushResult.Retry && stopNote == null) TrackingStatus.message = "Senden nicht möglich: ${result.reason}. Die Positionen werden beim nächsten Start gesendet."
+            else TrackingStatus.message = stopNote ?: ""
+            return
+        }
         when (result) {
             is FlushResult.Retry -> TrackingStatus.message = "Senden nicht möglich: ${result.reason}. Die Positionen werden gespeichert und später gesendet."
             is FlushResult.Rejected -> {
@@ -199,7 +208,8 @@ class TrackingService : Service(), LocationListener {
         val order = up.stopOrder
         if (tracking && !stopping && order != null && order.shouldStop(Prefs.startedAt(this))) {
             stopping = true
-            TrackingStatus.message = "${order.reason} Der Tracker wurde beendet."
+            stopNote = "${order.reason} Der Tracker wurde beendet."
+            TrackingStatus.message = stopNote!!
             notifyStopped(order.reason)
             stopTrackingFromWorker()
             return
