@@ -11,13 +11,13 @@
   <div id="app">
     <header class="topbar">
       <h1>🏁 Regatta Live-Tracker</h1>
+      <label id="event-wrap" class="topbar-event" style="display:none">Event <select id="event-select"></select></label>
       <span><a class="admin-link" href="live.html">Live-Rangliste</a> <a class="admin-link" href="results.html">Ergebnisse</a> <a class="admin-link" href="regatta.html">Wettfahrtleitung</a> <a class="admin-link" href="admin.html">Admin</a> <a class="admin-link" href="app.html">Android-App</a> <button id="logout-btn" class="admin-link" style="display:none;background:none;cursor:pointer">Abmelden</button></span>
     </header>
     <div class="layout">
       <aside id="sidebar" class="collapsed">
         <button id="sidebar-toggle" type="button" aria-expanded="false"><span id="sidebar-summary">Boote</span><span id="sidebar-arrow">&#9650;</span></button>
         <div id="track-controls" class="hint" style="margin-bottom:0.6rem">
-          <label id="event-wrap" style="display:none;margin-bottom:0.3rem">Event<select id="event-select" style="width:100%"></select></label>
           <label style="display:block;margin-bottom:0.3rem">Wettfahrt<select id="race-select" style="width:100%"><option value="">Live (aktuell)</option></select></label>
           <label style="display:block;margin-bottom:0.3rem" title="Die ersten 5 Boote der laufenden Wettfahrt nach berechneter Zeit (Yardstick)"><input type="checkbox" id="show-rank" checked /> Rangliste auf der Karte</label>
           <label style="display:block;margin-bottom:0.3rem" title="Start-/Ziellinie, Bojen und Tore des aktiven Kurses."><input type="checkbox" id="show-course" checked /> Wettfahrtkurs anzeigen</label>

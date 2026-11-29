@@ -166,11 +166,14 @@
     if (!trackInfoEl) return;
     if (!fullTrack) { trackInfoEl.textContent = ''; return; }
     const lines = [];
+    const none = [];   // Boote ohne jede Position: keine Spur zu laden (vorher stand dort fuer immer "laedt ...")
     for (const entry of boats.values()) {
       const i = entry.fullInfo;
+      if (!i && !entry.data.latest) { none.push(entry.data.name); continue; }
       if (!i) { lines.push(`${entry.data.name}: laedt ...`); continue; }
       lines.push(i.total ? `${entry.data.name}: ${i.total} Punkte, ${fmtClock(i.from)} bis ${fmtClock(i.to)}${i.shown < i.total ? ` (angezeigt ${i.shown})` : ''}` : `${entry.data.name}: keine Daten`);
     }
+    if (none.length) lines.push(`Noch keine Positionen: ${none.join(', ')}`);
     trackInfoEl.innerHTML = lines.map((l) => l.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))).join('<br>');
   }
 
@@ -230,7 +233,8 @@
     const withFix = items.filter(({ data: t }) => t.online && !t.noFix && !t.stale).length;
     const summary = `<div class="hint" style="margin-bottom:0.5rem"><b>${onlineCount} von ${total}</b> Trackern online · ${withFix} mit GPS-Fix</div>`;
     const sumEl = document.getElementById('sidebar-summary');
-    if (sumEl) sumEl.textContent = `${onlineCount} von ${total} Trackern online`;
+    // Eingeklappt (Handy) zeigt die Leiste das gewaehlte Event, damit man sieht, wessen Boote man sieht
+    if (sumEl) sumEl.textContent = `${EventPick.currentName() ? `${EventPick.currentName()} · ` : ''}${onlineCount} von ${total} online`;
     boatListEl.innerHTML = summary + items.map(({ data: t }) => `
       <div class="boat-card ${t.stale ? 'stale' : ''}" data-id="${t.id}">
         <div class="boat-dot" style="background:${t.color}"></div>
