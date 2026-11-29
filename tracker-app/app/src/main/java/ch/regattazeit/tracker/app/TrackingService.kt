@@ -43,6 +43,7 @@ class TrackingService : Service(), LocationListener {
         private const val NOTIF_ID = 1
         private const val MAX_ACCURACY_M = 100f      // ungenauere Positionen (z.B. Netz statt GPS) werden verworfen
         private const val SEND_EVERY_S = 4L
+        private const val CHECK_IN_MS = 60_000L      // ohne Positionen: so oft beim Server nach einem Stopp fragen
     }
 
     private lateinit var queue: PositionQueue
@@ -55,6 +56,7 @@ class TrackingService : Service(), LocationListener {
     @Volatile private var stopNote: String? = null   // Grund des Stopps der Wettfahrtleitung (bleibt in der App sichtbar)
     @Volatile private var stopping = false     // stopTracking laeuft (letzter Sendeversuch darf keinen zweiten Stopp ausloesen)
     private var lastTs = 0L
+    @Volatile private var lastCheckIn = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -203,6 +205,13 @@ class TrackingService : Service(), LocationListener {
                 return
             }
             else -> TrackingStatus.message = ""
+        }
+        // Nichts zu senden (kein GPS-Fix): hoechstens einmal pro Minute beim Server melden, damit ein Stopp der Wettfahrtleitung auch
+        // ohne Positionen ankommt (Geraetetest 29.11.2026: drinnen ohne Fix lief der Tracker trotz Stopp weiter)
+        val nowMs = System.currentTimeMillis()
+        if (result is FlushResult.Empty && nowMs - lastCheckIn >= CHECK_IN_MS) {
+            lastCheckIn = nowMs
+            up.checkIn()
         }
         // (29.11.2026) Stopp der Wettfahrtleitung fuer das Event (z. B. nach der letzten Wettfahrt): nur wenn vor dem Stopp gestartet
         val order = up.stopOrder

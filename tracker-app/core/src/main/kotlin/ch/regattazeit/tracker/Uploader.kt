@@ -74,6 +74,22 @@ class Uploader(private val queue: PositionQueue, private val poster: Poster, pri
     @Volatile var stopOrder: StopOrder? = null
         private set
 
+    /**
+     * (29.11.2026) Beim Server melden, ohne Positionen zu senden (leere Liste): nur um eine Stopp-Anweisung der Wettfahrtleitung zu erfahren.
+     * Geraetetest: ohne GPS-Fix (drinnen, Handy in der Tasche) sendet der Tracker nichts und erfuhr deshalb nie vom Stopp - er lief weiter
+     * und leerte den Akku. Rueckgabe: true, wenn der Server geantwortet hat.
+     */
+    fun checkIn(): Boolean {
+        val reply = try {
+            poster.post(link.positionsUrl, link.token, Fix.batchJson(emptyList()))
+        } catch (e: IOException) {
+            return false
+        }
+        if (reply.code !in 200..299) return false
+        stopOrder = StopOrder.parse(reply.body)
+        return true
+    }
+
     /** Ein Stueck senden. */
     fun flushOnce(): FlushResult {
         val batch = queue.peek(batchSize)
