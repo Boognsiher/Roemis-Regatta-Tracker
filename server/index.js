@@ -462,9 +462,17 @@ app.delete('/api/admin/events/:id', requireAdmin, (req, res) => {
   regatta.deleteEvent(req.params.id);
   res.json({ ok: true });
 });
+// Uebersicht aller Boote des Events (mit Mail-Adresse, falls selbst angemeldet) und verschickte Rundmails
 app.get('/api/admin/events/:id/signups', requireAdmin, (req, res) => {
   if (!regatta.eventById(req.params.id)) return res.status(404).json({ error: 'Event unbekannt' });
-  res.json({ signups: signup.listForEvent(req.params.id) });
+  res.json({ boats: signup.overview(req.params.id), messages: signup.messagesFor(req.params.id) });
+});
+app.post('/api/admin/events/:id/signups/:trackerId/resend', requireAdmin, async (req, res, next) => {
+  try { res.json(await signup.resendLink(req.params.id, req.params.trackerId, { baseUrl: publicBaseUrl(req) })); } catch (e) { next(e); }
+});
+// Rundmail an alle angemeldeten Teilnehmer des Events: { subject, text, attachLinks }
+app.post('/api/admin/events/:id/message', requireAdmin, async (req, res, next) => {
+  try { res.json(await signup.broadcast(req.params.id, req.body || {}, { baseUrl: publicBaseUrl(req) })); } catch (e) { next(e); }
 });
 app.delete('/api/admin/trackers/:id/registration', requireAdmin, (req, res) => {
   regatta.unregisterBoat(req.params.id);

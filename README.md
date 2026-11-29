@@ -66,6 +66,13 @@ Stunde und Gerät, 3 Boote pro Mail-Adresse und Event; eine Segelnummer nur einm
 (Liste unter dem Anmelde-Link); sie liegen in `data/signup.json`, nicht in den öffentlichen Regatta-Daten, und verschwinden mit dem Tracker.
 Ein Event lässt sich nur löschen, wenn es keine Boote und Wettfahrten mehr hat. Boote verschiebt man in der Boote-Liste über „Event“.
 
+**Übersicht und Nachrichten:** Unter dem Anmelde-Link stehen alle Boote des Events (auch die von der Wettfahrtleitung eingetragenen) mit
+Steuermann, Klasse, Mail-Adresse, Anmeldezeit und ob der Tracker gerade sendet; „Link erneut senden“ schickt einem Boot seinen
+Tracker-Link noch einmal, „Liste als CSV“ lädt die Übersicht herunter. **Nachricht an alle Teilnehmer** schickt Betreff und Text an jede
+Mail-Adresse des Events einzeln (niemand sieht die anderen Adressen; eine Adresse mit mehreren Booten bekommt die Nachricht einmal), auf
+Wunsch mit dem persönlichen Tracker-Link als Erinnerung. Verschickte Nachrichten und nicht zugestellte Adressen werden protokolliert.
+Boote ohne Mail-Adresse erreicht die Nachricht nicht.
+
 **Mailversand einrichten:** Postfach (z. B. `noreply@regattazeit.ch`) beim Domain-Anbieter anlegen und in der `.env` eintragen:
 `SMTP_HOST`, `SMTP_PORT` (587 = STARTTLS, 465 = TLS), `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` (z. B. `"Regattazeit <noreply@regattazeit.ch>"`),
 optional `MAIL_REPLY_TO`. Danach Container neu bauen. Ohne diese Werte bleibt der Versand aus und die Anmeldeseite sagt das.

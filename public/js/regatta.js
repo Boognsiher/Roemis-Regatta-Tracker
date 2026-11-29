@@ -45,6 +45,7 @@
   let events = [];          // mit Anmelde-Schluessel (nur Admin)
   let mailReady = false;
   let signupsOpen = null;   // Anmeldeliste auf-/zugeklappt (bleibt beim Auto-Refresh)
+  const msgDraft = { subject: '', text: '', attach: false };   // Rundmail-Entwurf (bleibt beim Auto-Refresh erhalten)
   let curEvent = (() => { try { return localStorage.getItem(EV_KEY) || ''; } catch { return ''; } })();
   const boatEvent = (tid) => (regatta.boats[tid] && regatta.boats[tid].eventId) || '';
   const inCur = (eventId) => (eventId || '') === curEvent;
@@ -62,9 +63,14 @@
     $('ev-sel').innerHTML = evOptions(curEvent);
     const ev = events.find((e) => e.id === curEvent);
     if (!ev) { $('ev-detail').innerHTML = '<p class="hint">Ohne Event: hier gibt es keine Selbst-Anmeldung. Für eine neue Regatta oben ein Event eröffnen.</p>'; return; }
-    let signups = [];
-    try { signups = (await api(`/api/admin/events/${ev.id}/signups`)).signups; } catch { /* Liste optional */ }
+    let boats = [];
+    let messages = [];
+    try { ({ boats, messages } = await api(`/api/admin/events/${ev.id}/signups`)); } catch { /* Liste optional */ }
     const fmt = (ts) => (ts ? new Date(ts).toLocaleString('de-CH', { hour12: false }) : '–');
+    const withMail = boats.filter((b) => b.email);
+    const recipients = new Set(withMail.map((b) => b.email)).size;
+    const online = boats.filter((b) => b.online).length;
+    const trCell = (b) => (b.online ? '<span class="badge official">sendet</span>' : (b.lastTs ? `<span class="hint">zuletzt ${fmt(b.lastTs)}</span>` : '<span class="hint">noch nie</span>'));
     $('ev-detail').innerHTML = `
       ${mailReady ? '' : '<p class="warn-text">Mailversand ist auf dem Server nicht eingerichtet (SMTP_HOST / MAIL_FROM in der .env) - die Anmeldung meldet sonst einen Fehler.</p>'}
       <div class="row">
@@ -78,12 +84,64 @@
         <button class="secondary" id="ev-rename">Umbenennen</button>
         <button class="danger" id="ev-del">Event löschen</button>
       </div>
-      <details id="ev-signups"${(signupsOpen ?? !signups.length) ? ' open' : ''}><summary>${signups.length} Selbst-Anmeldung${signups.length === 1 ? '' : 'en'}</summary>
-        ${signups.length ? `<table class="results"><thead><tr><th>Segelnr.</th><th>Mail</th><th>Angemeldet</th><th>Mails</th></tr></thead><tbody>
-          ${signups.map((s) => `<tr><td>${esc(s.sailNo)}</td><td>${esc(s.email)}</td><td>${fmt(s.at)}</td><td class="num">${s.mails}</td></tr>`).join('')}</tbody></table>`
+      <details id="ev-signups"${(signupsOpen ?? true) ? ' open' : ''}><summary><b>Anmeldungen: ${boats.length} Boot${boats.length === 1 ? '' : 'e'}</b> · ${withMail.length} mit Mail · ${online} sendet gerade</summary>
+        ${boats.length ? `<div style="overflow-x:auto"><table class="results"><thead><tr><th>Segelnr.</th><th>Steuermann</th><th>Klasse</th><th>Mail</th><th>Angemeldet</th><th>Tracker</th><th></th></tr></thead><tbody>
+          ${boats.map((b) => `<tr data-t="${esc(b.trackerId)}"><td><b>${esc(b.sailNo)}</b></td><td>${esc(b.helm)}</td><td>${esc(b.className)}</td>
+            <td>${b.email ? esc(b.email) : '<span class="hint">von der Wettfahrtleitung eingetragen</span>'}</td>
+            <td>${fmt(b.at)}${b.mails ? `<div class="hint">${b.mails} Mail${b.mails === 1 ? '' : 's'}, zuletzt ${fmt(b.lastMailAt)}</div>` : ''}</td>
+            <td>${trCell(b)}</td>
+            <td>${b.email ? '<button class="secondary ev-resend" title="Persönlichen Tracker-Link noch einmal an diese Adresse schicken">Link erneut senden</button>' : ''}</td></tr>`).join('')}
+          </tbody></table></div>
+          <button class="secondary" id="ev-csv">Liste als CSV</button>`
           : '<p class="hint">Noch niemand angemeldet.</p>'}
-      </details>`;
+      </details>
+      <h3 style="margin:1rem 0 0.4rem">Nachricht an alle Teilnehmer</h3>
+      <p class="hint">Geht an alle ${recipients} Mail-Adresse${recipients === 1 ? '' : 'n'} dieses Events (selbst angemeldete Boote), jede Adresse einzeln – niemand sieht die anderen Adressen.
+        Boote, die die Wettfahrtleitung ohne Mail eingetragen hat, erreicht die Nachricht nicht.</p>
+      <div class="field"><label for="ev-msg-subj">Betreff</label><input type="text" id="ev-msg-subj" maxlength="150" placeholder="z. B. Startverschiebung auf 14:00" value="${esc(msgDraft.subject)}" /></div>
+      <div class="field"><label for="ev-msg-text">Text</label><textarea id="ev-msg-text" maxlength="5000" rows="6" placeholder="Liebe Seglerinnen und Segler …">${esc(msgDraft.text)}</textarea></div>
+      <div class="row">
+        <label style="margin:0"><input type="checkbox" id="ev-msg-links"${msgDraft.attach ? ' checked' : ''} /> Persönlichen Tracker-Link anhängen (z. B. als Erinnerung vor dem Start)</label>
+        <button id="ev-msg-send"${recipients && mailReady ? '' : ' disabled'}>An ${recipients} Empfänger senden</button>
+        <span id="ev-msg-result" class="hint"></span>
+      </div>
+      ${messages.length ? `<details><summary>${messages.length} verschickte Nachricht${messages.length === 1 ? '' : 'en'}</summary>
+        ${messages.map((m) => `<div class="card" style="margin:0.4rem 0;padding:0.6rem"><div class="row" style="margin:0"><b>${esc(m.subject)}</b><span class="hint">${fmt(m.at)} · ${m.sent} von ${m.recipients} verschickt${m.attachLinks ? ' · mit Tracker-Link' : ''}</span>
+          ${m.failed.length ? `<span class="warn-text">nicht zugestellt: ${m.failed.map(esc).join(', ')}</span>` : ''}</div>
+          <div class="hint" style="white-space:pre-wrap;margin-top:0.3rem">${esc(m.text)}</div></div>`).join('')}</details>` : ''}`;
     $('ev-signups').addEventListener('toggle', () => { signupsOpen = $('ev-signups').open; });
+    const keep = () => { msgDraft.subject = $('ev-msg-subj').value; msgDraft.text = $('ev-msg-text').value; msgDraft.attach = $('ev-msg-links').checked; };
+    ['ev-msg-subj', 'ev-msg-text', 'ev-msg-links'].forEach((i) => { $(i).addEventListener('input', keep); $(i).addEventListener('change', keep); });
+    $('ev-msg-send').addEventListener('click', guard(async () => {
+      keep();
+      if (!msgDraft.subject.trim() || !msgDraft.text.trim()) throw new Error('Betreff und Text eingeben');
+      if (!confirm(`Nachricht "${msgDraft.subject.trim()}" jetzt an ${recipients} Empfänger senden?`)) return;
+      const btn = $('ev-msg-send');
+      btn.disabled = true; btn.textContent = 'Wird gesendet …';
+      try {
+        const r = await api(`/api/admin/events/${ev.id}/message`, 'POST', { subject: msgDraft.subject, text: msgDraft.text, attachLinks: msgDraft.attach });
+        Object.assign(msgDraft, { subject: '', text: '', attach: false });
+        await load();
+        $('ev-msg-result').textContent = `${r.sent} von ${r.recipients} verschickt${r.failed.length ? ` – nicht zugestellt: ${r.failed.join(', ')}` : ''}`;
+      } finally { btn.disabled = false; }
+    }));
+    document.querySelectorAll('#ev-signups .ev-resend').forEach((btn) => btn.addEventListener('click', guard(async () => {
+      const b = boats.find((x) => x.trackerId === btn.closest('tr').dataset.t);
+      if (!confirm(`Tracker-Link von ${b.sailNo} noch einmal an ${b.email} schicken?`)) return;
+      btn.disabled = true;
+      await api(`/api/admin/events/${ev.id}/signups/${b.trackerId}/resend`, 'POST', {});
+      btn.textContent = 'Gesendet ✓';
+    })));
+    const csvBtn = $('ev-csv');
+    if (csvBtn) csvBtn.addEventListener('click', () => {
+      const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const lines = [['Segelnummer', 'Steuermann', 'Klasse', 'Mail', 'Angemeldet', 'Tracker'].map(q).join(';'),
+        ...boats.map((b) => [b.sailNo, b.helm, b.className, b.email || '', fmt(b.at), b.online ? 'sendet' : (b.lastTs ? `zuletzt ${fmt(b.lastTs)}` : 'noch nie')].map(q).join(';'))];
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+      a.download = `anmeldungen-${ev.name.replace(/[^\w-]+/g, '_')}.csv`;
+      a.click();
+    });
     $('ev-copy').addEventListener('click', () => navigator.clipboard.writeText(signupUrl(ev)).then(() => { $('ev-copy').textContent = 'Kopiert!'; setTimeout(() => { $('ev-copy').textContent = 'Link kopieren'; }, 1500); }));
     $('ev-toggle').addEventListener('click', guard(async () => { await api(`/api/admin/events/${ev.id}`, 'PATCH', { signupOpen: !ev.signupOpen }); await load(); }));
     $('ev-newkey').addEventListener('click', guard(async () => {

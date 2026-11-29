@@ -34,7 +34,8 @@ const cls = regatta.addClass('Event Klasse', 100);
 
 const sent = [];
 let failNext = false;
-signup.setMailer({ send: async (m) => { if (failNext) { failNext = false; throw new Error('SMTP down'); } sent.push(m); } });
+const testMailer = { send: async (m) => { if (failNext) { failNext = false; throw new Error('SMTP down'); } sent.push(m); } };
+signup.setMailer(testMailer);
 const ctx = (extra = {}) => ({ baseUrl: 'https://regattazeit.ch', ip: '1.2.3.4', ...extra });
 
 test('Wettfahrt wertet nur die Boote ihres Events; ohne Event = Boote ohne Event', () => {
@@ -130,7 +131,7 @@ test('Selbst-Anmeldung: Eingaben pruefen, geschlossen, Mail-Fehler raeumt auf', 
 
   signup.setMailer(null);
   await assert.rejects(signup.signup(ev.signupKey, { email: 'a@b.ch', sailNo: 'F1', classId: cls.id }, ctx()), (e) => e.status === 503);
-  signup.setMailer({ send: async (m) => { sent.push(m); } });
+  signup.setMailer(testMailer);
 
   // Geloeschter Tracker: Anmeldung (mit Mail-Adresse) verschwindet
   const r = await signup.signup(ev.signupKey, { email: 'weg@b.ch', sailNo: 'W1', classId: cls.id }, ctx({ ip: '9.9.9.9' }));
@@ -144,4 +145,60 @@ test('Selbst-Anmeldung: hoechstens 10 Mails pro Stunde und Geraet', async () => 
     await signup.signup(ev.signupKey, { email: `p${i}@x.ch`, sailNo: `X${i}`, classId: cls.id }, ctx({ ip: '5.5.5.5' }));
   }
   await assert.rejects(signup.signup(ev.signupKey, { email: 'p99@x.ch', sailNo: 'X99', classId: cls.id }, ctx({ ip: '5.5.5.5' })), (e) => e.status === 429);
+});
+
+test('Uebersicht: alle Boote des Events (auch ohne Mail), Link erneut senden, Rundmail an alle einzeln', async () => {
+  const ev = regatta.createEvent({ name: 'Rund-Cup' });
+  const k = ev.signupKey;
+  const a = await signup.signup(k, { email: 'eins@x.ch', sailNo: 'R1', helm: 'Eva', classId: cls.id }, ctx({ ip: '7.7.7.1' }));
+  const b = await signup.signup(k, { email: 'eins@x.ch', sailNo: 'R2', helm: 'Eva', classId: cls.id }, ctx({ ip: '7.7.7.1' }));
+  const c = await signup.signup(k, { email: 'zwei@x.ch', sailNo: 'R3', helm: 'Max', classId: cls.id }, ctx({ ip: '7.7.7.2' }));
+  // Von der Wettfahrtleitung eingetragen (ohne Mail)
+  const manual = store.createTracker('Hand');
+  regatta.registerBoat(manual.id, { sailNo: 'R0', helm: 'Hand', classId: cls.id }, { eventId: ev.id });
+
+  const ov = signup.overview(ev.id);
+  assert.deepStrictEqual(ov.map((x) => x.sailNo), ['R0', 'R1', 'R2', 'R3']);
+  assert.strictEqual(ov[0].email, null);
+  assert.strictEqual(ov[0].selfSignup, false);
+  assert.strictEqual(ov[1].email, 'eins@x.ch');
+  assert.strictEqual(ov[1].className, 'Event Klasse');
+  assert.strictEqual(ov[1].online, false);
+
+  // Link erneut senden (Wettfahrtleitung, ohne Sperrfrist)
+  const n0 = sent.length;
+  await signup.resendLink(ev.id, a.trackerId, { baseUrl: 'https://regattazeit.ch' });
+  assert.strictEqual(sent.length, n0 + 1);
+  const ta = store.getTracker(a.trackerId);
+  assert.ok(sent.at(-1).text.includes(`/t/${ta.id}?token=${ta.token}`));
+  await assert.rejects(signup.resendLink(ev.id, manual.id, {}), (e) => e.status === 404);
+
+  // Rundmail: je Adresse genau eine Mail, keine fremden Adressen, Links nur auf Wunsch
+  await assert.rejects(signup.broadcast(ev.id, { subject: '', text: 'x' }, {}), (e) => e.status === 400);
+  await assert.rejects(signup.broadcast(ev.id, { subject: 'x', text: 'y'.repeat(5001) }, {}), (e) => e.status === 400);
+  const n1 = sent.length;
+  const r = await signup.broadcast(ev.id, { subject: 'Start\r\nBcc: boese@x.ch', text: 'Start 14:00' }, { baseUrl: 'https://regattazeit.ch' });
+  assert.deepStrictEqual({ sent: r.sent, recipients: r.recipients, failed: r.failed }, { sent: 2, recipients: 2, failed: [] });
+  const mails = sent.slice(n1);
+  assert.deepStrictEqual(mails.map((m) => m.to).sort(), ['eins@x.ch', 'zwei@x.ch']);
+  assert.ok(mails.every((m) => m.subject === 'Rund-Cup: Start Bcc: boese@x.ch'), 'Zeilenumbrueche im Betreff entfernt');
+  assert.ok(mails.every((m) => m.text.startsWith('Start 14:00') && !m.text.includes('/t/')));
+  // Mit Tracker-Links: die Adresse mit zwei Booten bekommt beide Links, die andere nur ihren
+  const n2 = sent.length;
+  await signup.broadcast(ev.id, { subject: 'Erinnerung', text: 'Bitte vor dem Start Tracker einschalten', attachLinks: true }, { baseUrl: 'https://regattazeit.ch' });
+  const m1 = sent.slice(n2).find((m) => m.to === 'eins@x.ch');
+  const m2 = sent.slice(n2).find((m) => m.to === 'zwei@x.ch');
+  const link = (id) => { const t = store.getTracker(id); return `/t/${t.id}?token=${t.token}`; };
+  assert.ok(m1.text.includes(link(a.trackerId)) && m1.text.includes(link(b.trackerId)) && !m1.text.includes(link(c.trackerId)));
+  assert.ok(m2.text.includes(link(c.trackerId)) && !m2.text.includes(link(a.trackerId)));
+  // Teilzustellung wird protokolliert
+  failNext = true;
+  const r3 = await signup.broadcast(ev.id, { subject: 'Teil', text: 'x' }, {});
+  assert.strictEqual(r3.sent, 1);
+  assert.strictEqual(r3.failed.length, 1);
+  const log = signup.messagesFor(ev.id);
+  assert.deepStrictEqual(log.map((m) => m.subject), ['Teil', 'Erinnerung', 'Start Bcc: boese@x.ch']);
+  assert.strictEqual(log[0].failed.length, 1);
+  // Andere Events bekommen nichts
+  assert.ok(!sent.slice(n1).some((m) => m.to === 'skipper@example.ch'));
 });

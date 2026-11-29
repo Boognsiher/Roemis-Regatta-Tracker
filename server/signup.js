@@ -14,7 +14,7 @@ const store = require('./store');
 const regatta = require('./regatta');
 
 const FILE = path.join(store.DATA_DIR, 'signup.json');
-const data = Object.assign({ entries: [] }, store.loadJson(FILE, {}));
+const data = Object.assign({ entries: [], messages: [] }, store.loadJson(FILE, {}));
 const save = () => store.saveJsonAtomic(FILE, data);
 
 const EMAIL_RE = /^[^\s@<>"'(),;:]+@[^\s@<>"'(),;:]+\.[a-z]{2,}$/i;
@@ -149,4 +149,109 @@ function listForEvent(eventId) {
   return data.entries.filter((e) => e.eventId === eventId).map((e) => ({ trackerId: e.trackerId, email: e.email, sailNo: e.sailNo, at: e.at, lastMailAt: e.lastMailAt, mails: e.mails || 1 }));
 }
 
-module.exports = { info, signup, listForEvent, setMailer, buildMail, _data: data, _ipLog: ipLog };
+/**
+ * Uebersicht fuer die Wettfahrtleitung: ALLE Boote des Events (selbst angemeldet oder von der Wettfahrtleitung eingetragen),
+ * je Boot Segelnummer, Steuermann, Klasse, Mail (falls selbst angemeldet), Anmeldezeit und ob der Tracker gerade sendet.
+ */
+function overview(eventId) {
+  purge();
+  const byTracker = new Map(data.entries.filter((e) => e.eventId === eventId).map((e) => [e.trackerId, e]));
+  const rows = [];
+  for (const [trackerId, b] of Object.entries(regatta.state.boats)) {
+    if (b.eventId !== eventId) continue;
+    const tr = store.getTracker(trackerId);
+    if (!tr) continue;
+    const e = byTracker.get(trackerId);
+    const pub = store.getPublicTracker(trackerId, { trail: false }) || {};
+    const cls = regatta.state.classes.find((c) => c.id === b.classId);
+    rows.push({
+      trackerId, sailNo: b.sailNo, helm: b.helm, className: cls ? cls.name : '', email: e ? e.email : null,
+      at: e ? e.at : tr.createdAt, selfSignup: !!e, mails: e ? e.mails || 1 : 0, lastMailAt: e ? e.lastMailAt : null,
+      online: !!pub.online, lastTs: pub.latest ? pub.latest.ts : null
+    });
+  }
+  return rows.sort((a, b) => String(a.sailNo).localeCompare(String(b.sailNo), 'de', { numeric: true }));
+}
+
+const trackerLink = (baseUrl, tr) => `${String(baseUrl).replace(/\/+$/, '')}/t/${tr.id}?token=${tr.token}`;
+
+/** Wettfahrtleitung schickt einem selbst angemeldeten Boot den Tracker-Link noch einmal (ohne Sperrfrist). */
+async function resendLink(eventId, trackerId, ctx = {}) {
+  const ev = regatta.eventById(eventId);
+  if (!ev) throw err(404, 'Event unbekannt');
+  if (!mailer) throw err(503, 'Der Mailversand ist nicht eingerichtet');
+  purge();
+  const e = data.entries.find((x) => x.eventId === eventId && x.trackerId === trackerId);
+  if (!e) throw err(404, 'Für dieses Boot gibt es keine Mail-Adresse (nicht selbst angemeldet)');
+  const tr = store.getTracker(trackerId);
+  const b = regatta.state.boats[trackerId] || {};
+  const cls = regatta.state.classes.find((c) => c.id === b.classId);
+  const baseUrl = String(ctx.baseUrl || '').replace(/\/+$/, '');
+  try {
+    await mailer.send(buildMail({ to: e.email, ev, sailNo: b.sailNo || e.sailNo, helm: b.helm || '', className: cls ? cls.name : '', link: trackerLink(baseUrl, tr), baseUrl, resent: true }));
+  } catch (x) {
+    console.warn(`[mail] Versand fehlgeschlagen (Event ${ev.id}): ${x && x.message}`);
+    throw err(502, 'Die Mail konnte nicht verschickt werden');
+  }
+  Object.assign(e, { lastMailAt: ctx.now || Date.now(), mails: (e.mails || 1) + 1 });
+  save();
+  return { email: e.email };
+}
+
+const MAX_SUBJECT = 150;
+const MAX_TEXT = 5000;
+
+/**
+ * Nachricht der Wettfahrtleitung an alle selbst angemeldeten Teilnehmer des Events. Jede Adresse bekommt eine eigene Mail
+ * (niemand sieht die Adressen der anderen); hat eine Adresse mehrere Boote, kommt sie einmal. attachLinks: den persoenlichen
+ * Tracker-Link (bzw. die Links) unten anhaengen, z. B. als Erinnerung vor dem Start.
+ * Liefert { sent, failed: [email] }; die Nachricht wird mit Ergebnis protokolliert (messagesFor).
+ */
+async function broadcast(eventId, { subject, text, attachLinks } = {}, ctx = {}) {
+  const ev = regatta.eventById(eventId);
+  if (!ev) throw err(404, 'Event unbekannt');
+  if (!mailer) throw err(503, 'Der Mailversand ist nicht eingerichtet');
+  const subj = String(subject || '').replace(/[\r\n]+/g, ' ').trim().slice(0, MAX_SUBJECT);
+  const body = String(text || '').replace(/\r\n/g, '\n').trim();
+  if (!subj) throw err(400, 'Betreff fehlt');
+  if (!body) throw err(400, 'Text fehlt');
+  if (body.length > MAX_TEXT) throw err(400, `Text zu lang (höchstens ${MAX_TEXT} Zeichen)`);
+  purge();
+  const baseUrl = String(ctx.baseUrl || '').replace(/\/+$/, '');
+  const byEmail = new Map();
+  for (const e of data.entries.filter((x) => x.eventId === eventId)) {
+    const b = regatta.state.boats[e.trackerId];
+    if (!b || b.eventId !== eventId) continue;         // Boot inzwischen in ein anderes Event verschoben
+    if (!byEmail.has(e.email)) byEmail.set(e.email, []);
+    byEmail.get(e.email).push({ sailNo: b.sailNo || e.sailNo, tr: store.getTracker(e.trackerId) });
+  }
+  if (!byEmail.size) throw err(400, 'Keine Empfänger: in diesem Event hat sich noch niemand mit Mail-Adresse angemeldet');
+  const host = baseUrl.replace(/^https?:\/\//, '');
+  const failed = [];
+  let sent = 0;
+  const jobs = [...byEmail.entries()];
+  const worker = async () => {
+    for (let j = jobs.shift(); j; j = jobs.shift()) {
+      const [to, boats] = j;
+      const links = attachLinks ? ['', '', boats.length > 1 ? 'Deine Tracker-Links:' : 'Dein Tracker-Link:', ...boats.map((x) => `  ${x.sailNo}: ${trackerLink(baseUrl, x.tr)}`)] : [];
+      const footer = ['', '', '--', `Nachricht der Wettfahrtleitung zu «${ev.name}», verschickt über ${host} an alle angemeldeten Teilnehmer.`];
+      try {
+        await mailer.send({ to, subject: `${ev.name}: ${subj}`, text: [body, ...links, ...footer].join('\n') });
+        sent += 1;
+      } catch (x) {
+        failed.push(to);
+        console.warn(`[mail] Rundmail an einen Empfaenger fehlgeschlagen (Event ${ev.id}): ${x && x.message}`);
+      }
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);   // hoechstens 3 Mails gleichzeitig
+  const msg = { eventId, at: ctx.now || Date.now(), subject: subj, text: body, attachLinks: !!attachLinks, recipients: byEmail.size, sent, failed };
+  data.messages.push(msg);
+  save();
+  return { sent, failed, recipients: byEmail.size };
+}
+
+/** Verschickte Rundmails eines Events (neueste zuerst). */
+const messagesFor = (eventId) => data.messages.filter((m) => m.eventId === eventId).slice().reverse();
+
+module.exports = { info, signup, listForEvent, overview, resendLink, broadcast, messagesFor, setMailer, buildMail, _data: data, _ipLog: ipLog };
