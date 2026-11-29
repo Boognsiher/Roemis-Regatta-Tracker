@@ -166,6 +166,8 @@ class MainActivity : Activity() {
      */
     private fun handleLinkIntent(intent: Intent?) {
         if (intent?.action != Intent.ACTION_VIEW) return
+        // Aus der Liste der letzten Apps geoeffnet: das ist der alte Link, kein neues Antippen - nicht noch einmal auswerten
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val text = intent.dataString ?: return
         intent.data = null                                     // nicht erneut auswerten (Drehen, Zurueckkehren)
         EventLink.parse(text)?.let { openEvent(it); return }
@@ -249,6 +251,10 @@ class MainActivity : Activity() {
     private fun openEvent(ev: EventLink) {
         val current = Prefs.link(this)
         if (current == null) { startEvent(ev); return }
+        if (Prefs.eventKey(this) == ev.key) {
+            Toast.makeText(this, "Für dieses Event ist auf diesem Handy schon ein Boot angemeldet (${Prefs.boatName(this) ?: current.trackerId}). Für ein weiteres Boot: „Anderen Link einrichten“ und den Code nochmals scannen.", Toast.LENGTH_LONG).show()
+            return
+        }
         AlertDialog.Builder(this)
             .setTitle("Für ein Event anmelden?")
             .setMessage("Die App ist schon mit \"${Prefs.boatName(this) ?: current.trackerId}\" verbunden." +
@@ -353,6 +359,7 @@ class MainActivity : Activity() {
                         pendingEvent = null
                         eventInfo = null
                         Prefs.setLink(this, link)
+                        Prefs.setEventKey(this, ev.key)
                         Prefs.setRegistration(this, r, summary)
                         Prefs.setRegistrationSkipped(this, false)
                         Prefs.setBoatName(this, "${r.sailNo} ${r.helm}".trim())
