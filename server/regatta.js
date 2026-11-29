@@ -414,6 +414,46 @@ function purgeEvent(id, now = Date.now()) {
 }
 
 /**
+ * (29.11.2026, Datenschutz) Namen einer Steuerperson auf Wunsch aus den Ergebnissen entfernen - auch aus freigegebenen (eingefroren)
+ * und nach der Loeschfrist gespeicherten Wettfahrten. entryId: trackerId des Eintrags (bei gespeicherten Ergebnissen "x<n>").
+ * Laufender Tracker: Steuerperson leer, Trackername = Segelnummer. Gespeicherte Ergebnisse: in allen Wettfahrten desselben Events
+ * (dort ist "x<n>" dasselbe Boot). Segelnummer, Klasse, Rang und Zeiten bleiben. Liefert die Anzahl geaenderter Wettfahrten.
+ */
+function removeName(raceId, entryId) {
+  const race = getRace(raceId);
+  let changed = 0;
+  if (race.archive) {
+    for (const r of state.races.filter((x) => x.archive && (x.eventId || null) === (race.eventId || null))) {
+      const e = r.archive.results.entries.find((x) => x.trackerId === entryId);
+      if (!e) continue;
+      const old = [e.name, e.helm].filter((s) => s && s.length >= 2 && s !== e.sailNo);
+      e.helm = '';
+      e.name = e.sailNo || '';
+      if (r.archive.stats) {
+        let s = JSON.stringify(r.archive.stats);
+        for (const o of old) s = s.split(JSON.stringify(o).slice(1, -1)).join(e.sailNo || '');
+        r.archive.stats = JSON.parse(s);
+      }
+      changed += 1;
+    }
+  } else {
+    const tr = store.getTracker(entryId);
+    if (!tr) throw httpError(404, 'Boot unbekannt');
+    const b = state.boats[entryId];
+    if (b) b.helm = '';
+    store.renameTracker(entryId, (b && b.sailNo) || 'Boot');
+    for (const r of state.races) {
+      if (r.frozen && r.frozen.boats[entryId]) { r.frozen.boats[entryId].helm = ''; changed += 1; }
+      liveCache.delete(r.id);
+    }
+    changed = Math.max(changed, 1);
+  }
+  if (!changed) throw httpError(404, 'Eintrag nicht gefunden');
+  save();
+  return changed;
+}
+
+/**
  * Tracker-Stopp eines Events (29.11.2026): Die Wettfahrtleitung setzt stopAt (sofort oder geplant). Ab diesem Zeitpunkt bekommen die
  * Tracker des Events bei jeder Positionsmeldung { stopAt, stopReason } zurueck. App (ab 1.5) und Tracker-Webseite stoppen dann, wenn sie
  * VOR stopAt gestartet wurden - wer danach neu startet (naechster Regattatag), sendet normal weiter. Aeltere Apps ignorieren das Feld.
@@ -1428,7 +1468,7 @@ module.exports = {
   listCourses, createCourse, exportCourse, importCourse, updateCourse, activateCourse, deleteCourse, courseById, activeCourse,
   exportSelection, computeLive, getLive, getLiveAt, raceView, raceStats, isRunning, runningRaces,
   flush, state, STATUS_CODES, httpError, publicState,
-  createEvent, updateEvent, deleteEvent, eventById, eventByKey, trackerStop, purgeEvent, purgeAt, RETENTION_DAYS,
+  createEvent, updateEvent, deleteEvent, eventById, eventByKey, trackerStop, purgeEvent, removeName, purgeAt, RETENTION_DAYS,
   setCourse, setFinishLine, setLiveCourse, resolveFinishLine, applyGeometry, raceEnd, windowFixes,
   addClass, importClasses, setClassYardstick, deleteClass, mergeClasses, registerBoat, unregisterBoat, setLine,
   getRace, tickAuto, createRace, updateRace, deleteRace, startRace, clearStart, setOverride, setOfficial,

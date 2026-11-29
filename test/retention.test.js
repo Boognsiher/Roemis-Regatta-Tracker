@@ -123,3 +123,33 @@ test('Loeschfrist: Ergebnisse bleiben, Tracker/Spuren/Mail-Adressen weg, andere 
   // Zweiter Lauf: nichts mehr zu tun
   assert.deepStrictEqual(runRetention(due + 5000, () => {}), []);
 });
+
+test('Name entfernen: laufender Tracker (inkl. freigegebener Wettfahrt) und gespeicherte Ergebnisse', async () => {
+  const ev = regatta.createEvent({ name: 'Namen-Cup', startDate: '2026-07-04', endDate: '2026-07-04' });
+  const a = await signup.signup(ev.signupKey, { sailNo: 'N1', helm: 'Nora Name', classId: cls.id, consent: true }, { ...ctx, ip: '3.3.3.9' });
+  const b = await signup.signup(ev.signupKey, { sailNo: 'N2', helm: 'Bleibt', classId: cls.id, consent: true }, { ...ctx, ip: '3.3.3.9' });
+  sail(GUN, 4).forEach((f) => store.recordPosition(a.trackerId, f));
+  sail(GUN, 3.6).forEach((f) => store.recordPosition(b.trackerId, f));
+  const r1 = regatta.createRace({ name: 'N-Lauf 1', laps: 1, lapMode: 'bounce', startTs: GUN, eventId: ev.id });
+  regatta.setOfficial(r1.id, true);                                  // eingefroren mit Namen
+  const has = (race, s) => JSON.stringify(regatta.computeResults(race, GUN + 3600000)).includes(s);
+  assert.ok(has(r1, 'Nora Name'));
+  assert.strictEqual(regatta.removeName(r1.id, a.trackerId), 1);
+  assert.ok(!has(r1, 'Nora Name'), 'Name weg (auch aus der eingefrorenen Liste und dem Trackernamen)');
+  assert.ok(has(r1, 'Bleibt'), 'andere Boote unveraendert');
+  assert.strictEqual(store.getTracker(a.trackerId).name, 'N1');
+  const e1 = regatta.computeResults(r1, GUN + 3600000).entries.find((e) => e.sailNo === 'N1');
+  assert.ok(e1.rank > 0 && e1.correctedSec > 0, 'Rang und Zeit bleiben');
+
+  // Gespeicherte Ergebnisse nach der Frist
+  const r2 = regatta.createRace({ name: 'N-Lauf 2', laps: 1, lapMode: 'bounce', startTs: GUN, eventId: ev.id });
+  regatta.setOfficial(r2.id, true);
+  runRetention(regatta.purgeAt(ev) + 1000, () => {});
+  assert.ok(has(r2, 'Bleibt'));
+  const x = regatta.computeResults(r2).entries.find((e) => e.sailNo === 'N2').trackerId;
+  assert.ok(/^x\d+$/.test(x));
+  assert.strictEqual(regatta.removeName(r2.id, x), 2, 'beide gespeicherten Wettfahrten des Events');
+  assert.ok(!has(r1, 'Bleibt') && !has(r2, 'Bleibt'));
+  assert.ok(!JSON.stringify(regatta.raceStats(r2.id)).includes('Bleibt'), 'auch im Best-of');
+  assert.throws(() => regatta.removeName(r2.id, 'x999'), (e) => e.status === 404);
+});

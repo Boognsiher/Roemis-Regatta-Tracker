@@ -93,12 +93,18 @@ app.use('/api', (req, res, next) => {
 
 // Seiten fuer Zuschauer nur mit Anmeldung (sonst Weiterleitung zur Login-Seite). Verwaltung, Gateway- und Tracker-Seiten
 // sind nicht betroffen: dort schuetzen Tokens die Daten.
-const VIEWER_PAGES = new Set(['/', '/index.html', '/results.html', '/live.html']);
+// '/' ist die oeffentliche Startseite (start.html, 29.11.2026) - die Live-Karte liegt unter /index.html
+const VIEWER_PAGES = new Set(['/index.html', '/results.html', '/live.html']);
 app.use((req, res, next) => {
   if (sessions.enabled && req.method === 'GET' && VIEWER_PAGES.has(req.path) && !sessions.fromRequest(req)) {
-    return res.redirect(`/login.html?next=${encodeURIComponent(req.path === '/' ? '/index.html' : req.path)}`);
+    return res.redirect(`/login.html?next=${encodeURIComponent(req.path)}`);
   }
   next();
+});
+// Startseite: oeffentlich, erklaert das Angebot und verlinkt Karte, Ergebnisse, Mitsegeln, Wettfahrtleitung, Impressum
+app.get('/', (req, res) => {
+  res.set('Cache-Control', 'no-cache');
+  res.sendFile(path.join(__dirname, '..', 'public', 'start.html'));
 });
 // Seiten, Skripte und Stile immer beim Server nachfragen (ETag): sonst zeigen Browser/Cloudflare nach einem Update teils tagelang den alten Stand.
 app.use(express.static(path.join(__dirname, '..', 'public'), {
@@ -584,6 +590,10 @@ app.post('/api/admin/races/:id/clear-start', requireAdmin, (req, res) => {
 });
 app.put('/api/admin/races/:id/override/:trackerId', requireAdmin, (req, res) => {
   res.json({ race: regatta.setOverride(req.params.id, req.params.trackerId, req.body || {}) });
+});
+// Datenschutz: Namen der Steuerperson aus den Ergebnissen entfernen (body.trackerId = Eintrag)
+app.post('/api/admin/races/:id/remove-name', requireAdmin, (req, res) => {
+  res.json({ ok: true, races: regatta.removeName(req.params.id, String((req.body && req.body.trackerId) || '')) });
 });
 app.post('/api/admin/races/:id/official', requireAdmin, (req, res) => {
   res.json({ race: regatta.setOfficial(req.params.id, !!(req.body && req.body.official)) });

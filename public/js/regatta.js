@@ -88,6 +88,10 @@
         <div class="field grow"><label>Anmelde-Link (in die Gruppe der Teilnehmer schicken)</label><input type="text" readonly id="ev-link" value="${esc(signupUrl(ev))}" /></div>
         <button class="secondary" id="ev-copy">Link kopieren</button>
       </div>
+      <div class="row">
+        <div class="field grow"><label>Zuschauer-Link (Live-Karte mit diesem Event)</label><input type="text" readonly id="ev-view-link" value="${esc(`${location.origin}/index.html?event=${ev.id}`)}" /></div>
+        <button class="secondary" id="ev-view-copy">Zuschauer-Link kopieren</button>
+      </div>
       <div class="row" style="align-items:flex-start">
         <img id="ev-qr" alt="QR-Code der Anmeldung" style="width:160px;height:160px;background:#fff;border-radius:6px" />
         <div class="hint" style="max-width:420px">QR-Code zum Ausdrucken oder Zeigen am Steg: Scannen öffnet die Anmeldeseite.
@@ -207,6 +211,7 @@
       a.download = `anmeldungen-${ev.name.replace(/[^\w-]+/g, '_')}.csv`;
       a.click();
     });
+    $('ev-view-copy').addEventListener('click', () => navigator.clipboard.writeText($('ev-view-link').value).then(() => { $('ev-view-copy').textContent = 'Kopiert!'; setTimeout(() => { $('ev-view-copy').textContent = 'Zuschauer-Link kopieren'; }, 1500); }));
     $('ev-copy').addEventListener('click', () => navigator.clipboard.writeText(signupUrl(ev)).then(() => { $('ev-copy').textContent = 'Kopiert!'; setTimeout(() => { $('ev-copy').textContent = 'Link kopieren'; }, 1500); }));
     $('ev-toggle').addEventListener('click', guard(async () => { await api(`/api/admin/events/${ev.id}`, 'PATCH', { signupOpen: !ev.signupOpen }); await load(); }));
     $('ev-newkey').addEventListener('click', guard(async () => {
@@ -858,6 +863,9 @@
     return `<div class="hint"><span class="q-dot q-${q.level}" title="${esc(tip)}"></span>Daten ${Q_TXT[q.level]}: ${esc(facts)}</div>`;
   }
 
+  // Bootsbezeichnung ohne doppelte Segelnummer (selbst angemeldete Tracker heissen schon "SUI 7 Anna")
+  const boatLabel = (e) => { const n = String(e.name || ''), s = String(e.sailNo || ''); return !s ? n : n.startsWith(s) ? n : `${s} ${n}`.trim(); };
+
   function entryRows(r, e) {
     const unc = e.uncertaintyMs != null ? ` ±${(e.uncertaintyMs / 2000).toFixed(1)}s` : '';
     const key = `${r.id}:${e.trackerId}`;
@@ -875,7 +883,7 @@
         <button class="ov-save">Speichern</button></div></td></tr>` : '';
     return `<tr>
       <td class="num"><b>${e.rank ?? ''}</b></td>
-      <td>${esc(e.sailNo)} ${esc(e.name)}<div class="hint">${esc(e.helm)}</div>${e.marks ? `<div class="hint">Bojen: ${e.marks.map((m) => `${m.n}${m.ts ? (m.wrongSide ? ' ⚠' : ' ✓') : ' ✗'}`).join(' · ')}</div>` : ''}${qualityHtml(e.quality)}${warn}${note}</td>
+      <td>${esc(boatLabel(e))}<div class="hint">${esc(e.helm)}${(e.helm || (e.name && e.name !== e.sailNo)) ? ` <a href="#" class="rm-name" data-t="${esc(e.trackerId)}" title="Datenschutz: Namen der Steuerperson auf Wunsch aus allen Ergebnissen dieses Boots entfernen (Segelnummer, Rang und Zeiten bleiben)" style="color:var(--muted)">Name entfernen</a>` : ''}</div>${e.marks ? `<div class="hint">Bojen: ${e.marks.map((m) => `${m.n}${m.ts ? (m.wrongSide ? ' ⚠' : ' ✓') : ' ✗'}`).join(' · ')}</div>` : ''}${qualityHtml(e.quality)}${warn}${note}</td>
       <td>${esc(e.className)} / ${e.yardstick != null ? e.yardstick : '<span class="warn-text">fehlt</span>'}</td>
       <td><span class="badge">${e.status}</span></td>
       <td class="num hint">${lapTxt}</td>
@@ -920,6 +928,12 @@
         openRows.has(a.dataset.key) ? openRows.delete(a.dataset.key) : openRows.add(a.dataset.key);
         renderRaces();
       }));
+      card.querySelectorAll('.rm-name').forEach((a) => a.addEventListener('click', guard(async (ev) => {
+        ev.preventDefault();
+        if (!confirm('Namen der Steuerperson aus allen Ergebnissen dieses Boots entfernen? Segelnummer, Klasse, Rang und Zeiten bleiben. Das lässt sich nicht rückgängig machen.')) return;
+        await api(`/api/admin/races/${id}/remove-name`, 'POST', { trackerId: a.dataset.t });
+        await load();
+      })));
       card.querySelectorAll('.ov-save').forEach((b) => b.addEventListener('click', guard(async () => {
         const row = b.closest('.row');
         await api(`/api/admin/races/${id}/override/${row.dataset.t}`, 'PUT', {
