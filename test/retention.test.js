@@ -93,10 +93,24 @@ test('Loeschfrist: Ergebnisse bleiben, Tracker/Spuren/Mail-Adressen weg, andere 
   assert.ok(!JSON.stringify(signup._data).includes('anna@x.ch'));
   // Ergebnis bleibt unveraendert sichtbar, Live/Spuren leer
   const after = regatta.computeResults(race);
+  assert.ok(fs.existsSync(path.join(process.env.DATA_DIR, 'archive', `${race.id}.json`)));
   assert.deepStrictEqual(after.entries.map((e) => [e.sailNo, e.helm, e.rank, e.correctedSec]), before.entries.map((e) => [e.sailNo, e.helm, e.rank, e.correctedSec]));
   assert.ok(regatta.toCsv(after).includes('A1'));
-  assert.deepStrictEqual(regatta.raceView(race.id).boats, []);
-  assert.ok(regatta.raceView(race.id).race.archived > 0);
+  // Anonymisierte Spuren: nur Klasse + Nummer, nur Start bis kurz nach dem Ziel, kein Bezug zu Tracker/Segelnummer/Name
+  const view = regatta.raceView(race.id);
+  assert.ok(view.race.archived > 0 && view.race.anonymous);
+  assert.deepStrictEqual(view.boats.map((b) => b.name).sort(), ['Ret Klasse 1', 'Ret Klasse 2']);
+  const viewJson = JSON.stringify(view);
+  for (const s of [a.trackerId, b.trackerId, 'A1', 'B1', 'Anna', 'Ben', 'anna@x.ch']) assert.ok(!viewJson.includes(s), `${s} in anonymer Spur`);
+  const fin = Math.max(...before.entries.map((e) => e.finishTs));
+  for (const bt of view.boats) {
+    assert.ok(bt.points.length > 10);
+    assert.ok(bt.points[0].ts >= GUN, 'keine Positionen vor dem Start');
+    assert.ok(bt.points.at(-1).ts <= fin + 60000, 'keine Positionen lange nach dem Ziel');
+    assert.deepStrictEqual(Object.keys(bt.points[0]).sort(), ['lat', 'lon', 'speed', 'ts']);
+  }
+  // Ergebnisse ohne alte Tracker-IDs (kein Bezug zu alten Links)
+  assert.ok(!JSON.stringify(after).includes(a.trackerId));
   assert.deepStrictEqual(regatta.getLive(race.id).entries, []);
   // Event bleibt (geschlossen), Daten nicht mehr aenderbar
   assert.ok(ev.purgedAt > 0);

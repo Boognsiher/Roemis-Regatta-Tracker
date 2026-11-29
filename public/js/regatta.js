@@ -80,8 +80,8 @@
         <div class="field"><label for="ev-d-end">Bis</label><input type="date" id="ev-d-end" value="${esc(ev.endDate || '')}"${ev.purgedAt ? ' disabled' : ''} /></div>
         ${ev.purgedAt ? '' : '<button class="secondary" id="ev-dates-save">Daten speichern</button>'}
         <span class="hint" style="max-width:520px">${ev.purgedAt
-          ? `<b>Spuren, Tracker und Mail-Adressen wurden am ${fmt(ev.purgedAt)} gelöscht</b> (Datenschutz). Die Ergebnisse bleiben sichtbar.`
-          : ev.purgeAt ? `Datenschutz: Spuren, Tracker und Mail-Adressen werden am <b>${new Date(ev.purgeAt).toLocaleDateString('de-CH', { timeZone: 'UTC' })}</b> automatisch gelöscht (${retentionDays} Tage nach dem Ende). Die Ergebnisse bleiben.`
+          ? `<b>Tracker und Mail-Adressen wurden am ${fmt(ev.purgedAt)} gelöscht</b> (Datenschutz). Ergebnisse bleiben, Spuren der Wettfahrten nur noch ohne Namen.`
+          : ev.purgeAt ? `Datenschutz: Tracker, Mail-Adressen und Positionen ausserhalb der Wettfahrten werden am <b>${new Date(ev.purgeAt).toLocaleDateString('de-CH', { timeZone: 'UTC' })}</b> automatisch gelöscht (${retentionDays} Tage nach dem Ende). Ergebnisse bleiben, Wettfahrt-Spuren ohne Namen.`
             : '<span class="warn-text">Kein Enddatum: Spuren und Mail-Adressen werden nicht automatisch gelöscht. Bitte das Enddatum eintragen.</span>'}</span>
       </div>
       <div class="row">

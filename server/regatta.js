@@ -5,6 +5,7 @@
  * Persistenz wie im Rest der App: eine JSON-Datei, atomar geschrieben.
  */
 
+const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { customAlphabet } = require('nanoid');
@@ -16,6 +17,9 @@ const quality = require('./quality');
 const handicap = require('./handicap');
 
 const FILE = path.join(store.DATA_DIR, 'regatta.json');
+// Anonymisierte Spuren geloeschter Events (je Wettfahrt eine Datei, damit regatta.json klein bleibt)
+const ARCHIVE_DIR = path.join(store.DATA_DIR, 'archive');
+const archiveFile = (raceId) => path.join(ARCHIVE_DIR, `${String(raceId).replace(/[^a-z0-9]/gi, '')}.json`);
 const genId = customAlphabet('23456789abcdefghjkmnpqrstuvwxyz', 6);
 
 const STATUS_CODES = ['DNS', 'DNF', 'DSQ', 'OCS', 'RET', 'DNC'];
@@ -349,14 +353,53 @@ function deleteEvent(id) {
  * Zeiten), dann alle Tracker des Events samt Spuren loeschen und die Registrierungen entfernen. Liefert die geloeschten Tracker-IDs.
  * Die Wettfahrten bleiben (mit gespeichertem Ergebnis), das Event bleibt mit purgedAt bestehen.
  */
+const ANON_COLORS = ['#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4', '#42d4f4', '#f032e6', '#bfef45', '#469990', '#9a6324', '#800000', '#000075'];
+
+/**
+ * Anonymisierte Spuren einer Wettfahrt (Datenschutz-Variante "ohne Namen, nur Wettfahrtzeit"): je Boot nur die Positionen vom Start
+ * seiner Klasse bis 1 min nach dem Zieldurchgang (ohne Ziel: Zielschluss) - kein Hafen, keine An- und Heimfahrt. Nur Zeit, Ort, Tempo.
+ * Beschriftung "<Klasse> <n>", Reihenfolge und Nummern zufaellig (nicht nach Rang), kein Bezug zu Tracker, Segelnummer, Name oder Mail.
+ * Achtung: Ueber die (mit Namen) veroeffentlichten Ergebnisse bleibt eine Spur zuordenbar - pseudonym, nicht anonym (Datenschutzerklaerung).
+ */
+function anonymousTracks(race, results, max = 3000) {
+  const finish = new Map(results.entries.map((e) => [e.trackerId, e.finishTs || null]));
+  const tracks = [];
+  for (const b of roster(race)) {
+    const start = classStart(race, b.classId) ?? race.startTs;
+    if (start == null) continue;
+    const end = finish.get(b.trackerId) ? finish.get(b.trackerId) + 60000 : classCutoffTs(race, start);
+    const pts = timing.normalizeFixes(store.readHistoryCached(b.trackerId).filter((f) => f.ts >= start && f.ts <= end));
+    if (!pts.length) continue;
+    const step = Math.max(1, Math.ceil(pts.length / max));
+    tracks.push({ classId: b.classId, className: b.className, startTs: start,
+      points: pts.filter((_, i) => i % step === 0 || i === pts.length - 1).map((f) => ({ ts: f.ts, lat: f.lat, lon: f.lon, speed: f.speed ?? null })) });
+  }
+  for (let i = tracks.length - 1; i > 0; i -= 1) { const j = crypto.randomInt(i + 1); [tracks[i], tracks[j]] = [tracks[j], tracks[i]]; }
+  const perClass = {};
+  return tracks.map((t, i) => ({ ...t, label: `${t.className} ${(perClass[t.classId] = (perClass[t.classId] || 0) + 1)}`, color: ANON_COLORS[i % ANON_COLORS.length] }));
+}
+
+/** Tracker-IDs in gespeicherten Ergebnissen durch neutrale ersetzen (kein Bezug mehr zu den anonymen Spuren oder alten Links). */
+function scrubIds(obj, ids) {
+  let s = JSON.stringify(obj);
+  ids.forEach((id, i) => { s = s.split(id).join(`x${i + 1}`); });
+  return JSON.parse(s);
+}
+
 function purgeEvent(id, now = Date.now()) {
   const ev = eventById(id);
   if (!ev) throw httpError(404, 'Event unbekannt');
+  const ids = Object.entries(state.boats).filter(([, b]) => b.eventId === id).map(([t]) => t);
   for (const race of state.races.filter((r) => r.eventId === id && !r.archive)) {
     const results = computeResults(race, now);
     let stats = null;
     try { stats = raceStats(race.id, now); } catch (e) { stats = null; }
-    race.archive = { at: now, results, stats };
+    const tracks = anonymousTracks(race, results);
+    if (tracks.length) {
+      fs.mkdirSync(ARCHIVE_DIR, { recursive: true });
+      store.saveJsonAtomic(archiveFile(race.id), { raceId: race.id, at: now, tracks });
+    }
+    race.archive = { at: now, results: scrubIds(results, ids), stats: stats && scrubIds(stats, ids), tracks: tracks.length };
     liveCache.delete(race.id);
   }
   const trackerIds = Object.entries(state.boats).filter(([, b]) => b.eventId === id).map(([t]) => t);
@@ -816,6 +859,7 @@ function deleteRace(id) {
   const race = getRace(id);
   assertEditable(race);
   state.races = state.races.filter((r) => r.id !== id);
+  try { fs.unlinkSync(archiveFile(id)); } catch (e) { /* keine anonymisierten Spuren */ }
   save();
 }
 
@@ -1183,8 +1227,13 @@ function computeLive(race, now = Date.now()) {
 function raceView(id, { max = 3000, now = Date.now() } = {}) {
   const race = getRace(id);
   if (race.archive) {
-    return { race: { id: race.id, name: race.name, startTs: race.startTs, official: race.official, running: false, auto: !!race.auto, lapMode: race.lapMode || 'bounce', laps: race.laps, classes: [], archived: race.archive.at },
-      course: { line: race.line || null, finishLine: race.finishLine || null, marks: (race.course && race.course.marks) || [], radiusM: null }, window: null, boats: [] };
+    // Nach der Loeschfrist: nur noch die anonymisierten Spuren ("Soling 1", "Soling 2" ...), ohne Segelnummer und Name
+    const tracks = race.archive.tracks ? (store.loadJson(archiveFile(race.id), {}).tracks || []) : [];
+    const boats = tracks.map((t, i) => ({ trackerId: `anon${i + 1}`, name: t.label, color: t.color, sailNo: '', helm: '', className: t.className, startTs: t.startTs, points: t.points, anonymous: true }));
+    const all = boats.flatMap((b) => [b.points[0].ts, b.points[b.points.length - 1].ts]);
+    return { race: { id: race.id, name: race.name, startTs: race.startTs, official: race.official, running: false, auto: !!race.auto, lapMode: race.lapMode || 'bounce', laps: race.laps, classes: [], archived: race.archive.at, anonymous: true },
+      course: { line: race.line || null, finishLine: race.finishLine || null, marks: (race.course && race.course.marks) || [], radiusM: null },
+      window: all.length ? { from: Math.min(...all), to: Math.max(...all) } : null, boats };
   }
   refreshAuto(race, now);
   const cutoffMs = (race.cutoffMinutes || 180) * 60000;

@@ -80,9 +80,11 @@ sendet normal. Ältere App-Versionen und LoRa-Tracker ignorieren den Stopp. „S
 
 **Datenschutz:** Impressum und Datenschutzerklärung stehen unter `/impressum.html` (verlinkt auf allen öffentlichen Seiten und in der App).
 Die Anmeldung (Webseite und App) verlangt ein Häkchen zur Zustimmung. Jedes Event hat ein Start- und ein Enddatum; **90 Tage nach dem Enddatum**
-löscht der Server automatisch alle Tracker des Events samt GPS-Spuren und die Anmeldungen mit Mail-Adressen (stündliche Prüfung, Eintrag im Log).
-Vorher speichert er die Ergebnisse jeder Wettfahrt dauerhaft (Rang, Segelnummer, Name, Klasse, Zeiten); Live-Ansicht und Spuren dieser
-Wettfahrten sind danach leer. Ohne Enddatum wird nichts automatisch gelöscht (die Event-Karte warnt). Boote und Wettfahrten ohne Event
+löscht der Server automatisch alle Tracker des Events samt Positionen und die Anmeldungen mit Mail-Adressen (stündliche Prüfung, Eintrag im Log).
+Vorher speichert er die Ergebnisse jeder Wettfahrt dauerhaft (Rang, Segelnummer, Name, Klasse, Zeiten) und die Spuren **ohne Namen**: je Boot
+nur Start bis 1 min nach dem Ziel, beschriftet „<Klasse> <Zufallsnummer>“, nur Zeit/Ort/Tempo (`data/archive/<Wettfahrt>.json`). Die
+Wiedergabe auf der Live-Karte zeigt danach diese anonymen Spuren. Achtung: über die Ergebnisse mit Namen bleibt eine Spur zuordenbar
+(pseudonym, nicht anonym) - so steht es auch in der Datenschutzerklärung. Ohne Enddatum wird nichts automatisch gelöscht (die Event-Karte warnt). Boote und Wettfahrten ohne Event
 löscht die Wettfahrtleitung von Hand. Frist: `PRIVACY_RETENTION_DAYS` (dann auch die Datenschutzerklärung anpassen). Die Kartenbibliothek
 Leaflet liegt unter `public/vendor/` (keine Anfragen an cdnjs); Kartenbilder kommen weiter von OpenStreetMap.
 
