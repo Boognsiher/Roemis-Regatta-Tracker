@@ -2,6 +2,7 @@ package ch.regattazeit.tracker.app
 
 import ch.regattazeit.tracker.BoatClass
 import ch.regattazeit.tracker.EventLink
+import ch.regattazeit.tracker.PostReply
 import ch.regattazeit.tracker.Poster
 import ch.regattazeit.tracker.Registration
 import ch.regattazeit.tracker.TrackerLink
@@ -14,7 +15,7 @@ import java.net.URL
 /** HTTP-Zugriff ohne zusaetzliche Bibliothek (HttpURLConnection). */
 object Net {
 
-    /** Sendet JSON per POST mit dem Tracker-Token (Authorization: Bearer). Gibt den Statuscode zurueck; ohne Verbindung wirft es eine IOException. */
+    /** Sendet JSON per POST mit dem Tracker-Token (Authorization: Bearer). Gibt Statuscode und Antwort zurueck (Antwort z. B. mit der Stopp-Anweisung der Wettfahrtleitung); ohne Verbindung wirft es eine IOException. */
     val poster = Poster { url, token, json ->
         val c = URL(url).openConnection() as HttpURLConnection
         try {
@@ -26,8 +27,9 @@ object Net {
             c.setRequestProperty("Authorization", "Bearer $token")
             c.outputStream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
             val code = c.responseCode
-            (if (code >= 400) c.errorStream else c.inputStream)?.use { it.readBytes() }      // Antwort leeren, damit die Verbindung sauber schliesst
-            code
+            // Antwort lesen (auch damit die Verbindung sauber schliesst); hoechstens 64 kB
+            val body = (if (code >= 400) c.errorStream else c.inputStream)?.use { s -> String(s.readBytes().let { if (it.size > 65536) it.copyOf(65536) else it }, Charsets.UTF_8) } ?: ""
+            PostReply(code, body)
         } finally {
             c.disconnect()
         }

@@ -210,7 +210,7 @@ app.post('/api/trackers/:id/position', authGuard.middleware, (req, res) => {
   });
 
   broadcast({ type: 'position', tracker: store.getPublicTracker(id, { trail: false }) });
-  res.json({ ok: true, entry });
+  res.json({ ok: true, entry, ...regatta.trackerStop(id) });
 });
 
 // Segeluhr-Konfiguration (Wegpunkte, Boots-Profile, ...) pro Tracker ablegen/abrufen.
@@ -269,7 +269,8 @@ app.post('/api/trackers/:id/positions', authGuard.middleware, (req, res) => {
     accepted += 1;
   }
   if (accepted) broadcast({ type: 'position', tracker: store.getPublicTracker(id, { trail: false }) });
-  res.json({ ok: true, accepted });
+  // stopAt/stopReason: die Wettfahrtleitung hat die Tracker des Events gestoppt (regatta.trackerStop)
+  res.json({ ok: true, accepted, ...regatta.trackerStop(id) });
 });
 
 // Bootsregistrierung durch den Skipper selbst (Segelnummer, Steuermann, Yardstick-Klasse).

@@ -72,6 +72,10 @@ object Prefs {
     fun setBoatName(c: Context, v: String) = sp(c).edit().putString("boatName", v).apply()
 
     fun running(c: Context): Boolean = sp(c).getBoolean("running", false)
+
+    /** (29.11.2026) Wann START gedrueckt wurde (ms): ein Stopp der Wettfahrtleitung gilt nur fuer Tracker, die vorher gestartet wurden. */
+    fun startedAt(c: Context): Long = sp(c).getLong("startedAt", 0L)
+    fun setStartedAt(c: Context, v: Long) = sp(c).edit().putLong("startedAt", v).apply()
     fun setRunning(c: Context, v: Boolean) = sp(c).edit().putBoolean("running", v).apply()
 
     /** Hinweis zur Akku-Optimierung nur einmal zeigen. */

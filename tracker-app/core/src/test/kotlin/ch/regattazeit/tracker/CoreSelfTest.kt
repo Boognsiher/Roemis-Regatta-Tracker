@@ -96,7 +96,7 @@ class CoreTest {
         repeat(1200) { q.add(fix(it)) }
         val link = TrackerLink("https://x.ch", "abc", "tok")
         val calls = ArrayList<Triple<String, String, Int>>()
-        val up = Uploader(q, { url, token, json -> calls.add(Triple(url, token, json.split("\"lat\"").size - 1)); 200 }, link, batchSize = 500)
+        val up = Uploader(q, { url, token, json -> calls.add(Triple(url, token, json.split("\"lat\"").size - 1)); PostReply(200) }, link, batchSize = 500)
         val (total, last) = up.flushAll()
         assertEquals(1200, total)
         assertEquals(FlushResult.Empty, last)
@@ -110,7 +110,7 @@ class CoreTest {
         val link = TrackerLink("https://x.ch", "abc", "tok")
         fun run(code: Int?): Pair<FlushResult, Int> {
             val q = PositionQueue(tmp()); repeat(3) { q.add(fix(it)) }
-            val r = Uploader(q, { _, _, _ -> code ?: throw IOException("offline") }, link).flushOnce()
+            val r = Uploader(q, { _, _, _ -> PostReply(code ?: throw IOException("offline")) }, link).flushOnce()
             return r to q.size()
         }
         assertEquals(FlushResult.Retry("keine Verbindung") to 3, run(null))             // Funkloch: alles bleibt
@@ -120,7 +120,27 @@ class CoreTest {
         assertTrue(run(404).first is FlushResult.Rejected && run(404).second == 3)
         val bad = run(400)
         assertTrue(bad.first is FlushResult.Retry && bad.second == 0)                   // fehlerhaftes Stueck wird verworfen
-        assertEquals(FlushResult.Empty, Uploader(PositionQueue(tmp()), { _, _, _ -> 200 }, link).flushOnce())
+        assertEquals(FlushResult.Empty, Uploader(PositionQueue(tmp()), { _, _, _ -> PostReply(200) }, link).flushOnce())
+    }
+
+    fun stoppAnweisungDerWettfahrtleitung() {
+        val link = TrackerLink("https://x.ch", "abc", "tok")
+        val q = PositionQueue(tmp()); repeat(3) { q.add(fix(it)) }
+        var body = """{"ok":true,"accepted":3,"stopAt":1790000500000,"stopReason":"Die Wettfahrtleitung hat die Tracker für «Vereinsregatta \"Reschen\"» gestoppt.\u00e4"}"""
+        val up = Uploader(q, { _, _, _ -> PostReply(200, body) }, link)
+        up.flushOnce()
+        val s = assertNotNull(up.stopOrder)
+        assertEquals(1790000500000L, s.stopAt)
+        assertEquals("Die Wettfahrtleitung hat die Tracker für «Vereinsregatta \"Reschen\"» gestoppt.ä", s.reason)
+        assertTrue(s.shouldStop(1790000000000L))       // vor dem Stopp gestartet: stoppen
+        assertFalse(s.shouldStop(1790000600000L))      // nach dem Stopp neu gestartet (naechster Tag): weiter senden
+        assertFalse(s.shouldStop(0L))                  // Startzeit unbekannt: nicht stoppen
+        // Stopp aufgehoben: naechste Antwort ohne stopAt
+        body = """{"ok":true,"accepted":1}"""
+        q.add(fix(10)); up.flushOnce()
+        assertNull(up.stopOrder)
+        assertNull(StopOrder.parse("""{"ok":true,"entry":{"ts":1}}"""))
+        assertNull(StopOrder.parse(null))
     }
 
     fun registrierungPruefenUndJson() {
@@ -176,6 +196,7 @@ fun main() {
         "warteschlangeVerliertAelteste" to t::warteschlangeVerliertAelteste,
         "uploaderSendetStueckeUndEntferntErstNachBestaetigung" to t::uploaderSendetStueckeUndEntferntErstNachBestaetigung,
         "uploaderBehaeltBeiFehlernUndFuerLinkProbleme" to t::uploaderBehaeltBeiFehlernUndFuerLinkProbleme,
+        "stoppAnweisungDerWettfahrtleitung" to t::stoppAnweisungDerWettfahrtleitung,
         "registrierungPruefenUndJson" to t::registrierungPruefenUndJson,
         "klassenOhneDsvZahlUndSuche" to t::klassenOhneDsvZahlUndSuche,
     )

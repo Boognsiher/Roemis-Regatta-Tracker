@@ -107,15 +107,18 @@
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ positions: batch })
       });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || `HTTP ${res.status}`);
-      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       queue.splice(0, batch.length);
       persistQueue();
       sentCount += batch.length;
       els.count.textContent = String(sentCount);
       setStatus('live', 'Live - sende Position');
+      // Stopp der Wettfahrtleitung fuer das Event: nur wenn vor dem Stopp gestartet (wer danach neu startet, sendet weiter)
+      if (sending && data.stopAt && startedAt && startedAt < data.stopAt) {
+        stop();
+        setStatus('', `${data.stopReason || 'Die Wettfahrtleitung hat die Tracker gestoppt.'} Zum erneuten Senden „Start“ drücken.`);
+      }
     } catch (err) {
       setStatus('error', `Kein Netz - ${queue.length} Positionen gepuffert`);
     } finally {
@@ -151,12 +154,14 @@
     setStatus('error', `GPS-Fehler: ${err.message}`);
   }
 
+  let startedAt = 0;   // wann "Start" gedrueckt wurde (Stopp der Wettfahrtleitung gilt nur fuer vorher gestartete Tracker)
   function start() {
     if (!('geolocation' in navigator)) {
       showError('Dieses Geraet/Browser unterstuetzt keine Standortermittlung.');
       return;
     }
     sending = true;
+    startedAt = Date.now();
     els.btn.textContent = 'Stop';
     els.btn.classList.add('tracking');
     setStatus('', 'Suche GPS-Signal...');

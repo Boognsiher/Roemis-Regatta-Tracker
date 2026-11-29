@@ -52,6 +52,7 @@ class TrackingService : Service(), LocationListener {
     private val worker = Executors.newSingleThreadScheduledExecutor()
     private var sendTask: ScheduledFuture<*>? = null
     private var tracking = false
+    @Volatile private var stopping = false     // stopTracking laeuft (letzter Sendeversuch darf keinen zweiten Stopp ausloesen)
     private var lastTs = 0L
 
     override fun onCreate() {
@@ -103,6 +104,9 @@ class TrackingService : Service(), LocationListener {
             return
         }
         tracking = true
+        stopping = false
+        // Startzeit merken (nicht beim Neustart des Dienstes durch das System: dann gilt die alte - der Tracker lief ja schon)
+        if (!Prefs.running(this) || Prefs.startedAt(this) == 0L) Prefs.setStartedAt(this, System.currentTimeMillis())
         Prefs.setRunning(this, true)
         TrackingStatus.running = true
         TrackingStatus.message = ""
@@ -113,6 +117,7 @@ class TrackingService : Service(), LocationListener {
     }
 
     private fun stopTracking() {
+        stopping = true
         val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         try { lm.removeUpdates(this) } catch (_: SecurityException) { /* nichts zu entfernen */ }
         sendTask?.cancel(false)
@@ -190,6 +195,15 @@ class TrackingService : Service(), LocationListener {
             }
             else -> TrackingStatus.message = ""
         }
+        // (29.11.2026) Stopp der Wettfahrtleitung fuer das Event (z. B. nach der letzten Wettfahrt): nur wenn vor dem Stopp gestartet
+        val order = up.stopOrder
+        if (tracking && !stopping && order != null && order.shouldStop(Prefs.startedAt(this))) {
+            stopping = true
+            TrackingStatus.message = "${order.reason} Der Tracker wurde beendet."
+            notifyStopped(order.reason)
+            stopTrackingFromWorker()
+            return
+        }
         updateNotification()
     }
 
@@ -217,6 +231,20 @@ class TrackingService : Service(), LocationListener {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .build()
+    }
+
+    /** Bleibende Meldung (nicht "laufend"), damit der Skipper sieht, warum der Tracker aus ist. */
+    private fun notifyStopped(reason: String) {
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val n = NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setContentTitle("Regatta-Tracker gestoppt")
+            .setContentText(reason)
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$reason Zum erneuten Senden die App öffnen und START drücken."))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIF_ID + 1, n)
     }
 
     private fun updateNotification() {
