@@ -46,6 +46,31 @@ npm install
 ADMIN_TOKEN=mein-geheimes-token npm start
 ```
 
+## Events und Selbst-Anmeldung (Tracker-Link per Mail)
+
+Ein **Event** (z. B. „Herbstregatta 2026“) bündelt Boote und Wettfahrten: Eine Wettfahrt wertet nur die Boote ihres Events, und Zuschauer
+wählen das Event auf der Live-Karte, in der Live-Rangliste und bei den Ergebnissen (Adresse mit `?event=<id>` wählt es direkt).
+Boote und Wettfahrten von vor den Events bilden die Gruppe „Ohne Event“; ohne Events sieht alles aus wie bisher.
+
+1. Wettfahrtleitung → Karte „Event“: Namen eingeben, **Event eröffnen**. Boote-Liste und Wettfahrten zeigen danach nur dieses Event,
+   neue Wettfahrten kommen in dieses Event.
+2. **Anmelde-Link kopieren** und in die Gruppe der Teilnehmer schicken (`/anmelden.html?k=…`).
+3. Skipper geben Mail-Adresse, Segelnummer, Steuermann und Klasse ein. Der Server legt den Tracker an, registriert das Boot im Event und
+   schickt den persönlichen Tracker-Link mit der Anleitung (App installieren, Link antippen, START) per Mail. Der Link erscheint nie im Browser.
+4. Mail verloren? Mit gleicher Mail-Adresse und Segelnummer noch einmal anmelden: Es gibt keinen neuen Tracker, der bestehende Link kommt
+   noch einmal (frühestens nach 2 Minuten).
+
+Schutz: Wer den Anmelde-Link hat, kann sich anmelden. „Anmeldung schliessen“ sperrt ihn, „Neuen Anmelde-Link erzeugen“ macht den alten
+ungültig (verschickte Tracker-Links bleiben gültig). Falsche Schlüssel zählen für die Sperre nach Fehlversuchen; höchstens 10 Mails pro
+Stunde und Gerät, 3 Boote pro Mail-Adresse und Event; eine Segelnummer nur einmal pro Event. Mail-Adressen sieht nur die Wettfahrtleitung
+(Liste unter dem Anmelde-Link); sie liegen in `data/signup.json`, nicht in den öffentlichen Regatta-Daten, und verschwinden mit dem Tracker.
+Ein Event lässt sich nur löschen, wenn es keine Boote und Wettfahrten mehr hat. Boote verschiebt man in der Boote-Liste über „Event“.
+
+**Mailversand einrichten:** Postfach (z. B. `noreply@regattazeit.ch`) beim Domain-Anbieter anlegen und in der `.env` eintragen:
+`SMTP_HOST`, `SMTP_PORT` (587 = STARTTLS, 465 = TLS), `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` (z. B. `"Regattazeit <noreply@regattazeit.ch>"`),
+optional `MAIL_REPLY_TO`. Danach Container neu bauen. Ohne diese Werte bleibt der Versand aus und die Anmeldeseite sagt das.
+Damit die Mails nicht im Spam landen, beim Domain-Anbieter SPF und DKIM für den Absender einrichten.
+
 ## Einen Tracker anlegen und benutzen
 
 1. Im Admin-Bereich Namen eingeben (z.B. Bootsname/Segelnummer) -> "Tracker anlegen".
@@ -391,6 +416,9 @@ Alles andere (Schreiben, die Admin-Verwaltung mit den Tracker-Tokens, Gateway) a
 | `STALE_AFTER_SECONDS` | `90` | Ab wann ein Tracker als "offline" markiert wird |
 | `MAX_TRAIL_POINTS` | `1000` | Wie viele Punkte Spur pro Tracker auf der Karte gehalten werden (Zeitmessung nutzt die volle Historie) |
 | `DATA_DIR` | `./data` | Ordner fuer die JSON-Datenablage |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` | - | Mailversand fuer die Selbst-Anmeldung (siehe „Events und Selbst-Anmeldung“) |
+| `MAIL_FROM`, `MAIL_REPLY_TO` | - | Absender bzw. Antwortadresse der Anmelde-Mails |
+| `PUBLIC_URL` | `https://REGATTA_DOMAIN` | Adresse in den Links der Anmelde-Mails |
 
 ## Hardware: Logger mit Hotspot-Upload (Start-Variante)
 

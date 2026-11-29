@@ -11,8 +11,10 @@
     <p><a href="index.html" style="color:var(--muted)">← Live-Karte</a> · <a href="live.html" style="color:var(--muted)">Live-Rangliste</a> · <button id="logout-btn" style="display:none;background:none;border:none;color:var(--muted);cursor:pointer;font-size:inherit">Abmelden</button></p>
     <h1>Ergebnisse</h1>
     <p class="hint">Berechnete Zeit = gesegelte Zeit × Faktor / Yardstick (Faktor und Zahlenliste je Wettfahrt, z. B. DSV 100, Österreich 600 - steht bei jeder Wettfahrt). Vorlaeufige Ergebnisse koennen sich bis zur Freigabe aendern.</p>
+    <div class="row" id="event-wrap" style="display:none"><div class="field"><label for="event-select">Event</label><select id="event-select" style="width:auto"></select></div></div>
     <div id="races"></div>
   </div>
+<script src="js/eventpick.js"></script>
 <script src="js/results.js"></script>
 <script src="js/logout.js"></script>
 </body>

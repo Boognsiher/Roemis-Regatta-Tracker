@@ -97,16 +97,19 @@
     ws.onerror = () => ws.close();
   }
 
+  let wsStarted = false;
   async function init() {
     const reg = await getJson('/api/regatta');
-    races = reg.races.filter((r) => r.startTs != null);
+    EventPick.setReg(reg);
+    EventPick.mount($('event-select'), () => { ranking = null; init().catch(() => {}); }, $('event-wrap'));
+    races = reg.races.filter((r) => r.startTs != null && EventPick.raceVisible(r));
     $('race-select').innerHTML = races.slice().sort((a, b) => b.startTs - a.startTs)
       .map((r) => `<option value="${r.id}">${esc(r.name)} (${new Date(r.startTs).toLocaleString('de-CH', { hour12: false })})</option>`).join('');
     currentId = pickDefault();
-    if (!currentId) { $('rows').innerHTML = '<tr><td colspan="8" class="hint">Noch keine gestartete Wettfahrt.</td></tr>'; return; }
+    if (!currentId) { ranking = null; $('rows').innerHTML = '<tr><td colspan="8" class="hint">Noch keine gestartete Wettfahrt.</td></tr>'; return; }
     $('race-select').value = currentId;
     await loadRanking();
-    connectWs();
+    if (!wsStarted) { wsStarted = true; connectWs(); }
   }
 
   $('race-select').addEventListener('change', (e) => { currentId = e.target.value; ranking = null; loadRanking(); });

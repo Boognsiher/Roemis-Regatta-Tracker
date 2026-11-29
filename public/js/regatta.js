@@ -38,6 +38,76 @@
 
   let trackers = [];
   let regatta = { classes: [], boats: {}, line: null, races: [] };
+
+  // ---------- Events ----------
+  // Gewaehltes Event ('' = ohne Event: Boote und Wettfahrten von vor den Events). Bleibt im Browser gespeichert.
+  const EV_KEY = 'regatta-tracker:admin-event';
+  let events = [];          // mit Anmelde-Schluessel (nur Admin)
+  let mailReady = false;
+  let signupsOpen = null;   // Anmeldeliste auf-/zugeklappt (bleibt beim Auto-Refresh)
+  let curEvent = (() => { try { return localStorage.getItem(EV_KEY) || ''; } catch { return ''; } })();
+  const boatEvent = (tid) => (regatta.boats[tid] && regatta.boats[tid].eventId) || '';
+  const inCur = (eventId) => (eventId || '') === curEvent;
+  const signupUrl = (ev) => `${location.origin}/anmelden.html?k=${encodeURIComponent(ev.signupKey)}`;
+  const evOptions = (sel) => [...events.map((e) => `<option value="${esc(e.id)}"${e.id === sel ? ' selected' : ''}>${esc(e.name)}</option>`),
+    `<option value=""${sel ? '' : ' selected'}>Ohne Event (bisherige Boote und Wettfahrten)</option>`].join('');
+
+  function setEvent(id) {
+    curEvent = id || '';
+    try { localStorage.setItem(EV_KEY, curEvent); } catch { /* nur Komfort */ }
+  }
+
+  async function renderEvents() {
+    if (curEvent && !events.some((e) => e.id === curEvent)) setEvent(events.length ? events[events.length - 1].id : '');
+    $('ev-sel').innerHTML = evOptions(curEvent);
+    const ev = events.find((e) => e.id === curEvent);
+    if (!ev) { $('ev-detail').innerHTML = '<p class="hint">Ohne Event: hier gibt es keine Selbst-Anmeldung. Für eine neue Regatta oben ein Event eröffnen.</p>'; return; }
+    let signups = [];
+    try { signups = (await api(`/api/admin/events/${ev.id}/signups`)).signups; } catch { /* Liste optional */ }
+    const fmt = (ts) => (ts ? new Date(ts).toLocaleString('de-CH', { hour12: false }) : '–');
+    $('ev-detail').innerHTML = `
+      ${mailReady ? '' : '<p class="warn-text">Mailversand ist auf dem Server nicht eingerichtet (SMTP_HOST / MAIL_FROM in der .env) - die Anmeldung meldet sonst einen Fehler.</p>'}
+      <div class="row">
+        <div class="field grow"><label>Anmelde-Link (in die Gruppe der Teilnehmer schicken)</label><input type="text" readonly id="ev-link" value="${esc(signupUrl(ev))}" /></div>
+        <button class="secondary" id="ev-copy">Link kopieren</button>
+      </div>
+      <div class="row">
+        <span class="badge ${ev.signupOpen ? 'official' : 'warn'}">${ev.signupOpen ? 'Anmeldung offen' : 'Anmeldung geschlossen'}</span>
+        <button class="secondary" id="ev-toggle">${ev.signupOpen ? 'Anmeldung schliessen' : 'Anmeldung öffnen'}</button>
+        <button class="secondary" id="ev-newkey" title="Der bisherige Anmelde-Link gilt danach nicht mehr (z. B. wenn er in falsche Hände geraten ist). Bereits verschickte Tracker-Links bleiben gültig.">Neuen Anmelde-Link erzeugen</button>
+        <button class="secondary" id="ev-rename">Umbenennen</button>
+        <button class="danger" id="ev-del">Event löschen</button>
+      </div>
+      <details id="ev-signups"${(signupsOpen ?? !signups.length) ? ' open' : ''}><summary>${signups.length} Selbst-Anmeldung${signups.length === 1 ? '' : 'en'}</summary>
+        ${signups.length ? `<table class="results"><thead><tr><th>Segelnr.</th><th>Mail</th><th>Angemeldet</th><th>Mails</th></tr></thead><tbody>
+          ${signups.map((s) => `<tr><td>${esc(s.sailNo)}</td><td>${esc(s.email)}</td><td>${fmt(s.at)}</td><td class="num">${s.mails}</td></tr>`).join('')}</tbody></table>`
+          : '<p class="hint">Noch niemand angemeldet.</p>'}
+      </details>`;
+    $('ev-signups').addEventListener('toggle', () => { signupsOpen = $('ev-signups').open; });
+    $('ev-copy').addEventListener('click', () => navigator.clipboard.writeText(signupUrl(ev)).then(() => { $('ev-copy').textContent = 'Kopiert!'; setTimeout(() => { $('ev-copy').textContent = 'Link kopieren'; }, 1500); }));
+    $('ev-toggle').addEventListener('click', guard(async () => { await api(`/api/admin/events/${ev.id}`, 'PATCH', { signupOpen: !ev.signupOpen }); await load(); }));
+    $('ev-newkey').addEventListener('click', guard(async () => {
+      if (!confirm('Neuen Anmelde-Link erzeugen? Der bisherige Link funktioniert danach nicht mehr.')) return;
+      await api(`/api/admin/events/${ev.id}`, 'PATCH', { newKey: true }); await load();
+    }));
+    $('ev-rename').addEventListener('click', guard(async () => {
+      const n = prompt('Neuer Name des Events', ev.name);
+      if (n && n.trim()) { await api(`/api/admin/events/${ev.id}`, 'PATCH', { name: n.trim() }); await load(); }
+    }));
+    $('ev-del').addEventListener('click', guard(async () => {
+      if (!confirm(`Event "${ev.name}" löschen? Geht nur, wenn es keine Boote und Wettfahrten mehr hat.`)) return;
+      await api(`/api/admin/events/${ev.id}`, 'DELETE'); setEvent(''); await load();
+    }));
+  }
+  $('ev-sel').addEventListener('change', guard(async () => { setEvent($('ev-sel').value); await load(); }));
+  $('ev-create').addEventListener('click', guard(async () => {
+    const name = $('ev-name').value.trim();
+    if (!name) throw new Error('Name des Events eingeben');
+    const r = await api('/api/admin/events', 'POST', { name });
+    $('ev-name').value = '';
+    setEvent(r.event.id);
+    await load();
+  }));
   const lineDraft = { a: null, b: null, mark: null };
   const courseDraft = { marks: [], radiusM: 250, exact: false };
   let detectedMarks = [];   // von der Auswertung gefundene Bojen (blau)
@@ -184,10 +254,12 @@
   // Noch nicht gespeicherte Eingaben je Tracker: bleiben beim Auto-Refresh und bei jedem Neuaufbau der Liste erhalten.
   const boatDraft = {};
   function renderBoats() {
-    if (!trackers.length) { $('boats').innerHTML = '<p class="hint">Noch keine Tracker angelegt.</p>'; return; }
+    // Nur Tracker des gewaehlten Events (Tracker ohne Registrierung gehoeren zu "ohne Event")
+    const shown = trackers.filter((t) => inCur(boatEvent(t.id)));
+    if (!shown.length) { $('boats').innerHTML = `<p class="hint">${curEvent ? 'Noch keine Boote in diesem Event - Skipper melden sich über den Anmelde-Link an.' : 'Keine Tracker ohne Event.'}</p>`; return; }
     // Klassenauswahl mit Suchfeld je Boot (siehe js/classfilter.js): bei vollstaendigen Listen sind es Tausende Klassen
     const clsLabel = (c) => `${c.name} (${ysSummary(c)})`;
-    $('boats').innerHTML = trackers.map((t) => {
+    $('boats').innerHTML = shown.map((t) => {
       const b = { ...(regatta.boats[t.id] || {}), ...(boatDraft[t.id] || {}) };
       return `<div class="row" data-id="${t.id}">
         <div style="min-width:130px;font-weight:600"><span class="boat-dot" style="display:inline-block;width:10px;height:10px;background:${t.color};margin-right:6px"></span>${esc(t.name)}</div>
@@ -195,6 +267,7 @@
         <div class="field"><label>Steuermann</label><input type="text" class="helm" value="${esc(b.helm)}" style="width:150px" /></div>
         <div class="field"><label>Klasse suchen</label><input type="search" class="cls-q" placeholder="z. B. ilca 7" autocomplete="off" style="width:130px" /><span class="hint cls-hint"></span></div>
         <div class="field"><label>Klasse</label><select class="cls" data-sel="${esc(b.classId || '')}"></select></div>
+        ${events.length ? `<div class="field"><label>Event</label><select class="evsel" style="width:auto">${evOptions(b.eventId === undefined ? boatEvent(t.id) : b.eventId)}</select></div>` : ''}
         <button class="secondary save">Speichern</button>
         ${b.classId ? '<button class="danger unreg">Abmelden</button>' : ''}
       </div>`;
@@ -206,11 +279,13 @@
       const refill = (selectedId) => { row.querySelector('.cls-hint').textContent = ClassFilter.hint(ClassFilter.fill(sel, regatta.classes, { query: q.value, selectedId, label: clsLabel, placeholder: '–' }), q.value); };
       refill(sel.dataset.sel);
       q.addEventListener('input', () => refill(sel.value));
-      const remember = () => { boatDraft[id] = { sailNo: row.querySelector('.sail').value, helm: row.querySelector('.helm').value, classId: row.querySelector('.cls').value }; };
+      const evSel = row.querySelector('.evsel');
+      const remember = () => { boatDraft[id] = { sailNo: row.querySelector('.sail').value, helm: row.querySelector('.helm').value, classId: row.querySelector('.cls').value, ...(evSel ? { eventId: evSel.value } : {}) }; };
       row.querySelectorAll('input,select').forEach((el) => { el.addEventListener('input', remember); el.addEventListener('change', remember); });
       row.querySelector('.save').addEventListener('click', guard(async () => {
         await api(`/api/admin/trackers/${id}/registration`, 'PUT', {
-          sailNo: row.querySelector('.sail').value, helm: row.querySelector('.helm').value, classId: row.querySelector('.cls').value
+          sailNo: row.querySelector('.sail').value, helm: row.querySelector('.helm').value, classId: row.querySelector('.cls').value,
+          ...(evSel ? { eventId: evSel.value || null } : {})
         });
         delete boatDraft[id];
         await load();
@@ -558,7 +633,8 @@
     const startTs = fromLocalInput($('race-start').value);
     await api('/api/admin/races', 'POST', {
       name: $('race-name').value, courseId: $('race-course').value || undefined, laps: $('race-laps').value, cutoffMinutes: $('race-cutoff').value, lapMode: $('race-mode').value, startOnExtension: $('race-ext').checked, auto: $('race-auto').checked, startTs: $('race-auto').checked ? undefined : (startTs || undefined),
-      handicap: readHandicap($('race-hc').closest('.row'))
+      handicap: readHandicap($('race-hc').closest('.row')),
+      eventId: curEvent || null
     });
     $('race-name').value = '';
     $('race-start').value = '';
@@ -684,7 +760,8 @@
   }
 
   function renderRaces() {
-    $('races').innerHTML = regatta.races.length ? regatta.races.slice().reverse().map(raceCard).join('') : '<p class="hint">Noch keine Wettfahrt.</p>';
+    const mine = regatta.races.filter((r) => inCur(r.eventId));
+    $('races').innerHTML = mine.length ? mine.slice().reverse().map(raceCard).join('') : `<p class="hint">Noch keine Wettfahrt${curEvent ? ' in diesem Event' : ' ohne Event'}.</p>`;
     $('races').querySelectorAll('[data-race]').forEach((card) => {
       const id = card.dataset.race;
       const on = (sel, fn) => { const el = card.querySelector(sel); if (el) el.addEventListener('click', guard(fn)); };
@@ -733,11 +810,14 @@
   }
 
   async function load() {
-    const [tr, rg] = await Promise.all([api('/api/trackers'), api('/api/regatta')]);
+    const [tr, rg, ev] = await Promise.all([api('/api/trackers'), api('/api/regatta'), api('/api/admin/events')]);
     trackers = tr.trackers;
     regatta = rg;
+    events = ev.events;
+    mailReady = ev.mailReady;
+    await renderEvents();
     results = {};
-    await Promise.all(regatta.races.filter((r) => r.startTs != null || r.auto).map(async (r) => {
+    await Promise.all(regatta.races.filter((r) => inCur(r.eventId) && (r.startTs != null || r.auto)).map(async (r) => {
       results[r.id] = await api(`/api/races/${r.id}/results`);
     }));
     renderClasses(); renderBoats(); renderRaces(); renderCourseSelect(); renderFinishPanel(); renderLiveButton(); renderHandicapForm();

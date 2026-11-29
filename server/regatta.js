@@ -6,6 +6,7 @@
  */
 
 const path = require('path');
+const crypto = require('crypto');
 const { customAlphabet } = require('nanoid');
 const store = require('./store');
 const timing = require('./timing');
@@ -21,7 +22,7 @@ const STATUS_CODES = ['DNS', 'DNF', 'DSQ', 'OCS', 'RET', 'DNC'];
 
 /** @type {{classes: object[], boats: Record<string, object>, line: object|null, races: object[]}} */
 const state = Object.assign(
-  { classes: [], boats: {}, line: null, finishLine: null, course: null, courses: [], activeCourseId: null, liveCourseId: null, races: [] },
+  { classes: [], boats: {}, events: [], line: null, finishLine: null, course: null, courses: [], activeCourseId: null, liveCourseId: null, races: [] },
   store.loadJson(FILE, {})
 );
 
@@ -238,14 +239,25 @@ function mergeClasses(targetId, sourceIds) {
 
 // ---------- Boote ----------
 
-function registerBoat(trackerId, { sailNo, helm, classId }) {
+/**
+ * Boot registrieren. Das Event (eventId) bleibt erhalten, wenn der Skipper seine Angaben aendert; nur die Wettfahrtleitung
+ * (opts.eventId, auch null = ohne Event) und die Selbst-Anmeldung setzen es.
+ */
+function registerBoat(trackerId, { sailNo, helm, classId }, opts = {}) {
   if (!store.getTracker(trackerId)) throw httpError(404, 'Tracker unbekannt');
   if (!state.classes.some((c) => c.id === classId)) throw httpError(400, 'Klasse unbekannt');
+  const prev = state.boats[trackerId];
+  let eventId = prev && prev.eventId ? prev.eventId : null;
+  if (opts.eventId !== undefined) {
+    if (opts.eventId && !eventById(opts.eventId)) throw httpError(404, 'Event unbekannt');
+    eventId = opts.eventId || null;
+  }
   state.boats[trackerId] = {
     sailNo: String(sailNo || '').trim().slice(0, 20),
     helm: String(helm || '').trim().slice(0, 60),
     classId
   };
+  if (eventId) state.boats[trackerId].eventId = eventId;
   save();
   return state.boats[trackerId];
 }
@@ -253,6 +265,52 @@ function registerBoat(trackerId, { sailNo, helm, classId }) {
 function unregisterBoat(trackerId) {
   delete state.boats[trackerId];
   save();
+}
+
+// ---------- Events ----------
+// Ein Event (z. B. "Herbstregatta 2026") buendelt Boote und Wettfahrten: Eine Wettfahrt wertet nur die Boote ihres Events. Wettfahrten und
+// Boote ohne Event bilden eine eigene Gruppe (Bestand vor den Events). Skipper melden sich ueber den Anmelde-Link des Events selbst an
+// (signupKey: zufaellig, nur die Wettfahrtleitung sieht ihn; wer den Link hat, kann sich anmelden).
+const genKey = customAlphabet('23456789abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ', 12);
+const eventById = (id) => (id ? state.events.find((e) => e.id === id) || null : null);
+/** Gehoert das Boot zum Event der Wettfahrt? (beide ohne Event zaehlt auch) */
+const sameEvent = (race, boat) => ((race && race.eventId) || null) === ((boat && boat.eventId) || null);
+
+function createEvent({ name } = {}) {
+  const n = String(name || '').trim().slice(0, 80);
+  if (!n) throw httpError(400, 'Name fehlt');
+  const ev = { id: genId(), name: n, signupKey: genKey(), signupOpen: true, createdAt: Date.now() };
+  state.events.push(ev);
+  save();
+  return ev;
+}
+
+function updateEvent(id, patch = {}) {
+  const ev = eventById(id);
+  if (!ev) throw httpError(404, 'Event unbekannt');
+  if (patch.name != null) ev.name = String(patch.name).trim().slice(0, 80) || ev.name;
+  if (patch.signupOpen != null) ev.signupOpen = patch.signupOpen === true || patch.signupOpen === 'true';
+  if (patch.newKey) ev.signupKey = genKey();          // alter Anmelde-Link gilt danach nicht mehr
+  save();
+  return ev;
+}
+
+/** Nur leere Events loeschen: Wettfahrten und Boote eines Events wuerden sonst ploetzlich in der Gruppe "ohne Event" landen. */
+function deleteEvent(id) {
+  const ev = eventById(id);
+  if (!ev) throw httpError(404, 'Event unbekannt');
+  const races = state.races.filter((r) => r.eventId === id).length;
+  const boats = Object.entries(state.boats).filter(([t, b]) => b.eventId === id && store.getTracker(t)).length;
+  if (races || boats) throw httpError(409, `Event hat noch ${races} Wettfahrt(en) und ${boats} Boot(e) - zuerst loeschen oder verschieben`);
+  state.events = state.events.filter((e) => e.id !== id);
+  save();
+}
+
+/** Event zum Anmelde-Schluessel (Vergleich in konstanter Zeit). */
+function eventByKey(key) {
+  if (typeof key !== 'string' || !key) return null;
+  const h = (x) => crypto.createHash('sha256').update(x).digest();
+  return state.events.find((e) => crypto.timingSafeEqual(h(e.signupKey), h(key))) || null;
 }
 
 function newCourse(o = {}) {
@@ -497,13 +555,15 @@ const parseCutoff = (v, fallback) => Math.min(24 * 60, Math.max(10, parseInt(v, 
  * explizit angegebene Werte (Runden, Zielschluss, Modus, ...) ueberschreiben die Vorgaben des Kurses.
  * Mit startTs (auch in der Vergangenheit) wird sie sofort aus den vorhandenen Aufzeichnungen gewertet.
  */
-function createRace({ name, laps, minLapSeconds, cutoffMinutes, startTs, lapMode, startOnExtension, courseId, auto, autoFrom, autoTo, handicap: hc }) {
+function createRace({ name, laps, minLapSeconds, cutoffMinutes, startTs, lapMode, startOnExtension, courseId, auto, autoFrom, autoTo, handicap: hc, eventId }) {
   const c = (courseId && courseById(courseId)) || activeCourse() || newCourse();
   if (courseId && !courseById(courseId)) throw httpError(404, 'Kurs unbekannt');
+  if (eventId && !eventById(eventId)) throw httpError(404, 'Event unbekannt');
   const pick = (v, fallback) => (v === undefined || v === null || v === '' ? fallback : v);
   const race = {
     id: genId(),
     name: String(name || `Wettfahrt ${state.races.length + 1}`).trim().slice(0, 60),
+    eventId: eventId || null,
     courseId: c.id,
     courseName: c.name,
     laps: normLapMode(pick(lapMode, c.lapMode)) === 'distance' ? 1 : Math.max(1, Math.min(10, parseInt(pick(laps, c.laps), 10) || 2)),
@@ -553,8 +613,8 @@ function classStart(race, classId) {
 const classCutoffTs = (race, start) => start + (race.cutoffMinutes || 180) * 60000;
 
 /** Boote (trackerId -> classId) der Wettfahrt, nur mit gueltiger Klasse und bekanntem Tracker. */
-function raceBoats() {
-  return Object.entries(state.boats).filter(([id, b]) => store.getTracker(id) && state.classes.some((c) => c.id === b.classId)).map(([id, b]) => ({ trackerId: id, classId: b.classId }));
+function raceBoats(race) {
+  return Object.entries(state.boats).filter(([id, b]) => sameEvent(race, b) && store.getTracker(id) && state.classes.some((c) => c.id === b.classId)).map(([id, b]) => ({ trackerId: id, classId: b.classId }));
 }
 
 /**
@@ -568,7 +628,7 @@ function refreshAuto(race, now = Date.now()) {
   race.classStarts = race.classStarts || {};
   const upTo = Math.min(now, race.autoTo != null ? race.autoTo : now);
   const complete = race.autoTo != null && now >= race.autoTo;
-  const boats = raceBoats();
+  const boats = raceBoats(race);
   let changed = false;
   for (const cls of state.classes) {
     const cur = race.classStarts[cls.id];
@@ -621,7 +681,7 @@ function tickAuto(now = Date.now()) {
   for (const race of state.races) {
     if (!race.auto || race.official || !race.line) continue;
     if (now > (race.autoFrom || 0) + 24 * 3600000) continue;
-    const cls = state.classes.filter((c) => raceBoats().some((b) => b.classId === c.id));
+    const cls = state.classes.filter((c) => raceBoats(race).some((b) => b.classId === c.id));
     if (cls.length && cls.every((c) => (race.classEnds || {})[c.id])) continue;
     computeResults(race, now);
   }
@@ -635,7 +695,7 @@ function classPhase(race, classId) {
 }
 
 function autoClasses(race) {
-  return state.classes.filter((c) => raceBoats().some((b) => b.classId === c.id)).map((c) => {
+  return state.classes.filter((c) => raceBoats(race).some((b) => b.classId === c.id)).map((c) => {
     const cs = (race.classStarts || {})[c.id] || null;
     const ce = (race.classEnds || {})[c.id] || null;
     return { classId: c.id, name: c.name, phase: classPhase(race, c.id), startTs: cs ? cs.ts : null, startFinal: !!(cs && cs.final), startBoats: cs ? cs.boats.length : 0, early: cs ? cs.early.length : 0, endTs: ce ? ce.ts : null, endReason: ce ? ce.reason : null };
@@ -664,6 +724,11 @@ function updateRace(id, patch) {
   if (patch.lapMode != null) { race.lapMode = normLapMode(patch.lapMode); if (race.lapMode === 'distance') race.laps = 1; }
   if (patch.auto != null) { race.auto = patch.auto === true || patch.auto === 'true'; if (race.auto) { race.classStarts = {}; race.classEnds = {}; race.startTs = null; race.autoFrom = isNum(patch.autoFrom) ? patch.autoFrom : Date.now(); } }
   if (patch.cutoffMinutes != null) race.cutoffMinutes = parseCutoff(patch.cutoffMinutes, race.cutoffMinutes || 180);
+  // In ein anderes Event verschieben (null = ohne Event): gewertet werden danach die Boote dieses Events
+  if (patch.eventId !== undefined) {
+    if (patch.eventId && !eventById(patch.eventId)) throw httpError(404, 'Event unbekannt');
+    race.eventId = patch.eventId || null; race.classStarts = race.auto ? {} : race.classStarts; race.classEnds = race.auto ? {} : race.classEnds; liveCache.delete(race.id);
+  }
   // Wertungssystem aendern: Ergebnisse, Live-Rangliste und CSV rechnen beim naechsten Abruf neu (wie bei geaenderten Yardstickzahlen).
   if (patch.handicap != null) { race.handicap = handicap.normalize(patch.handicap); liveCache.delete(race.id); }
   save();
@@ -750,7 +815,7 @@ function freezeRace(race) {
   const boats = {};
   for (const [trackerId, b] of Object.entries(state.boats)) {
     const cls = state.classes.find((c) => c.id === b.classId);
-    if (!store.getTracker(trackerId) || !cls) continue;
+    if (!store.getTracker(trackerId) || !cls || !sameEvent(race, b)) continue;
     boats[trackerId] = { sailNo: b.sailNo, helm: b.helm, classId: cls.id, className: cls.name, yardstick: handicap.yardstickFor(cls, list) };
   }
   race.frozen = { at: Date.now(), boats };
@@ -767,7 +832,7 @@ function roster(race) {
     return Object.entries(race.frozen.boats).filter(([id]) => store.getTracker(id))
       .map(([trackerId, f]) => ({ trackerId, ...f, yardstickNow: now(f.classId) }));
   }
-  return Object.entries(state.boats).map(([trackerId, b]) => {
+  return Object.entries(state.boats).filter(([, b]) => sameEvent(race, b)).map(([trackerId, b]) => {
     const cls = state.classes.find((c) => c.id === b.classId);
     return cls && store.getTracker(trackerId) ? { trackerId, sailNo: b.sailNo, helm: b.helm, classId: cls.id, className: cls.name, yardstick: handicap.yardstickFor(cls, list) } : null;
   }).filter(Boolean);
@@ -943,9 +1008,11 @@ function publicState() {
     courses: state.courses,
     activeCourseId: state.activeCourseId,
     liveCourseId: state.liveCourseId || null,
+    // Events oeffentlich nur mit Name (der Anmelde-Schluessel bleibt bei der Wettfahrtleitung)
+    events: state.events.map((e) => ({ id: e.id, name: e.name, createdAt: e.createdAt })),
     liveCourse: (() => { const c = courseById(state.liveCourseId); return c ? { id: c.id, name: c.name, line: c.line || null, finishLine: c.finishLine || null, marks: (c.course && c.course.marks) || [] } : null; })(),
     races: state.races.map((r) => ({
-      id: r.id, name: r.name, courseId: r.courseId || null, courseName: r.courseName || null, laps: r.laps, minLapSeconds: r.minLapSeconds, cutoffMinutes: r.cutoffMinutes || 180,
+      id: r.id, name: r.name, eventId: r.eventId || null, courseId: r.courseId || null, courseName: r.courseName || null, laps: r.laps, minLapSeconds: r.minLapSeconds, cutoffMinutes: r.cutoffMinutes || 180,
       lapMode: r.lapMode || 'bounce', startOnExtension: r.startOnExtension === true, startTs: r.startTs, official: r.official, auto: !!r.auto, autoFrom: r.autoFrom || null, autoTo: r.autoTo || null, classes: r.auto ? autoClasses(r) : [], overrides: r.overrides, hasLine: !!r.line, hasFinishLine: !!r.finishLine, hasCourse: !!r.course,
       handicap: handicap.describe(r.handicap)
     })),
@@ -975,7 +1042,7 @@ function computeLive(race, now = Date.now()) {
   for (const [trackerId, boat] of Object.entries(state.boats)) {
     const tracker = store.getTracker(trackerId);
     const cls = state.classes.find((c) => c.id === boat.classId);
-    if (!tracker || !cls) continue;
+    if (!tracker || !cls || !sameEvent(race, boat)) continue;
     boats.push({
       // yardstick: Zahl der Liste dieser Wettfahrt; null = fehlt -> liveRanking rechnet weder Zeit noch Prognose (kein Rang)
       trackerId, name: tracker.name, sailNo: boat.sailNo, helm: boat.helm, className: cls.name, yardstick: handicap.yardstickFor(cls, hc.list), classId: cls.id,
@@ -1223,6 +1290,7 @@ module.exports = {
   listCourses, createCourse, exportCourse, importCourse, updateCourse, activateCourse, deleteCourse, courseById, activeCourse,
   exportSelection, computeLive, getLive, getLiveAt, raceView, raceStats, isRunning, runningRaces,
   flush, state, STATUS_CODES, httpError, publicState,
+  createEvent, updateEvent, deleteEvent, eventById, eventByKey,
   setCourse, setFinishLine, setLiveCourse, resolveFinishLine, applyGeometry, raceEnd, windowFixes,
   addClass, importClasses, setClassYardstick, deleteClass, mergeClasses, registerBoat, unregisterBoat, setLine,
   getRace, tickAuto, createRace, updateRace, deleteRace, startRace, clearStart, setOverride, setOfficial,

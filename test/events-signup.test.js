@@ -1,0 +1,147 @@
+'use strict';
+// Events (Boote und Wettfahrten getrennt) und Selbst-Anmeldung mit Mail (29.11.2026)
+const test = require('node:test');
+const assert = require('node:assert');
+const os = require('os');
+const fs = require('fs');
+const path = require('path');
+
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'regatta-events-'));
+const store = require('../server/store');
+const regatta = require('../server/regatta');
+const signup = require('../server/signup');
+
+const lat0 = 46.84, lon0 = 10.52;
+const mLon = (Math.PI / 180) * 6371000 * Math.cos((lat0 * Math.PI) / 180);
+const mLat = (Math.PI / 180) * 6371000;
+const pt = (x, y) => ({ lat: lat0 + y / mLat, lon: lon0 + x / mLon });
+const GUN = Date.UTC(2026, 6, 4, 9, 0, 0);
+function sail(t0, speed) {
+  const out = [];
+  let t = t0;
+  for (const [y0, y1] of [[-200, 800], [800, -200]]) {
+    const n = Math.round(Math.abs(y1 - y0) / speed);
+    for (let k = 0; k < n; k += 1) { out.push({ ...pt(0, y0 + (y1 - y0) * (k / n)), ts: t, speed }); t += 1000; }
+  }
+  out.push({ ...pt(0, -200), ts: t, speed });
+  return out;
+}
+
+regatta.createCourse({ kind: 'bounce' });
+regatta.setLine({ a: pt(-50, 0), b: pt(50, 0), mark: pt(0, 400) });
+regatta.setCourse([pt(0, 800)], 250, true);
+const cls = regatta.addClass('Event Klasse', 100);
+
+const sent = [];
+let failNext = false;
+signup.setMailer({ send: async (m) => { if (failNext) { failNext = false; throw new Error('SMTP down'); } sent.push(m); } });
+const ctx = (extra = {}) => ({ baseUrl: 'https://regattazeit.ch', ip: '1.2.3.4', ...extra });
+
+test('Wettfahrt wertet nur die Boote ihres Events; ohne Event = Boote ohne Event', () => {
+  const evA = regatta.createEvent({ name: 'Herbst A' });
+  const evB = regatta.createEvent({ name: 'Herbst B' });
+  const mk = (n, eventId) => {
+    const t = store.createTracker(n);
+    regatta.registerBoat(t.id, { sailNo: n, helm: '', classId: cls.id }, { eventId });
+    sail(GUN, 4).forEach((f) => store.recordPosition(t.id, f));
+    return t;
+  };
+  const a = mk('A1', evA.id), b = mk('B1', evB.id), n = mk('N1', undefined);
+  const ids = (race) => regatta.computeResults(race, GUN + 3600000).entries.map((e) => e.trackerId).sort();
+  const rA = regatta.createRace({ name: 'A', laps: 1, lapMode: 'bounce', startTs: GUN, eventId: evA.id });
+  const rB = regatta.createRace({ name: 'B', laps: 1, lapMode: 'bounce', startTs: GUN, eventId: evB.id });
+  const rN = regatta.createRace({ name: 'N', laps: 1, lapMode: 'bounce', startTs: GUN });
+  assert.deepStrictEqual(ids(rA), [a.id]);
+  assert.deepStrictEqual(ids(rB), [b.id]);
+  assert.deepStrictEqual(ids(rN), [n.id]);
+  // Skipper aendert seine Angaben (ohne eventId): das Event bleibt
+  regatta.registerBoat(a.id, { sailNo: 'A1x', helm: 'Anna', classId: cls.id });
+  assert.strictEqual(regatta.state.boats[a.id].eventId, evA.id);
+  // Freigeben friert nur die Boote des Events ein
+  regatta.setOfficial(rA.id, true);
+  assert.deepStrictEqual(Object.keys(rA.frozen.boats), [a.id]);
+  // Oeffentlich: Events ohne Anmelde-Schluessel, Wettfahrten mit eventId
+  const pub = regatta.publicState();
+  assert.ok(pub.events.every((e) => !('signupKey' in e)));
+  assert.strictEqual(pub.races.find((r) => r.id === rB.id).eventId, evB.id);
+  assert.throws(() => regatta.createRace({ name: 'X', eventId: 'gibtsnicht' }), (e) => e.status === 404);
+  // Event mit Booten/Wettfahrten laesst sich nicht loeschen, ein leeres schon
+  assert.throws(() => regatta.deleteEvent(evB.id), (e) => e.status === 409);
+  const empty = regatta.createEvent({ name: 'Leer' });
+  regatta.deleteEvent(empty.id);
+  assert.ok(!regatta.eventById(empty.id));
+});
+
+test('Selbst-Anmeldung: Tracker im Event, Link nur per Mail; gleiche Mail + Segelnummer schickt den Link noch einmal', async () => {
+  const ev = regatta.createEvent({ name: 'Anmelde-Cup' });
+  assert.throws(() => signup.info('falsch'), (e) => e.status === 401);
+  const inf = signup.info(ev.signupKey);
+  assert.strictEqual(inf.event.name, 'Anmelde-Cup');
+  assert.strictEqual(inf.mailReady, true);
+  assert.ok(inf.classes.some((c) => c.id === cls.id));
+
+  const t0 = Date.now();
+  const r = await signup.signup(ev.signupKey, { email: ' Skipper@Example.ch ', sailNo: 'SUI 7', helm: 'Bea', classId: cls.id }, ctx({ now: t0 }));
+  assert.strictEqual(r.created, true);
+  assert.strictEqual(r.email, 'skipper@example.ch');
+  const tr = store.getTracker(r.trackerId);
+  assert.strictEqual(tr.name, 'SUI 7 Bea');
+  assert.deepStrictEqual(regatta.state.boats[tr.id], { sailNo: 'SUI 7', helm: 'Bea', classId: cls.id, eventId: ev.id });
+  const m = sent.at(-1);
+  assert.strictEqual(m.to, 'skipper@example.ch');
+  assert.ok(m.text.includes(`https://regattazeit.ch/t/${tr.id}?token=${tr.token}`));
+  assert.ok(m.text.includes('https://regattazeit.ch/app.html'));
+  assert.ok(m.text.includes('Anmelde-Cup'));
+
+  // Gleich danach noch einmal: zu frueh
+  await assert.rejects(signup.signup(ev.signupKey, { email: 'skipper@example.ch', sailNo: 'sui7', helm: 'Bea', classId: cls.id }, ctx({ now: t0 + 1000 })), (e) => e.status === 429);
+  // Nach 3 min: kein neuer Tracker, gleicher Link
+  const n = store.listTrackers().length;
+  const r2 = await signup.signup(ev.signupKey, { email: 'skipper@example.ch', sailNo: 'sui7', helm: 'Bea', classId: cls.id }, ctx({ now: t0 + 180000 }));
+  assert.strictEqual(r2.created, false);
+  assert.strictEqual(r2.trackerId, tr.id);
+  assert.strictEqual(store.listTrackers().length, n);
+  assert.ok(sent.at(-1).text.includes(`/t/${tr.id}?token=${tr.token}`));
+
+  // Gleiche Segelnummer mit anderer Mail: abgelehnt
+  await assert.rejects(signup.signup(ev.signupKey, { email: 'anders@example.ch', sailNo: 'SUI-7', helm: '', classId: cls.id }, ctx()), (e) => e.status === 409);
+  // Mail-Adressen nicht in den oeffentlichen Daten, aber fuer die Wettfahrtleitung
+  assert.ok(!JSON.stringify(regatta.publicState()).includes('skipper@example.ch'));
+  assert.strictEqual(signup.listForEvent(ev.id)[0].email, 'skipper@example.ch');
+});
+
+test('Selbst-Anmeldung: Eingaben pruefen, geschlossen, Mail-Fehler raeumt auf', async () => {
+  const ev = regatta.createEvent({ name: 'Pruef-Cup' });
+  const k = ev.signupKey;
+  await assert.rejects(signup.signup(k, { email: 'kein-mail', sailNo: '1', classId: cls.id }, ctx()), (e) => e.status === 400);
+  await assert.rejects(signup.signup(k, { email: 'a@b.ch', sailNo: '', classId: cls.id }, ctx()), (e) => e.status === 400);
+  await assert.rejects(signup.signup(k, { email: 'a@b.ch', sailNo: '1', classId: 'x' }, ctx()), (e) => e.status === 400);
+
+  const n = store.listTrackers().length;
+  failNext = true;
+  await assert.rejects(signup.signup(k, { email: 'a@b.ch', sailNo: 'F1', classId: cls.id }, ctx()), (e) => e.status === 502);
+  assert.strictEqual(store.listTrackers().length, n, 'kein Tracker ohne verschickte Mail');
+  assert.strictEqual(signup.listForEvent(ev.id).length, 0);
+
+  regatta.updateEvent(ev.id, { signupOpen: false });
+  await assert.rejects(signup.signup(k, { email: 'a@b.ch', sailNo: 'F1', classId: cls.id }, ctx()), (e) => e.status === 403);
+  regatta.updateEvent(ev.id, { signupOpen: true, newKey: true });
+  await assert.rejects(signup.signup(k, { email: 'a@b.ch', sailNo: 'F1', classId: cls.id }, ctx()), (e) => e.status === 401, 'alter Link gilt nicht mehr');
+
+  signup.setMailer(null);
+  await assert.rejects(signup.signup(ev.signupKey, { email: 'a@b.ch', sailNo: 'F1', classId: cls.id }, ctx()), (e) => e.status === 503);
+  signup.setMailer({ send: async (m) => { sent.push(m); } });
+
+  // Geloeschter Tracker: Anmeldung (mit Mail-Adresse) verschwindet
+  const r = await signup.signup(ev.signupKey, { email: 'weg@b.ch', sailNo: 'W1', classId: cls.id }, ctx({ ip: '9.9.9.9' }));
+  store.deleteTracker(r.trackerId);
+  assert.strictEqual(signup.listForEvent(ev.id).length, 0);
+});
+
+test('Selbst-Anmeldung: hoechstens 10 Mails pro Stunde und Geraet', async () => {
+  const ev = regatta.createEvent({ name: 'Flut-Cup' });
+  for (let i = 0; i < 10; i += 1) {
+    await signup.signup(ev.signupKey, { email: `p${i}@x.ch`, sailNo: `X${i}`, classId: cls.id }, ctx({ ip: '5.5.5.5' }));
+  }
+  await assert.rejects(signup.signup(ev.signupKey, { email: 'p99@x.ch', sailNo: 'X99', classId: cls.id }, ctx({ ip: '5.5.5.5' })), (e) => e.status === 429);
+});
