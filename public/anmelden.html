@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="referrer" content="no-referrer" />
+<title>Regatta - Anmeldung</title>
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="admin-wrap">
+    <h1 id="ev-title">Anmeldung</h1>
+    <p id="load-error" class="error-msg" style="display:none"></p>
+
+    <form id="form" class="card" style="display:none" novalidate>
+      <p class="hint" id="intro-mail">Melde dein Boot an. Du bekommst deinen persönlichen Tracker-Link per Mail – öffne die Mail am besten auf dem Handy,
+        das während der Wettfahrten mit an Bord ist.</p>
+      <p class="hint" id="intro-both" style="display:none">Melde dein Boot an – <b>am besten auf dem Handy, das während der Wettfahrten mit an Bord ist.</b>
+        Mit Mail-Adresse kommt dein persönlicher Tracker-Link zusätzlich per Mail (und Infos der Wettfahrtleitung erreichen dich).
+        Ohne Mail öffnet sich der Tracker direkt hier.</p>
+      <div class="field" id="email-field"><label for="email" id="email-label">Mail-Adresse</label><input type="email" id="email" autocomplete="email" /></div>
+      <div class="field"><label for="sail">Segelnummer</label><input type="text" id="sail" maxlength="20" autocomplete="off" required /></div>
+      <div class="field"><label for="helm">Steuermann/-frau</label><input type="text" id="helm" maxlength="60" autocomplete="name" /></div>
+      <div class="field"><label for="cls-q">Klasse suchen</label><input type="search" id="cls-q" placeholder="z. B. ilca 7, optimist, j70" autocomplete="off" />
+        <span id="cls-hint" class="hint"></span></div>
+      <div class="field"><label for="cls">Klasse</label><select id="cls"></select></div>
+      <button type="submit" id="send">Anmelden</button>
+      <p id="msg" class="error-msg" style="display:none"></p>
+      <p class="hint" style="margin-top:0.8rem">Gespeichert werden Segelnummer, Name, Klasse und (falls angegeben) die Mail-Adresse für die Wertung dieses Events.
+        Die Mail-Adresse sieht nur die Wettfahrtleitung.</p>
+    </form>
+
+    <div id="done" class="card" style="display:none">
+      <h2 style="margin-top:0">Mail ist unterwegs</h2>
+      <p id="done-text"></p>
+      <p class="hint">Keine Mail nach ein paar Minuten? Im Spam-Ordner nachsehen. Mit gleicher Mail-Adresse und Segelnummer kannst du den
+        Link jederzeit noch einmal anfordern.</p>
+      <p class="hint">Android: Vorher die <a href="/app.html">Tracker-App</a> installieren, dann den Link in der Mail antippen.</p>
+      <button type="button" class="secondary" id="again">Weiteres Boot anmelden</button>
+    </div>
+
+    <div id="done-direct" class="card" style="display:none">
+      <h2 style="margin-top:0">Angemeldet</h2>
+      <p id="direct-text"></p>
+      <p><a id="open-tracker" href="#"><button type="button">Tracker öffnen</button></a></p>
+      <p class="hint"><b>Android:</b> Am besten zuerst die <a href="/app.html">Tracker-App</a> installieren und danach „Tracker öffnen“ antippen –
+        der Tracker öffnet sich dann in der App und sendet auch bei ausgeschaltetem Bildschirm.<br />
+        <b>iPhone / ohne App:</b> Die Tracker-Seite öffnet sich im Browser; dort „Start“ drücken und die Seite offen lassen.</p>
+      <p class="warn-text" id="nomail-warn">Ohne Mail gibt es den Link nur hier: Link kopieren und aufheben (oder die Tracker-Seite als Lesezeichen speichern). Geht er verloren, hilft die Wettfahrtleitung.</p>
+      <button type="button" class="secondary" id="copy-link">Link kopieren</button>
+    </div>
+  </div>
+<script src="js/classfilter.js"></script>
+<script src="js/anmelden.js"></script>
+</body>
+</html>

@@ -10,6 +10,16 @@ services:
     environment:
       TRUST_PROXY: "1"        # echte Besucher-IP aus X-Forwarded-For (Sperre nach Fehlversuchen wirkt pro Besucher, nicht pro Proxy)
       ANALYSIS_TOKEN: ${ANALYSIS_TOKEN:-}   # Lese-Zugang fuer Analysen (siehe README); steht hier, weil das Update-Skript die docker-compose.yml nie ueberschreibt
+      REGATTA_DOMAIN: ${REGATTA_DOMAIN}     # Links in den Anmelde-Mails
+      # Selbst-Anmeldung: Mailversand per SMTP (Werte nur in der .env)
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
+      PUBLIC_URL: ${PUBLIC_URL:-}
     labels:
       - traefik.enable=true
       - "traefik.http.routers.regatta.rule=Host(`${REGATTA_DOMAIN:?Bitte REGATTA_DOMAIN in der .env setzen}`)"

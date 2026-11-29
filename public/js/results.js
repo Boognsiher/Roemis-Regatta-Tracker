@@ -14,7 +14,9 @@
     const regRes = await fetch('/api/regatta');
     if (regRes.status === 401) { location.replace('/login.html?next=/results.html'); return; }
     const reg = await regRes.json();
-    const races = reg.races.filter((r) => r.startTs != null).reverse();
+    EventPick.setReg(reg);
+    EventPick.mount(document.getElementById('event-select'), () => load().catch(() => {}), document.getElementById('event-wrap'));
+    const races = reg.races.filter((r) => r.startTs != null && EventPick.raceVisible(r)).reverse();
     const out = [];
     for (const r of races) {
       const res = await (await fetch(`/api/races/${r.id}/results`)).json();

@@ -13,6 +13,14 @@ const { createAuthGuard } = require('./authguard');
 const { createSessions } = require('./session');
 const exporter = require('./export');
 const apiVersion = require('./apiversion');
+const signup = require('./signup');
+const { createMailer } = require('./mailer');
+
+// Mailversand fuer die Selbst-Anmeldung (SMTP_* und MAIL_FROM in der .env); ohne Angaben bleibt der Versand aus.
+const mailer = createMailer();
+signup.setMailer(mailer);
+if (mailer) console.log(`[mail] Versand ueber ${mailer.host} eingerichtet`);
+else console.log('[mail] kein SMTP_HOST/MAIL_FROM gesetzt - Selbst-Anmeldung per Mail ist aus');
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
@@ -435,7 +443,47 @@ app.delete('/api/admin/classes/:id', requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 app.put('/api/admin/trackers/:id/registration', requireAdmin, (req, res) => {
-  res.json({ boat: regatta.registerBoat(req.params.id, req.body || {}) });
+  const body = req.body || {};
+  // Die Wettfahrtleitung darf das Event des Boots setzen (eventId, null = ohne Event); ohne Angabe bleibt es.
+  res.json({ boat: regatta.registerBoat(req.params.id, body, { eventId: 'eventId' in body ? body.eventId : undefined }) });
+});
+
+// ---------- Events (Wettfahrtleitung) ----------
+app.get('/api/admin/events', requireAdmin, (req, res) => {
+  res.json({ events: regatta.state.events, mailReady: !!mailer });
+});
+app.post('/api/admin/events', requireAdmin, (req, res) => {
+  res.status(201).json({ event: regatta.createEvent(req.body || {}) });
+});
+app.patch('/api/admin/events/:id', requireAdmin, (req, res) => {
+  res.json({ event: regatta.updateEvent(req.params.id, req.body || {}) });
+});
+app.delete('/api/admin/events/:id', requireAdmin, (req, res) => {
+  regatta.deleteEvent(req.params.id);
+  res.json({ ok: true });
+});
+// Uebersicht aller Boote des Events (mit Mail-Adresse, falls selbst angemeldet) und verschickte Rundmails
+// QR-Code des Anmelde-Links (zum Ausdrucken / Aufhaengen am Steg): Scannen oeffnet die Anmeldeseite
+app.get('/api/admin/events/:id/qrcode.png', requireAdmin, async (req, res, next) => {
+  const ev = regatta.eventById(req.params.id);
+  if (!ev) return res.status(404).json({ error: 'Event unbekannt' });
+  try {
+    const png = await QRCode.toBuffer(`${publicBaseUrl(req)}/anmelden.html?k=${encodeURIComponent(ev.signupKey)}`, { width: 640, margin: 2 });
+    res.set('Content-Type', 'image/png');
+    res.set('Cache-Control', 'no-store');
+    res.send(png);
+  } catch (e) { next(e); }
+});
+app.get('/api/admin/events/:id/signups', requireAdmin, (req, res) => {
+  if (!regatta.eventById(req.params.id)) return res.status(404).json({ error: 'Event unbekannt' });
+  res.json({ boats: signup.overview(req.params.id, { baseUrl: publicBaseUrl(req) }), messages: signup.messagesFor(req.params.id) });
+});
+app.post('/api/admin/events/:id/signups/:trackerId/resend', requireAdmin, async (req, res, next) => {
+  try { res.json(await signup.resendLink(req.params.id, req.params.trackerId, { baseUrl: publicBaseUrl(req) })); } catch (e) { next(e); }
+});
+// Rundmail an alle angemeldeten Teilnehmer des Events: { subject, text, attachLinks }
+app.post('/api/admin/events/:id/message', requireAdmin, async (req, res, next) => {
+  try { res.json(await signup.broadcast(req.params.id, req.body || {}, { baseUrl: publicBaseUrl(req) })); } catch (e) { next(e); }
 });
 app.delete('/api/admin/trackers/:id/registration', requireAdmin, (req, res) => {
   regatta.unregisterBoat(req.params.id);
@@ -539,6 +587,26 @@ app.post('/api/admin/races/:id/official', requireAdmin, (req, res) => {
 });
 
 // ---------- Seiten ----------
+
+// ---------- Selbst-Anmeldung zu einem Event (oeffentlich, geschuetzt durch den Anmelde-Schluessel des Events) ----------
+// Falsche Schluessel antworten mit 401 und zaehlen fuer die Sperre nach Fehlversuchen (Raten bremsen).
+// Adresse fuer die Links in der Mail: PUBLIC_URL, sonst https://REGATTA_DOMAIN, sonst die Adresse der Anfrage.
+function publicBaseUrl(req) {
+  if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL;
+  if (process.env.REGATTA_DOMAIN) return `https://${process.env.REGATTA_DOMAIN}`;
+  return `${isSecure(req) ? 'https' : req.protocol}://${req.get('host')}`;
+}
+app.get('/api/signup/:key', authGuard.middleware, (req, res) => {
+  res.json(signup.info(req.params.key));
+});
+app.post('/api/signup/:key', authGuard.middleware, async (req, res, next) => {
+  try {
+    const r = await signup.signup(req.params.key, req.body || {}, { baseUrl: publicBaseUrl(req), ip: authGuard.clientIp(req) });
+    if (r.created) broadcast({ type: 'tracker-created', tracker: store.getPublicTracker(r.trackerId) });
+    // link nur bei Anmeldung ohne Mail (dann oeffnet die Anmeldeseite den Tracker direkt); mit Mail kommt er nur per Mail
+    res.status(r.created ? 201 : 200).json({ ok: true, email: r.email, resent: r.resent, ...(r.link ? { trackerId: r.trackerId, link: r.link } : {}) });
+  } catch (e) { next(e); }
+});
 
 app.get('/t/:id', (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'public', 'tracker.html'));

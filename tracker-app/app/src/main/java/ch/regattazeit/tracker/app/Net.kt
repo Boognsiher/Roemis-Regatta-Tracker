@@ -1,9 +1,12 @@
 package ch.regattazeit.tracker.app
 
 import ch.regattazeit.tracker.BoatClass
+import ch.regattazeit.tracker.EventLink
 import ch.regattazeit.tracker.Poster
 import ch.regattazeit.tracker.Registration
 import ch.regattazeit.tracker.TrackerLink
+import ch.regattazeit.tracker.signupJson
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -64,18 +67,68 @@ object Net {
             val body = c.body()
             if (code != 200) throw NetError(errorText(code, body), code)
             val json = JSONObject(body)
-            val arr = json.optJSONArray("classes")
-            val classes = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
-                val o = arr!!.optJSONObject(i) ?: return@mapNotNull null
-                val id = o.optString("id")
-                // Ohne DSV-Zahl (Klasse nur in ÖSV- oder Schweizer Liste) null statt einer erfundenen 100
-                val ys = if (o.has("yardstick") && !o.isNull("yardstick")) o.optDouble("yardstick").takeIf { !it.isNaN() } else null
-                if (id.isBlank()) null else BoatClass(id, o.optString("name", id), ys)
-            }.sortedBy { it.name.lowercase() }
+            val classes = parseClasses(json.optJSONArray("classes"))
             val mine = json.optJSONObject("boats")?.optJSONObject(link.trackerId)?.let {
                 Registration(it.optString("sailNo"), it.optString("helm"), it.optString("classId"))
             }
             return RegattaInfo(classes, mine)
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** Klassen aus der Server-Antwort; ohne DSV-Zahl (Klasse nur in ÖSV- oder Schweizer Liste) null statt einer erfundenen 100. */
+    private fun parseClasses(arr: JSONArray?): List<BoatClass> = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
+        val o = arr!!.optJSONObject(i) ?: return@mapNotNull null
+        val id = o.optString("id")
+        val ys = if (o.has("yardstick") && !o.isNull("yardstick")) o.optDouble("yardstick").takeIf { !it.isNaN() } else null
+        if (id.isBlank()) null else BoatClass(id, o.optString("name", id), ys)
+    }.sortedBy { it.name.lowercase() }
+
+    // ---- (29.11.2026) Anmeldung zu einem Event (Event-QR-Code / Anmelde-Link) ----
+
+    /** Event fuer die Anmeldung: Name, offen?, ohne Mail erlaubt?, Mailversand eingerichtet?, Klassen. */
+    class EventInfo(val name: String, val open: Boolean, val allowNoEmail: Boolean, val mailReady: Boolean, val classes: List<BoatClass>)
+
+    /** Ergebnis der Anmeldung: link = Tracker-Link (sofort verbinden) oder null (Link kommt nur per Mail an email). */
+    class SignupResult(val link: String?, val email: String?)
+
+    private fun errorTextSignup(code: Int, body: String): String = when (code) {
+        401 -> "Dieser Anmelde-Link gilt nicht (mehr) - bitte den aktuellen QR-Code der Wettfahrtleitung scannen"
+        429 -> (try { JSONObject(body).optString("error") } catch (e: Exception) { "" }).ifBlank { "Zu viele Versuche - bitte später nochmal" }
+        else -> (try { JSONObject(body).optString("error") } catch (e: Exception) { "" }).ifBlank { "Fehler vom Server ($code)" }
+    }
+
+    private fun plain(url: String, method: String): HttpURLConnection =
+        (URL(url).openConnection() as HttpURLConnection).apply { requestMethod = method; connectTimeout = 10_000; readTimeout = 30_000 }
+
+    /** GET /api/signup/<k> (ohne Token: der Schluessel im Link ist die Berechtigung). Wirft NetError mit lesbarer Meldung. */
+    fun fetchEvent(ev: EventLink): EventInfo {
+        val c = try { plain(ev.signupUrl, "GET") } catch (e: Exception) { throw NetError("Server nicht erreichbar") }
+        try {
+            val code = try { c.responseCode } catch (e: Exception) { throw NetError("Server nicht erreichbar - Internet prüfen") }
+            val body = c.body()
+            if (code != 200) throw NetError(errorTextSignup(code, body), code)
+            val json = JSONObject(body)
+            val e = json.optJSONObject("event") ?: throw NetError("Unerwartete Antwort vom Server")
+            return EventInfo(e.optString("name"), e.optBoolean("signupOpen"), e.optBoolean("allowNoEmail"), json.optBoolean("mailReady"), parseClasses(json.optJSONArray("classes")))
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** POST /api/signup/<k>: Boot im Event anmelden (email leer = ohne Mail). Wirft NetError mit lesbarer Meldung. */
+    fun signupEvent(ev: EventLink, r: Registration, email: String): SignupResult {
+        val c = try { plain(ev.signupUrl, "POST") } catch (e: Exception) { throw NetError("Server nicht erreichbar") }
+        try {
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            try { c.outputStream.use { it.write(signupJson(r, email).toByteArray(Charsets.UTF_8)) } } catch (e: Exception) { throw NetError("Server nicht erreichbar - Internet prüfen") }
+            val code = try { c.responseCode } catch (e: Exception) { throw NetError("Server nicht erreichbar - Internet prüfen") }
+            val body = c.body()
+            if (code !in 200..299) throw NetError(errorTextSignup(code, body), code)
+            val json = JSONObject(body)
+            return SignupResult(json.optString("link").ifBlank { null }, json.optString("email").ifBlank { null }.takeIf { !json.isNull("email") })
         } finally {
             c.disconnect()
         }

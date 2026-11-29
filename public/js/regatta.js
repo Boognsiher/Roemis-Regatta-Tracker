@@ -38,6 +38,164 @@
 
   let trackers = [];
   let regatta = { classes: [], boats: {}, line: null, races: [] };
+
+  // ---------- Events ----------
+  // Gewaehltes Event ('' = ohne Event: Boote und Wettfahrten von vor den Events). Bleibt im Browser gespeichert.
+  const EV_KEY = 'regatta-tracker:admin-event';
+  let events = [];          // mit Anmelde-Schluessel (nur Admin)
+  let mailReady = false;
+  let signupsOpen = null;   // Anmeldeliste auf-/zugeklappt (bleibt beim Auto-Refresh)
+  const msgDraft = { subject: '', text: '', attach: false };
+  let qrCache = {};          // QR-Code des Anmelde-Links { key: eventId:signupKey, url }   // Rundmail-Entwurf (bleibt beim Auto-Refresh erhalten)
+  let curEvent = (() => { try { return localStorage.getItem(EV_KEY) || ''; } catch { return ''; } })();
+  const boatEvent = (tid) => (regatta.boats[tid] && regatta.boats[tid].eventId) || '';
+  const inCur = (eventId) => (eventId || '') === curEvent;
+  const signupUrl = (ev) => `${location.origin}/anmelden.html?k=${encodeURIComponent(ev.signupKey)}`;
+  const evOptions = (sel) => [...events.map((e) => `<option value="${esc(e.id)}"${e.id === sel ? ' selected' : ''}>${esc(e.name)}</option>`),
+    `<option value=""${sel ? '' : ' selected'}>Ohne Event (bisherige Boote und Wettfahrten)</option>`].join('');
+
+  function setEvent(id) {
+    curEvent = id || '';
+    try { localStorage.setItem(EV_KEY, curEvent); } catch { /* nur Komfort */ }
+  }
+
+  async function renderEvents() {
+    if (curEvent && !events.some((e) => e.id === curEvent)) setEvent(events.length ? events[events.length - 1].id : '');
+    $('ev-sel').innerHTML = evOptions(curEvent);
+    const ev = events.find((e) => e.id === curEvent);
+    if (!ev) { $('ev-detail').innerHTML = '<p class="hint">Ohne Event: hier gibt es keine Selbst-Anmeldung. Für eine neue Regatta oben ein Event eröffnen.</p>'; return; }
+    let boats = [];
+    let messages = [];
+    try { ({ boats, messages } = await api(`/api/admin/events/${ev.id}/signups`)); } catch { /* Liste optional */ }
+    const fmt = (ts) => (ts ? new Date(ts).toLocaleString('de-CH', { hour12: false }) : '–');
+    const withMail = boats.filter((b) => b.email);
+    const recipients = new Set(withMail.map((b) => b.email)).size;
+    const online = boats.filter((b) => b.online).length;
+    const trCell = (b) => (b.online ? '<span class="badge official">sendet</span>' : (b.lastTs ? `<span class="hint">zuletzt ${fmt(b.lastTs)}</span>` : '<span class="hint">noch nie</span>'));
+    $('ev-detail').innerHTML = `
+      ${mailReady ? '' : '<p class="warn-text">Mailversand ist auf dem Server nicht eingerichtet (SMTP_HOST / MAIL_FROM in der .env) - die Anmeldung meldet sonst einen Fehler.</p>'}
+      <div class="row">
+        <div class="field grow"><label>Anmelde-Link (in die Gruppe der Teilnehmer schicken)</label><input type="text" readonly id="ev-link" value="${esc(signupUrl(ev))}" /></div>
+        <button class="secondary" id="ev-copy">Link kopieren</button>
+      </div>
+      <div class="row" style="align-items:flex-start">
+        <img id="ev-qr" alt="QR-Code der Anmeldung" style="width:160px;height:160px;background:#fff;border-radius:6px" />
+        <div class="hint" style="max-width:420px">QR-Code zum Ausdrucken oder Zeigen am Steg: Scannen öffnet die Anmeldeseite.
+          <br /><a href="#" id="ev-qr-dl">QR-Code als Bild speichern</a>
+          <br /><label style="margin-top:0.5rem"><input type="checkbox" id="ev-nomail"${ev.allowNoEmail !== false ? ' checked' : ''} /> Anmeldung auch ohne Mail-Adresse erlauben
+          (der Tracker öffnet sich dann direkt auf dem Handy; Rundmails erreichen diese Boote nicht)</label></div>
+      </div>
+      <div class="row">
+        <span class="badge ${ev.signupOpen ? 'official' : 'warn'}">${ev.signupOpen ? 'Anmeldung offen' : 'Anmeldung geschlossen'}</span>
+        <button class="secondary" id="ev-toggle">${ev.signupOpen ? 'Anmeldung schliessen' : 'Anmeldung öffnen'}</button>
+        <button class="secondary" id="ev-newkey" title="Der bisherige Anmelde-Link gilt danach nicht mehr (z. B. wenn er in falsche Hände geraten ist). Bereits verschickte Tracker-Links bleiben gültig.">Neuen Anmelde-Link erzeugen</button>
+        <button class="secondary" id="ev-rename">Umbenennen</button>
+        <button class="danger" id="ev-del">Event löschen</button>
+      </div>
+      <details id="ev-signups"${(signupsOpen ?? true) ? ' open' : ''}><summary><b>Anmeldungen: ${boats.length} Boot${boats.length === 1 ? '' : 'e'}</b> · ${withMail.length} mit Mail · ${online} sendet gerade</summary>
+        ${boats.length ? `<div style="overflow-x:auto"><table class="results"><thead><tr><th>Segelnr.</th><th>Steuermann</th><th>Klasse</th><th>Mail</th><th>Angemeldet</th><th>Tracker</th><th></th></tr></thead><tbody>
+          ${boats.map((b) => `<tr data-t="${esc(b.trackerId)}"><td><b>${esc(b.sailNo)}</b></td><td>${esc(b.helm)}</td><td>${esc(b.className)}</td>
+            <td>${b.email ? esc(b.email) : `<span class="hint">${b.selfSignup ? 'ohne Mail angemeldet' : 'von der Wettfahrtleitung eingetragen'}</span>`}</td>
+            <td>${fmt(b.at)}${b.mails ? `<div class="hint">${b.mails} Mail${b.mails === 1 ? '' : 's'}, zuletzt ${fmt(b.lastMailAt)}</div>` : ''}</td>
+            <td>${trCell(b)}</td>
+            <td>${b.email ? '<button class="secondary ev-resend" title="Persönlichen Tracker-Link noch einmal an diese Adresse schicken">Link erneut senden</button>' : '<button class="secondary ev-copylink" title="Tracker-Link kopieren, z. B. für einen Skipper ohne Mail, der ihn verloren hat">Link kopieren</button>'}</td></tr>`).join('')}
+          </tbody></table></div>
+          <button class="secondary" id="ev-csv">Liste als CSV</button>`
+          : '<p class="hint">Noch niemand angemeldet.</p>'}
+      </details>
+      <h3 style="margin:1rem 0 0.4rem">Nachricht an alle Teilnehmer</h3>
+      <p class="hint">Geht an alle ${recipients} Mail-Adresse${recipients === 1 ? '' : 'n'} dieses Events (selbst angemeldete Boote), jede Adresse einzeln – niemand sieht die anderen Adressen.
+        Boote, die die Wettfahrtleitung ohne Mail eingetragen hat, erreicht die Nachricht nicht.</p>
+      <div class="field"><label for="ev-msg-subj">Betreff</label><input type="text" id="ev-msg-subj" maxlength="150" placeholder="z. B. Startverschiebung auf 14:00" value="${esc(msgDraft.subject)}" /></div>
+      <div class="field"><label for="ev-msg-text">Text</label><textarea id="ev-msg-text" maxlength="5000" rows="6" placeholder="Liebe Seglerinnen und Segler …">${esc(msgDraft.text)}</textarea></div>
+      <div class="row">
+        <label style="margin:0"><input type="checkbox" id="ev-msg-links"${msgDraft.attach ? ' checked' : ''} /> Persönlichen Tracker-Link anhängen (z. B. als Erinnerung vor dem Start)</label>
+        <button id="ev-msg-send"${recipients && mailReady ? '' : ' disabled'}>An ${recipients} Empfänger senden</button>
+        <span id="ev-msg-result" class="hint"></span>
+      </div>
+      ${messages.length ? `<details><summary>${messages.length} verschickte Nachricht${messages.length === 1 ? '' : 'en'}</summary>
+        ${messages.map((m) => `<div class="card" style="margin:0.4rem 0;padding:0.6rem"><div class="row" style="margin:0"><b>${esc(m.subject)}</b><span class="hint">${fmt(m.at)} · ${m.sent} von ${m.recipients} verschickt${m.attachLinks ? ' · mit Tracker-Link' : ''}</span>
+          ${m.failed.length ? `<span class="warn-text">nicht zugestellt: ${m.failed.map(esc).join(', ')}</span>` : ''}</div>
+          <div class="hint" style="white-space:pre-wrap;margin-top:0.3rem">${esc(m.text)}</div></div>`).join('')}</details>` : ''}`;
+    $('ev-signups').addEventListener('toggle', () => { signupsOpen = $('ev-signups').open; });
+    const keep = () => { msgDraft.subject = $('ev-msg-subj').value; msgDraft.text = $('ev-msg-text').value; msgDraft.attach = $('ev-msg-links').checked; };
+    ['ev-msg-subj', 'ev-msg-text', 'ev-msg-links'].forEach((i) => { $(i).addEventListener('input', keep); $(i).addEventListener('change', keep); });
+    $('ev-msg-send').addEventListener('click', guard(async () => {
+      keep();
+      if (!msgDraft.subject.trim() || !msgDraft.text.trim()) throw new Error('Betreff und Text eingeben');
+      if (!confirm(`Nachricht "${msgDraft.subject.trim()}" jetzt an ${recipients} Empfänger senden?`)) return;
+      const btn = $('ev-msg-send');
+      btn.disabled = true; btn.textContent = 'Wird gesendet …';
+      try {
+        const r = await api(`/api/admin/events/${ev.id}/message`, 'POST', { subject: msgDraft.subject, text: msgDraft.text, attachLinks: msgDraft.attach });
+        Object.assign(msgDraft, { subject: '', text: '', attach: false });
+        await load();
+        $('ev-msg-result').textContent = `${r.sent} von ${r.recipients} verschickt${r.failed.length ? ` – nicht zugestellt: ${r.failed.join(', ')}` : ''}`;
+      } finally { btn.disabled = false; }
+    }));
+    document.querySelectorAll('#ev-signups .ev-resend').forEach((btn) => btn.addEventListener('click', guard(async () => {
+      const b = boats.find((x) => x.trackerId === btn.closest('tr').dataset.t);
+      if (!confirm(`Tracker-Link von ${b.sailNo} noch einmal an ${b.email} schicken?`)) return;
+      btn.disabled = true;
+      await api(`/api/admin/events/${ev.id}/signups/${b.trackerId}/resend`, 'POST', {});
+      btn.textContent = 'Gesendet ✓';
+    })));
+    document.querySelectorAll('#ev-signups .ev-copylink').forEach((btn) => btn.addEventListener('click', () => {
+      const b = boats.find((x) => x.trackerId === btn.closest('tr').dataset.t);
+      navigator.clipboard.writeText(b.link).then(() => { btn.textContent = 'Kopiert!'; });
+    }));
+    $('ev-nomail').addEventListener('change', guard(async () => { await api(`/api/admin/events/${ev.id}`, 'PATCH', { allowNoEmail: $('ev-nomail').checked }); await load(); }));
+    // QR-Code mit dem Admin-Token im Header laden (nicht in der Adresse) und als lokales Bild anzeigen
+    // Nur neu laden, wenn Event oder Anmelde-Schluessel wechseln (der Auto-Refresh baut die Karte alle 10 s neu)
+    const qrKey = `${ev.id}:${ev.signupKey}`;
+    const showQr = (url) => {
+      if (!$('ev-qr')) return;
+      $('ev-qr').src = url;
+      $('ev-qr-dl').href = url;
+      $('ev-qr-dl').download = `anmeldung-${ev.name.replace(/[^w-]+/g, '_')}.png`;
+    };
+    if (qrCache.key === qrKey) showQr(qrCache.url);
+    else fetch(`/api/admin/events/${ev.id}/qrcode.png`, { headers: { 'x-admin-token': adminToken } }).then((r) => (r.ok ? r.blob() : null)).then((blob) => {
+      if (!blob) return;
+      if (qrCache.url) URL.revokeObjectURL(qrCache.url);
+      const url = URL.createObjectURL(blob);
+      qrCache = { key: qrKey, url };
+      showQr(url);
+    }).catch(() => {});
+    const csvBtn = $('ev-csv');
+    if (csvBtn) csvBtn.addEventListener('click', () => {
+      const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const lines = [['Segelnummer', 'Steuermann', 'Klasse', 'Mail', 'Angemeldet', 'Tracker'].map(q).join(';'),
+        ...boats.map((b) => [b.sailNo, b.helm, b.className, b.email || '', fmt(b.at), b.online ? 'sendet' : (b.lastTs ? `zuletzt ${fmt(b.lastTs)}` : 'noch nie')].map(q).join(';'))];
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+      a.download = `anmeldungen-${ev.name.replace(/[^\w-]+/g, '_')}.csv`;
+      a.click();
+    });
+    $('ev-copy').addEventListener('click', () => navigator.clipboard.writeText(signupUrl(ev)).then(() => { $('ev-copy').textContent = 'Kopiert!'; setTimeout(() => { $('ev-copy').textContent = 'Link kopieren'; }, 1500); }));
+    $('ev-toggle').addEventListener('click', guard(async () => { await api(`/api/admin/events/${ev.id}`, 'PATCH', { signupOpen: !ev.signupOpen }); await load(); }));
+    $('ev-newkey').addEventListener('click', guard(async () => {
+      if (!confirm('Neuen Anmelde-Link erzeugen? Der bisherige Link funktioniert danach nicht mehr.')) return;
+      await api(`/api/admin/events/${ev.id}`, 'PATCH', { newKey: true }); await load();
+    }));
+    $('ev-rename').addEventListener('click', guard(async () => {
+      const n = prompt('Neuer Name des Events', ev.name);
+      if (n && n.trim()) { await api(`/api/admin/events/${ev.id}`, 'PATCH', { name: n.trim() }); await load(); }
+    }));
+    $('ev-del').addEventListener('click', guard(async () => {
+      if (!confirm(`Event "${ev.name}" löschen? Geht nur, wenn es keine Boote und Wettfahrten mehr hat.`)) return;
+      await api(`/api/admin/events/${ev.id}`, 'DELETE'); setEvent(''); await load();
+    }));
+  }
+  $('ev-sel').addEventListener('change', guard(async () => { setEvent($('ev-sel').value); await load(); }));
+  $('ev-create').addEventListener('click', guard(async () => {
+    const name = $('ev-name').value.trim();
+    if (!name) throw new Error('Name des Events eingeben');
+    const r = await api('/api/admin/events', 'POST', { name });
+    $('ev-name').value = '';
+    setEvent(r.event.id);
+    await load();
+  }));
   const lineDraft = { a: null, b: null, mark: null };
   const courseDraft = { marks: [], radiusM: 250, exact: false };
   let detectedMarks = [];   // von der Auswertung gefundene Bojen (blau)
@@ -184,10 +342,12 @@
   // Noch nicht gespeicherte Eingaben je Tracker: bleiben beim Auto-Refresh und bei jedem Neuaufbau der Liste erhalten.
   const boatDraft = {};
   function renderBoats() {
-    if (!trackers.length) { $('boats').innerHTML = '<p class="hint">Noch keine Tracker angelegt.</p>'; return; }
+    // Nur Tracker des gewaehlten Events (Tracker ohne Registrierung gehoeren zu "ohne Event")
+    const shown = trackers.filter((t) => inCur(boatEvent(t.id)));
+    if (!shown.length) { $('boats').innerHTML = `<p class="hint">${curEvent ? 'Noch keine Boote in diesem Event - Skipper melden sich über den Anmelde-Link an.' : 'Keine Tracker ohne Event.'}</p>`; return; }
     // Klassenauswahl mit Suchfeld je Boot (siehe js/classfilter.js): bei vollstaendigen Listen sind es Tausende Klassen
     const clsLabel = (c) => `${c.name} (${ysSummary(c)})`;
-    $('boats').innerHTML = trackers.map((t) => {
+    $('boats').innerHTML = shown.map((t) => {
       const b = { ...(regatta.boats[t.id] || {}), ...(boatDraft[t.id] || {}) };
       return `<div class="row" data-id="${t.id}">
         <div style="min-width:130px;font-weight:600"><span class="boat-dot" style="display:inline-block;width:10px;height:10px;background:${t.color};margin-right:6px"></span>${esc(t.name)}</div>
@@ -195,6 +355,7 @@
         <div class="field"><label>Steuermann</label><input type="text" class="helm" value="${esc(b.helm)}" style="width:150px" /></div>
         <div class="field"><label>Klasse suchen</label><input type="search" class="cls-q" placeholder="z. B. ilca 7" autocomplete="off" style="width:130px" /><span class="hint cls-hint"></span></div>
         <div class="field"><label>Klasse</label><select class="cls" data-sel="${esc(b.classId || '')}"></select></div>
+        ${events.length ? `<div class="field"><label>Event</label><select class="evsel" style="width:auto">${evOptions(b.eventId === undefined ? boatEvent(t.id) : b.eventId)}</select></div>` : ''}
         <button class="secondary save">Speichern</button>
         ${b.classId ? '<button class="danger unreg">Abmelden</button>' : ''}
       </div>`;
@@ -206,11 +367,13 @@
       const refill = (selectedId) => { row.querySelector('.cls-hint').textContent = ClassFilter.hint(ClassFilter.fill(sel, regatta.classes, { query: q.value, selectedId, label: clsLabel, placeholder: '–' }), q.value); };
       refill(sel.dataset.sel);
       q.addEventListener('input', () => refill(sel.value));
-      const remember = () => { boatDraft[id] = { sailNo: row.querySelector('.sail').value, helm: row.querySelector('.helm').value, classId: row.querySelector('.cls').value }; };
+      const evSel = row.querySelector('.evsel');
+      const remember = () => { boatDraft[id] = { sailNo: row.querySelector('.sail').value, helm: row.querySelector('.helm').value, classId: row.querySelector('.cls').value, ...(evSel ? { eventId: evSel.value } : {}) }; };
       row.querySelectorAll('input,select').forEach((el) => { el.addEventListener('input', remember); el.addEventListener('change', remember); });
       row.querySelector('.save').addEventListener('click', guard(async () => {
         await api(`/api/admin/trackers/${id}/registration`, 'PUT', {
-          sailNo: row.querySelector('.sail').value, helm: row.querySelector('.helm').value, classId: row.querySelector('.cls').value
+          sailNo: row.querySelector('.sail').value, helm: row.querySelector('.helm').value, classId: row.querySelector('.cls').value,
+          ...(evSel ? { eventId: evSel.value || null } : {})
         });
         delete boatDraft[id];
         await load();
@@ -558,7 +721,8 @@
     const startTs = fromLocalInput($('race-start').value);
     await api('/api/admin/races', 'POST', {
       name: $('race-name').value, courseId: $('race-course').value || undefined, laps: $('race-laps').value, cutoffMinutes: $('race-cutoff').value, lapMode: $('race-mode').value, startOnExtension: $('race-ext').checked, auto: $('race-auto').checked, startTs: $('race-auto').checked ? undefined : (startTs || undefined),
-      handicap: readHandicap($('race-hc').closest('.row'))
+      handicap: readHandicap($('race-hc').closest('.row')),
+      eventId: curEvent || null
     });
     $('race-name').value = '';
     $('race-start').value = '';
@@ -684,7 +848,8 @@
   }
 
   function renderRaces() {
-    $('races').innerHTML = regatta.races.length ? regatta.races.slice().reverse().map(raceCard).join('') : '<p class="hint">Noch keine Wettfahrt.</p>';
+    const mine = regatta.races.filter((r) => inCur(r.eventId));
+    $('races').innerHTML = mine.length ? mine.slice().reverse().map(raceCard).join('') : `<p class="hint">Noch keine Wettfahrt${curEvent ? ' in diesem Event' : ' ohne Event'}.</p>`;
     $('races').querySelectorAll('[data-race]').forEach((card) => {
       const id = card.dataset.race;
       const on = (sel, fn) => { const el = card.querySelector(sel); if (el) el.addEventListener('click', guard(fn)); };
@@ -733,11 +898,14 @@
   }
 
   async function load() {
-    const [tr, rg] = await Promise.all([api('/api/trackers'), api('/api/regatta')]);
+    const [tr, rg, ev] = await Promise.all([api('/api/trackers'), api('/api/regatta'), api('/api/admin/events')]);
     trackers = tr.trackers;
     regatta = rg;
+    events = ev.events;
+    mailReady = ev.mailReady;
+    await renderEvents();
     results = {};
-    await Promise.all(regatta.races.filter((r) => r.startTs != null || r.auto).map(async (r) => {
+    await Promise.all(regatta.races.filter((r) => inCur(r.eventId) && (r.startTs != null || r.auto)).map(async (r) => {
       results[r.id] = await api(`/api/races/${r.id}/results`);
     }));
     renderClasses(); renderBoats(); renderRaces(); renderCourseSelect(); renderFinishPanel(); renderLiveButton(); renderHandicapForm();

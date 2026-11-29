@@ -18,6 +18,20 @@
 
     <div id="main" style="display:none">
       <div class="card">
+        <h2 style="margin-top:0">Event</h2>
+        <p class="hint">Ein Event (z. B. eine Regatta oder Trainingswoche) bündelt Boote und Wettfahrten: Eine Wettfahrt wertet nur die Boote
+          ihres Events, Zuschauer wählen das Event auf Karte und Ergebnisseite. Die Boote-Liste und die Wettfahrten unten zeigen das hier
+          gewählte Event, neue Wettfahrten kommen in dieses Event. Skipper melden sich über den Anmelde-Link selbst an und bekommen
+          ihren Tracker-Link per Mail.</p>
+        <div class="row">
+          <div class="field"><label for="ev-sel">Gewähltes Event</label><select id="ev-sel" style="width:auto"></select></div>
+          <div class="field"><label for="ev-name">Neues Event</label><input type="text" id="ev-name" placeholder="z. B. Herbstregatta 2026" /></div>
+          <button id="ev-create">Event eröffnen</button>
+        </div>
+        <div id="ev-detail"></div>
+      </div>
+
+      <div class="card">
         <h2 style="margin-top:0">1. Yardstick-Liste</h2>
         <p class="hint">Liste einfuegen (eine Klasse pro Zeile: <span class="mono">Name;Zahl</span>, auch
           Komma oder Tab, z.B. aus Excel kopiert) oder einzelne Klasse hinzufuegen. Jede Klasse kann eine Zahl je Liste haben
@@ -43,7 +57,7 @@
 
       <div class="card">
         <h2 style="margin-top:0">2. Boote registrieren</h2>
-        <p class="hint">Skipper koennen das auch selbst auf ihrer Tracker-Seite tun.</p>
+        <p class="hint">Nur Boote des oben gewählten Events. Skipper koennen das auch selbst auf ihrer Tracker-Seite tun; über „Event“ verschiebst du ein Boot in ein anderes Event.</p>
         <div id="boats"></div>
       </div>
 

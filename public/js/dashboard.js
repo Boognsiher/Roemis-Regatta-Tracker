@@ -51,6 +51,8 @@
   }
 
   function upsertBoat(t) {
+    // Nur Boote des gewaehlten Events (js/eventpick.js); ohne Events alle
+    if (!EventPick.trackerVisible(t.id)) { if (boats.has(t.id)) removeBoat(t.id); return; }
     const latest = t.latest;
     let entry = boats.get(t.id);
 
@@ -464,13 +466,13 @@
       const res = await fetch('/api/regatta');
       if (res.status === 401) return;
       const reg = await res.json();
-      racesList = reg.races || [];
+      applyReg(reg);
       syncRacePickers();
       if (raceMode) return;                      // Wettfahrt gewaehlt: Rangliste kommt von der Zeitleiste
       const now = Date.now();
-      const started = (reg.races || []).filter((r) => r.startTs != null);
+      const started = racesList.filter((r) => r.startTs != null);
       const running = started.filter((r) => !r.official && now < r.startTs + (r.cutoffMinutes || 180) * 60000);
-      const race = (running.length ? running : started).sort((a, b) => b.startTs - a.startTs)[0] || (reg.races || []).filter((r) => r.auto && !r.official)[0];
+      const race = (running.length ? running : started).sort((a, b) => b.startTs - a.startTs)[0] || racesList.filter((r) => r.auto && !r.official)[0];
       if (!race) { rankBox.style.display = 'none'; return; }
       lastLive = await (await fetch(`/api/races/${race.id}/live`)).json();
       renderRankBox();
@@ -826,6 +828,29 @@
   // Altersanzeige der Boote periodisch auffrischen, ohne auf neue Daten zu warten.
   setInterval(renderList, 5000);
 
-  loadInitial();
-  connectWs();
+  // ---- Event-Auswahl: Karte, Bootliste, Wettfahrten und Rangliste zeigen nur das gewaehlte Event ----
+  const eventSelectEl = document.getElementById('event-select');
+  /** Regatta-Daten uebernehmen; hat sich das Event oder die Zuordnung der Boote geaendert, die Boote neu laden. */
+  function applyReg(reg) {
+    const changed = EventPick.setReg(reg);
+    racesList = (reg.races || []).filter(EventPick.raceVisible);
+    if (eventSelectEl) EventPick.mount(eventSelectEl, onEventChange, document.getElementById('event-wrap'));
+    if (changed && started) loadInitial();
+  }
+  function onEventChange() {
+    if (raceMode) leaveRace();
+    lastLive = null;
+    loadInitial();
+    refreshRanking();
+  }
+  let started = false;
+  (async () => {
+    try {
+      const res = await fetch('/api/regatta');
+      if (res.ok) applyReg(await res.json());
+    } catch (err) { /* ohne Regatta-Daten: alle Boote */ }
+    started = true;
+    loadInitial();
+    connectWs();
+  })();
 })();

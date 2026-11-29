@@ -35,6 +35,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="regattazeit.ch" android:pathPrefix="/t/" />
+                <!-- (29.11.2026) Anmelde-Link eines Events (QR-Code am Steg): Anmeldung direkt in der App -->
+                <data android:scheme="https" android:host="regattazeit.ch" android:pathPrefix="/anmelden" />
             </intent-filter>
         </activity>
 
