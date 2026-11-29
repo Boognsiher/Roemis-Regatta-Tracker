@@ -46,8 +46,9 @@ class CoreTest {
         assertNull(EventLink.parse("https://regattazeit.ch/anmelden.html?k=ab/../x"))       // ungueltige Zeichen
         assertNull(EventLink.parse("https://regattazeit.ch/t/54qvek?token=abc"))            // Tracker-Link, kein Event
         assertNull(TrackerLink.parse("https://regattazeit.ch/anmelden.html?k=AbC234xyZ789"))
-        val json = signupJson(Registration.of(" SUI 7 ", "Zoë \"Z\"", "c1"), " a@b.ch ")
-        assertEquals("""{"sailNo":"SUI 7","helm":"Zoë \"Z\"","classId":"c1","email":"a@b.ch"}""", json)
+        val json = signupJson(Registration.of(" SUI 7 ", "Zoë \"Z\"", "c1"), " a@b.ch ", consent = true)
+        assertEquals("""{"sailNo":"SUI 7","helm":"Zoë \"Z\"","classId":"c1","email":"a@b.ch","consent":true}""", json)
+        assertEquals("https://regattazeit.ch/impressum.html#datenschutz", e.privacyUrl)
         assertTrue(looksLikeEmail("a.b@verein.ch"))
         assertFalse(looksLikeEmail("a@b"))
         assertFalse(looksLikeEmail("kein mail"))

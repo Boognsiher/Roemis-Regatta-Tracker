@@ -153,6 +153,28 @@
                 android:layout_width="match_parent"
                 android:layout_height="56dp" />
 
+            <!-- Nur bei der Anmeldung zu einem Event: Zustimmung zur Datenschutzerklaerung (Pflicht) -->
+            <CheckBox
+                android:id="@+id/cbConsent"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:minHeight="48dp"
+                android:text="Ich bin einverstanden, dass die Positionen meines Trackers während des Events gespeichert und auf der Live-Karte und in den Ergebnissen angezeigt werden."
+                android:textSize="14sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tvPrivacy"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:gravity="center_vertical"
+                android:text="Datenschutzerklärung lesen"
+                android:textColor="#1565C0"
+                android:textSize="14sp"
+                android:visibility="gone" />
+
             <TextView
                 android:id="@+id/tvRegMsg"
                 android:layout_width="match_parent"

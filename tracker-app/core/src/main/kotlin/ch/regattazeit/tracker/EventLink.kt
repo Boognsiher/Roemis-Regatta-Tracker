@@ -23,6 +23,9 @@ data class EventLink(val serverUrl: String, val key: String) {
     /** Event-Name, Klassen, ob Anmeldung offen / ohne Mail erlaubt (GET) und Anmeldung (POST). */
     val signupUrl: String get() = "$serverUrl/api/signup/$key"
 
+    /** Datenschutzerklaerung im Browser (Link neben dem Zustimmungs-Haekchen). */
+    val privacyUrl: String get() = "$serverUrl/impressum.html#datenschutz"
+
     /** Anmeldeseite im Browser (falls die App etwas nicht kann). */
     val pageUrl: String get() = "$serverUrl/anmelden.html?k=$key"
 }
@@ -36,9 +39,9 @@ internal fun queryParam(query: String, name: String): String? {
     return null
 }
 
-/** Body fuer POST /api/signup/<k>: Registrierung plus Mail-Adresse (leer = ohne Mail). */
-fun signupJson(r: Registration, email: String): String =
-    """{"sailNo":${jsonString(r.sailNo)},"helm":${jsonString(r.helm)},"classId":${jsonString(r.classId)},"email":${jsonString(email.trim())}}"""
+/** Body fuer POST /api/signup/<k>: Registrierung plus Mail-Adresse (leer = ohne Mail) und Zustimmung zur Datenschutzerklaerung (Pflicht seit 29.11.2026). */
+fun signupJson(r: Registration, email: String, consent: Boolean = false): String =
+    """{"sailNo":${jsonString(r.sailNo)},"helm":${jsonString(r.helm)},"classId":${jsonString(r.classId)},"email":${jsonString(email.trim())},"consent":$consent}"""
 
 /** Grobe Pruefung der Mail-Adresse vor dem Senden (der Server prueft genauer). */
 fun looksLikeEmail(s: String): Boolean = Regex("""^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$""").matches(s.trim())

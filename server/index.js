@@ -14,6 +14,7 @@ const { createSessions } = require('./session');
 const exporter = require('./export');
 const apiVersion = require('./apiversion');
 const signup = require('./signup');
+const { runRetention } = require('./retention');
 const { createMailer } = require('./mailer');
 
 // Mailversand fuer die Selbst-Anmeldung (SMTP_* und MAIL_FROM in der .env); ohne Angaben bleibt der Versand aus.
@@ -451,7 +452,8 @@ app.put('/api/admin/trackers/:id/registration', requireAdmin, (req, res) => {
 
 // ---------- Events (Wettfahrtleitung) ----------
 app.get('/api/admin/events', requireAdmin, (req, res) => {
-  res.json({ events: regatta.state.events, mailReady: !!mailer });
+  // purgeAt: wann die Daten des Events automatisch geloescht werden (null = kein Enddatum gesetzt)
+  res.json({ events: regatta.state.events.map((e) => ({ ...e, purgeAt: regatta.purgeAt(e) })), mailReady: !!mailer, retentionDays: regatta.RETENTION_DAYS });
 });
 app.post('/api/admin/events', requireAdmin, (req, res) => {
   res.status(201).json({ event: regatta.createEvent(req.body || {}) });
@@ -642,6 +644,10 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
 
 // Automatische Wettfahrten: Start und Ende der Klassen regelmaessig erkennen (auch wenn niemand die Seite offen hat)
 setInterval(() => { try { regatta.tickAuto(); } catch (e) { console.error('Auto-Erkennung:', e.message); } }, 10000).unref();
+// Datenschutz: Daten abgelaufener Events loeschen (beim Start und stuendlich, siehe server/retention.js)
+const retention = () => { try { runRetention(); } catch (e) { console.error('Datenschutz-Loeschung:', e.message); } };
+setTimeout(retention, 5000).unref();
+setInterval(retention, 3600000).unref();
 
 const server = http.createServer(app);
 const wss = new WebSocketServer({

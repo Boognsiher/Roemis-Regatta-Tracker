@@ -18,6 +18,7 @@ import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.Spinner
 import android.widget.TextView
@@ -81,6 +82,8 @@ class MainActivity : Activity() {
     private lateinit var etEmail: EditText
     private lateinit var tvRegTitle: TextView
     private lateinit var tvRegIntro: TextView
+    private lateinit var cbConsent: CheckBox
+    private lateinit var tvPrivacy: TextView
 
     private val tick = object : Runnable {
         override fun run() {
@@ -126,6 +129,12 @@ class MainActivity : Activity() {
         etEmail = findViewById(R.id.etEmail)
         tvRegTitle = findViewById(R.id.tvRegTitle)
         tvRegIntro = findViewById(R.id.tvRegIntro)
+        cbConsent = findViewById(R.id.cbConsent)
+        tvPrivacy = findViewById(R.id.tvPrivacy)
+        tvPrivacy.setOnClickListener {
+            val url = pendingEvent?.privacyUrl ?: "https://regattazeit.ch/impressum.html#datenschutz"
+            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) { Toast.makeText(this, url, Toast.LENGTH_LONG).show() }
+        }
         etClassQuery = findViewById(R.id.etClassQuery)
         tvClassHint = findViewById(R.id.tvClassHint)
         etClassQuery.addTextChangedListener(object : TextWatcher {
@@ -279,6 +288,7 @@ class MainActivity : Activity() {
         etSail.setText("")
         etHelm.setText("")
         etEmail.setText("")
+        cbConsent.isChecked = false
         etClassQuery.setText("")
         setClassChoices(null)
         tvRegMsg.text = ""
@@ -333,12 +343,13 @@ class MainActivity : Activity() {
         val email = if (info.mailReady) etEmail.text.toString().trim() else ""
         if (email.isEmpty() && !info.allowNoEmail) { tvRegMsg.text = "Für dieses Event ist eine Mail-Adresse nötig"; return }
         if (email.isNotEmpty() && !looksLikeEmail(email)) { tvRegMsg.text = "Bitte eine gültige Mail-Adresse eingeben (oder das Feld leer lassen)"; return }
+        if (!cbConsent.isChecked) { tvRegMsg.text = "Bitte der Datenschutzerklärung zustimmen (Häkchen)"; return }
         val r = Registration.of(etSail.text.toString(), etHelm.text.toString(), classId!!)
         regBusy = true
         tvRegMsg.text = ""
         render()
         thread {
-            val result = try { Result.success(Net.signupEvent(ev, r, email)) } catch (e: Exception) { Result.failure(e) }
+            val result = try { Result.success(Net.signupEvent(ev, r, email, cbConsent.isChecked)) } catch (e: Exception) { Result.failure(e) }
             runOnUiThread {
                 regBusy = false
                 if (pendingEvent != ev) return@runOnUiThread
@@ -556,10 +567,14 @@ class MainActivity : Activity() {
                 (if (info != null && info.mailReady) (if (info.allowNoEmail) " Mit Mail-Adresse kommt der Link zusätzlich per Mail (und Infos der Wettfahrtleitung erreichen dich)." else " Für dieses Event ist eine Mail-Adresse nötig; der Tracker-Link kommt per Mail.") else "")
             etEmail.visibility = if (info != null && info.mailReady) View.VISIBLE else View.GONE
             etEmail.hint = if (info != null && !info.allowNoEmail) "Mail-Adresse" else "Mail-Adresse (freiwillig)"
+            cbConsent.visibility = View.VISIBLE
+            tvPrivacy.visibility = View.VISIBLE
         } else {
             tvRegTitle.text = "Schritt 2 von 2: Boot registrieren"
             tvRegIntro.text = "Nur registrierte Boote kommen in die Wertung. Die Angaben lassen sich später ändern."
             etEmail.visibility = View.GONE
+            cbConsent.visibility = View.GONE
+            tvPrivacy.visibility = View.GONE
         }
         btnRegSave.text = when {
             regBusy -> "Bitte warten …"

@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Roemis Regatta Tracker - Live</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<link rel="stylesheet" href="vendor/leaflet-1.9.4/leaflet.css" />
 <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
@@ -12,7 +12,7 @@
     <header class="topbar">
       <h1>🏁 Regatta Live-Tracker</h1>
       <label id="event-wrap" class="topbar-event" style="display:none">Event <select id="event-select"></select></label>
-      <span><a class="admin-link" href="live.html">Live-Rangliste</a> <a class="admin-link" href="results.html">Ergebnisse</a> <a class="admin-link" href="regatta.html">Wettfahrtleitung</a> <a class="admin-link" href="admin.html">Admin</a> <a class="admin-link" href="app.html">Android-App</a> <button id="logout-btn" class="admin-link" style="display:none;background:none;cursor:pointer">Abmelden</button></span>
+      <span><a class="admin-link" href="live.html">Live-Rangliste</a> <a class="admin-link" href="results.html">Ergebnisse</a> <a class="admin-link" href="regatta.html">Wettfahrtleitung</a> <a class="admin-link" href="admin.html">Admin</a> <a class="admin-link" href="app.html">Android-App</a> <a class="admin-link" href="impressum.html">Impressum</a> <button id="logout-btn" class="admin-link" style="display:none;background:none;cursor:pointer">Abmelden</button></span>
     </header>
     <div class="layout">
       <aside id="sidebar" class="collapsed">
@@ -40,7 +40,7 @@
     </div>
   </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="vendor/leaflet-1.9.4/leaflet.js"></script>
 <script src="js/eventpick.js"></script>
 <script src="js/dashboard.js"></script>
 <script src="js/logout.js"></script>

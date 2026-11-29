@@ -98,11 +98,14 @@ async function signup(key, body = {}, ctx = {}) {
   const sailNo = String(body.sailNo || '').trim().slice(0, 20);
   const helm = String(body.helm || '').trim().slice(0, 60);
   const cls = regatta.state.classes.find((c) => c.id === body.classId);
+  // (29.11.2026, Datenschutz) Zustimmung ist Pflicht: Positionen (Standortdaten) werden gespeichert und angezeigt
+  if (body.consent !== true) throw err(400, 'Bitte der Datenschutzerklärung zustimmen (Häkchen)');
+  const consentAt = now;
   if (!email) {
     if (!allowsNoEmail(ev)) throw err(400, 'Für dieses Event ist eine Mail-Adresse nötig');
     if (!sailNo) throw err(400, 'Segelnummer fehlt');
     if (!cls) throw err(400, 'Bitte eine Klasse wählen');
-    return signupNoEmail(ev, { sailNo, helm, cls }, ctx, now);
+    return signupNoEmail(ev, { sailNo, helm, cls, consentAt }, ctx, now);
   }
   if (!mailer) throw err(503, 'Der Mailversand ist noch nicht eingerichtet - bitte ohne Mail anmelden oder bei der Wettfahrtleitung melden');
   if (!EMAIL_RE.test(email)) throw err(400, 'Bitte eine gültige Mail-Adresse eingeben');
@@ -148,8 +151,8 @@ async function signup(key, body = {}, ctx = {}) {
   }
   recent.push(now);
   ipLog.set(ip, recent);
-  if (created) data.entries.push({ trackerId: tracker.id, eventId: ev.id, email, sailNo, at: now, lastMailAt: now, mails: 1 });
-  else Object.assign(entry, { sailNo, lastMailAt: now, mails: (entry.mails || 1) + 1 });
+  if (created) data.entries.push({ trackerId: tracker.id, eventId: ev.id, email, sailNo, at: now, consentAt, lastMailAt: now, mails: 1 });
+  else Object.assign(entry, { sailNo, consentAt, lastMailAt: now, mails: (entry.mails || 1) + 1 });
   save();
   // Neu angelegt und das Event erlaubt die Anmeldung ohne Mail: Link auch direkt zurueckgeben (die App verbindet sofort, die Webseite
   // bietet "Tracker oeffnen"). Die Mail ist dann nicht der einzige Weg zum Link - das ist sie ohne Mail-Pflicht ohnehin nicht.
@@ -161,7 +164,7 @@ async function signup(key, body = {}, ctx = {}) {
  * Anmeldung ohne Mail: Tracker anlegen, Boot im Event registrieren, Link direkt zurueckgeben (die Anmeldeseite oeffnet ihn).
  * Eine schon vergebene Segelnummer wird abgelehnt (ohne Mail laesst sich nicht pruefen, ob es derselbe Skipper ist).
  */
-function signupNoEmail(ev, { sailNo, helm, cls }, ctx, now) {
+function signupNoEmail(ev, { sailNo, helm, cls, consentAt }, ctx, now) {
   purge();
   const taken = Object.entries(regatta.state.boats).some(([tid, b]) => b.eventId === ev.id && normSail(b.sailNo) === normSail(sailNo) && store.getTracker(tid));
   if (taken) throw err(409, `Die Segelnummer ${sailNo} ist in diesem Event schon angemeldet. Link verloren? Bitte bei der Wettfahrtleitung melden.`);
@@ -178,7 +181,7 @@ function signupNoEmail(ev, { sailNo, helm, cls }, ctx, now) {
   }
   recent.push(now);
   ipLog.set(ip, recent);
-  data.entries.push({ trackerId: tracker.id, eventId: ev.id, email: null, sailNo, at: now, lastMailAt: null, mails: 0 });
+  data.entries.push({ trackerId: tracker.id, eventId: ev.id, email: null, sailNo, at: now, consentAt, lastMailAt: null, mails: 0 });
   save();
   return { email: null, resent: false, trackerId: tracker.id, created: true, link: trackerLink(ctx.baseUrl || '', tracker) };
 }
@@ -292,7 +295,19 @@ async function broadcast(eventId, { subject, text, attachLinks } = {}, ctx = {})
   return { sent, failed, recipients: byEmail.size };
 }
 
+/**
+ * Loeschfrist erreicht (server/retention.js): alle Anmeldungen des Events (Mail-Adressen) entfernen und die Adressen nicht
+ * zugestellter Rundmails aus dem Protokoll streichen. Betreff/Text der Rundmails bleiben (enthalten keine Adressen).
+ */
+function forgetEvent(eventId) {
+  const before = data.entries.length;
+  data.entries = data.entries.filter((e) => e.eventId !== eventId);
+  for (const m of data.messages) if (m.eventId === eventId && m.failed && m.failed.length) m.failed = m.failed.map(() => '(gelöscht)');
+  save();
+  return before - data.entries.length;
+}
+
 /** Verschickte Rundmails eines Events (neueste zuerst). */
 const messagesFor = (eventId) => data.messages.filter((m) => m.eventId === eventId).slice().reverse();
 
-module.exports = { info, signup, listForEvent, overview, resendLink, broadcast, messagesFor, setMailer, buildMail, _data: data, _ipLog: ipLog };
+module.exports = { info, signup, listForEvent, overview, resendLink, broadcast, messagesFor, forgetEvent, setMailer, buildMail, _data: data, _ipLog: ipLog };

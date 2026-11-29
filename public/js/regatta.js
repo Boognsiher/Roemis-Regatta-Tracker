@@ -44,6 +44,7 @@
   const EV_KEY = 'regatta-tracker:admin-event';
   let events = [];          // mit Anmelde-Schluessel (nur Admin)
   let mailReady = false;
+  let retentionDays = 90;
   let signupsOpen = null;   // Anmeldeliste auf-/zugeklappt (bleibt beim Auto-Refresh)
   const msgDraft = { subject: '', text: '', attach: false };
   let qrCache = {};          // QR-Code des Anmelde-Links { key: eventId:signupKey, url }   // Rundmail-Entwurf (bleibt beim Auto-Refresh erhalten)
@@ -74,6 +75,15 @@
     const trCell = (b) => (b.online ? '<span class="badge official">sendet</span>' : (b.lastTs ? `<span class="hint">zuletzt ${fmt(b.lastTs)}</span>` : '<span class="hint">noch nie</span>'));
     $('ev-detail').innerHTML = `
       ${mailReady ? '' : '<p class="warn-text">Mailversand ist auf dem Server nicht eingerichtet (SMTP_HOST / MAIL_FROM in der .env) - die Anmeldung meldet sonst einen Fehler.</p>'}
+      <div class="row">
+        <div class="field"><label for="ev-d-start">Von</label><input type="date" id="ev-d-start" value="${esc(ev.startDate || '')}"${ev.purgedAt ? ' disabled' : ''} /></div>
+        <div class="field"><label for="ev-d-end">Bis</label><input type="date" id="ev-d-end" value="${esc(ev.endDate || '')}"${ev.purgedAt ? ' disabled' : ''} /></div>
+        ${ev.purgedAt ? '' : '<button class="secondary" id="ev-dates-save">Daten speichern</button>'}
+        <span class="hint" style="max-width:520px">${ev.purgedAt
+          ? `<b>Spuren, Tracker und Mail-Adressen wurden am ${fmt(ev.purgedAt)} gelöscht</b> (Datenschutz). Die Ergebnisse bleiben sichtbar.`
+          : ev.purgeAt ? `Datenschutz: Spuren, Tracker und Mail-Adressen werden am <b>${new Date(ev.purgeAt).toLocaleDateString('de-CH', { timeZone: 'UTC' })}</b> automatisch gelöscht (${retentionDays} Tage nach dem Ende). Die Ergebnisse bleiben.`
+            : '<span class="warn-text">Kein Enddatum: Spuren und Mail-Adressen werden nicht automatisch gelöscht. Bitte das Enddatum eintragen.</span>'}</span>
+      </div>
       <div class="row">
         <div class="field grow"><label>Anmelde-Link (in die Gruppe der Teilnehmer schicken)</label><input type="text" readonly id="ev-link" value="${esc(signupUrl(ev))}" /></div>
         <button class="secondary" id="ev-copy">Link kopieren</button>
@@ -154,6 +164,10 @@
       const b = boats.find((x) => x.trackerId === btn.closest('tr').dataset.t);
       navigator.clipboard.writeText(b.link).then(() => { btn.textContent = 'Kopiert!'; });
     }));
+    if ($('ev-dates-save')) $('ev-dates-save').addEventListener('click', guard(async () => {
+      if (!$('ev-d-end').value) throw new Error('Bitte das Enddatum eingeben');
+      await api(`/api/admin/events/${ev.id}`, 'PATCH', { startDate: $('ev-d-start').value || null, endDate: $('ev-d-end').value }); await load();
+    }));
     $('ev-stop-now').addEventListener('click', guard(async () => {
       if (!confirm(`Alle Tracker von "${ev.name}" jetzt stoppen? Sie beenden sich bei ihrer nächsten Meldung. Wer danach neu START drückt, sendet wieder.`)) return;
       await api(`/api/admin/events/${ev.id}`, 'PATCH', { stopAt: 'now' }); await load();
@@ -212,8 +226,10 @@
   $('ev-create').addEventListener('click', guard(async () => {
     const name = $('ev-name').value.trim();
     if (!name) throw new Error('Name des Events eingeben');
-    const r = await api('/api/admin/events', 'POST', { name });
-    $('ev-name').value = '';
+    // Enddatum: ab ihm laeuft die Loeschfrist (Datenschutz) - ohne Enddatum wird nichts automatisch geloescht
+    if (!$('ev-end').value) throw new Error('Bitte das Enddatum des Events eingeben (ab ihm läuft die Löschfrist für Spuren und Mail-Adressen)');
+    const r = await api('/api/admin/events', 'POST', { name, startDate: $('ev-start').value || $('ev-end').value, endDate: $('ev-end').value });
+    $('ev-name').value = ''; $('ev-start').value = ''; $('ev-end').value = '';
     setEvent(r.event.id);
     await load();
   }));
@@ -924,6 +940,7 @@
     regatta = rg;
     events = ev.events;
     mailReady = ev.mailReady;
+    retentionDays = ev.retentionDays || 90;
     await renderEvents();
     results = {};
     await Promise.all(regatta.races.filter((r) => inCur(r.eventId) && (r.startTs != null || r.auto)).map(async (r) => {
