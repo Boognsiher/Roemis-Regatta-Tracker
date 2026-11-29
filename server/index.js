@@ -463,9 +463,20 @@ app.delete('/api/admin/events/:id', requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 // Uebersicht aller Boote des Events (mit Mail-Adresse, falls selbst angemeldet) und verschickte Rundmails
+// QR-Code des Anmelde-Links (zum Ausdrucken / Aufhaengen am Steg): Scannen oeffnet die Anmeldeseite
+app.get('/api/admin/events/:id/qrcode.png', requireAdmin, async (req, res, next) => {
+  const ev = regatta.eventById(req.params.id);
+  if (!ev) return res.status(404).json({ error: 'Event unbekannt' });
+  try {
+    const png = await QRCode.toBuffer(`${publicBaseUrl(req)}/anmelden.html?k=${encodeURIComponent(ev.signupKey)}`, { width: 640, margin: 2 });
+    res.set('Content-Type', 'image/png');
+    res.set('Cache-Control', 'no-store');
+    res.send(png);
+  } catch (e) { next(e); }
+});
 app.get('/api/admin/events/:id/signups', requireAdmin, (req, res) => {
   if (!regatta.eventById(req.params.id)) return res.status(404).json({ error: 'Event unbekannt' });
-  res.json({ boats: signup.overview(req.params.id), messages: signup.messagesFor(req.params.id) });
+  res.json({ boats: signup.overview(req.params.id, { baseUrl: publicBaseUrl(req) }), messages: signup.messagesFor(req.params.id) });
 });
 app.post('/api/admin/events/:id/signups/:trackerId/resend', requireAdmin, async (req, res, next) => {
   try { res.json(await signup.resendLink(req.params.id, req.params.trackerId, { baseUrl: publicBaseUrl(req) })); } catch (e) { next(e); }
@@ -592,7 +603,8 @@ app.post('/api/signup/:key', authGuard.middleware, async (req, res, next) => {
   try {
     const r = await signup.signup(req.params.key, req.body || {}, { baseUrl: publicBaseUrl(req), ip: authGuard.clientIp(req) });
     if (r.created) broadcast({ type: 'tracker-created', tracker: store.getPublicTracker(r.trackerId) });
-    res.status(r.created ? 201 : 200).json({ ok: true, email: r.email, resent: r.resent });
+    // link nur bei Anmeldung ohne Mail (dann oeffnet die Anmeldeseite den Tracker direkt); mit Mail kommt er nur per Mail
+    res.status(r.created ? 201 : 200).json({ ok: true, email: r.email, resent: r.resent, ...(r.link ? { trackerId: r.trackerId, link: r.link } : {}) });
   } catch (e) { next(e); }
 });
 

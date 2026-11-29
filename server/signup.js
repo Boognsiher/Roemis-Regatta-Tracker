@@ -1,10 +1,11 @@
 'use strict';
 
 /**
- * Selbst-Anmeldung zu einem Event: Der Skipper oeffnet den Anmelde-Link des Events (/anmelden.html?k=<signupKey>), gibt Mail-Adresse,
- * Segelnummer, Steuermann und Klasse ein. Der Server legt einen Tracker an, registriert das Boot im Event und schickt den persoenlichen
- * Tracker-Link per Mail. Der Link wird nie im Browser angezeigt, nur gemailt (so kommt er auf das Handy des Skippers, und eine falsche
- * Adresse faellt auf).
+ * Selbst-Anmeldung zu einem Event: Der Skipper oeffnet den Anmelde-Link des Events (/anmelden.html?k=<signupKey>, auch als QR-Code),
+ * gibt Segelnummer, Steuermann, Klasse und optional seine Mail-Adresse ein. Der Server legt einen Tracker an und registriert das Boot im Event.
+ * Mit Mail: der persoenliche Tracker-Link kommt per Mail (nicht im Browser) - er laesst sich spaeter erneut schicken, und Rundmails erreichen ihn.
+ * Ohne Mail (wenn das Event es erlaubt, allowNoEmail): der Link wird direkt zurueckgegeben und auf diesem Handy geoeffnet; verloren geht er
+ * dann nur ueber die Wettfahrtleitung wieder (Uebersicht: "Link kopieren").
  * Gleiche Mail + gleiche Segelnummer im selben Event: kein neuer Tracker, der bestehende Link wird noch einmal geschickt (Mail verloren).
  * Mail-Adressen liegen nur hier (signup.json), nicht in den oeffentlichen Regatta-Daten.
  */
@@ -45,10 +46,12 @@ function eventOrThrow(key) {
 }
 
 /** Was die Anmeldeseite braucht: Event-Name, offen?, Mail eingerichtet?, Klassen fuer die Auswahl. */
+const allowsNoEmail = (ev) => ev.allowNoEmail !== false;
+
 function info(key) {
   const ev = eventOrThrow(key);
   return {
-    event: { id: ev.id, name: ev.name, signupOpen: ev.signupOpen },
+    event: { id: ev.id, name: ev.name, signupOpen: ev.signupOpen, allowNoEmail: allowsNoEmail(ev) },
     mailReady: !!mailer,
     classes: regatta.state.classes.map((c) => ({ id: c.id, name: c.name, aliases: c.aliases || undefined }))
   };
@@ -89,11 +92,17 @@ async function signup(key, body = {}, ctx = {}) {
   const now = ctx.now || Date.now();
   const ev = eventOrThrow(key);
   if (!ev.signupOpen) throw err(403, 'Die Anmeldung für dieses Event ist geschlossen');
-  if (!mailer) throw err(503, 'Der Mailversand ist noch nicht eingerichtet - bitte bei der Wettfahrtleitung melden');
   const email = String(body.email || '').trim().toLowerCase().slice(0, 200);
   const sailNo = String(body.sailNo || '').trim().slice(0, 20);
   const helm = String(body.helm || '').trim().slice(0, 60);
   const cls = regatta.state.classes.find((c) => c.id === body.classId);
+  if (!email) {
+    if (!allowsNoEmail(ev)) throw err(400, 'Für dieses Event ist eine Mail-Adresse nötig');
+    if (!sailNo) throw err(400, 'Segelnummer fehlt');
+    if (!cls) throw err(400, 'Bitte eine Klasse wählen');
+    return signupNoEmail(ev, { sailNo, helm, cls }, ctx, now);
+  }
+  if (!mailer) throw err(503, 'Der Mailversand ist noch nicht eingerichtet - bitte ohne Mail anmelden oder bei der Wettfahrtleitung melden');
   if (!EMAIL_RE.test(email)) throw err(400, 'Bitte eine gültige Mail-Adresse eingeben');
   if (!sailNo) throw err(400, 'Segelnummer fehlt');
   if (!cls) throw err(400, 'Bitte eine Klasse wählen');
@@ -143,6 +152,32 @@ async function signup(key, body = {}, ctx = {}) {
   return { email, resent: !created, trackerId: tracker.id, created };
 }
 
+/**
+ * Anmeldung ohne Mail: Tracker anlegen, Boot im Event registrieren, Link direkt zurueckgeben (die Anmeldeseite oeffnet ihn).
+ * Eine schon vergebene Segelnummer wird abgelehnt (ohne Mail laesst sich nicht pruefen, ob es derselbe Skipper ist).
+ */
+function signupNoEmail(ev, { sailNo, helm, cls }, ctx, now) {
+  purge();
+  const taken = Object.entries(regatta.state.boats).some(([tid, b]) => b.eventId === ev.id && normSail(b.sailNo) === normSail(sailNo) && store.getTracker(tid));
+  if (taken) throw err(409, `Die Segelnummer ${sailNo} ist in diesem Event schon angemeldet. Link verloren? Bitte bei der Wettfahrtleitung melden.`);
+  if (data.entries.filter((e) => e.eventId === ev.id).length >= MAX_PER_EVENT) throw err(403, 'Das Event ist voll');
+  const ip = ctx.ip || 'unknown';
+  const recent = (ipLog.get(ip) || []).filter((t) => now - t < 3600000);
+  if (recent.length >= MAX_MAILS_PER_IP_HOUR) throw err(429, 'Zu viele Anmeldungen von diesem Gerät - bitte später nochmal versuchen');
+  const tracker = store.createTracker(`${sailNo} ${helm}`.trim());
+  try {
+    regatta.registerBoat(tracker.id, { sailNo, helm, classId: cls.id }, { eventId: ev.id });
+  } catch (e) {
+    store.deleteTracker(tracker.id);
+    throw e;
+  }
+  recent.push(now);
+  ipLog.set(ip, recent);
+  data.entries.push({ trackerId: tracker.id, eventId: ev.id, email: null, sailNo, at: now, lastMailAt: null, mails: 0 });
+  save();
+  return { email: null, resent: false, trackerId: tracker.id, created: true, link: trackerLink(ctx.baseUrl || '', tracker) };
+}
+
 /** Fuer die Wettfahrtleitung: Anmeldungen eines Events (mit Mail-Adresse). */
 function listForEvent(eventId) {
   purge();
@@ -153,7 +188,7 @@ function listForEvent(eventId) {
  * Uebersicht fuer die Wettfahrtleitung: ALLE Boote des Events (selbst angemeldet oder von der Wettfahrtleitung eingetragen),
  * je Boot Segelnummer, Steuermann, Klasse, Mail (falls selbst angemeldet), Anmeldezeit und ob der Tracker gerade sendet.
  */
-function overview(eventId) {
+function overview(eventId, ctx = {}) {
   purge();
   const byTracker = new Map(data.entries.filter((e) => e.eventId === eventId).map((e) => [e.trackerId, e]));
   const rows = [];
@@ -166,7 +201,8 @@ function overview(eventId) {
     const cls = regatta.state.classes.find((c) => c.id === b.classId);
     rows.push({
       trackerId, sailNo: b.sailNo, helm: b.helm, className: cls ? cls.name : '', email: e ? e.email : null,
-      at: e ? e.at : tr.createdAt, selfSignup: !!e, mails: e ? e.mails || 1 : 0, lastMailAt: e ? e.lastMailAt : null,
+      at: e ? e.at : tr.createdAt, selfSignup: !!e, mails: e && e.email ? e.mails || 1 : 0, lastMailAt: e ? e.lastMailAt : null,
+      link: trackerLink(ctx.baseUrl || '', tr),           // nur fuer die Wettfahrtleitung (z. B. wenn ein Skipper ohne Mail seinen Link verloren hat)
       online: !!pub.online, lastTs: pub.latest ? pub.latest.ts : null
     });
   }
@@ -181,7 +217,7 @@ async function resendLink(eventId, trackerId, ctx = {}) {
   if (!ev) throw err(404, 'Event unbekannt');
   if (!mailer) throw err(503, 'Der Mailversand ist nicht eingerichtet');
   purge();
-  const e = data.entries.find((x) => x.eventId === eventId && x.trackerId === trackerId);
+  const e = data.entries.find((x) => x.eventId === eventId && x.trackerId === trackerId && x.email);
   if (!e) throw err(404, 'Für dieses Boot gibt es keine Mail-Adresse (nicht selbst angemeldet)');
   const tr = store.getTracker(trackerId);
   const b = regatta.state.boats[trackerId] || {};
@@ -219,7 +255,7 @@ async function broadcast(eventId, { subject, text, attachLinks } = {}, ctx = {})
   purge();
   const baseUrl = String(ctx.baseUrl || '').replace(/\/+$/, '');
   const byEmail = new Map();
-  for (const e of data.entries.filter((x) => x.eventId === eventId)) {
+  for (const e of data.entries.filter((x) => x.eventId === eventId && x.email)) {
     const b = regatta.state.boats[e.trackerId];
     if (!b || b.eventId !== eventId) continue;         // Boot inzwischen in ein anderes Event verschoben
     if (!byEmail.has(e.email)) byEmail.set(e.email, []);

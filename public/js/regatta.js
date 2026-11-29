@@ -45,7 +45,8 @@
   let events = [];          // mit Anmelde-Schluessel (nur Admin)
   let mailReady = false;
   let signupsOpen = null;   // Anmeldeliste auf-/zugeklappt (bleibt beim Auto-Refresh)
-  const msgDraft = { subject: '', text: '', attach: false };   // Rundmail-Entwurf (bleibt beim Auto-Refresh erhalten)
+  const msgDraft = { subject: '', text: '', attach: false };
+  let qrCache = {};          // QR-Code des Anmelde-Links { key: eventId:signupKey, url }   // Rundmail-Entwurf (bleibt beim Auto-Refresh erhalten)
   let curEvent = (() => { try { return localStorage.getItem(EV_KEY) || ''; } catch { return ''; } })();
   const boatEvent = (tid) => (regatta.boats[tid] && regatta.boats[tid].eventId) || '';
   const inCur = (eventId) => (eventId || '') === curEvent;
@@ -77,6 +78,13 @@
         <div class="field grow"><label>Anmelde-Link (in die Gruppe der Teilnehmer schicken)</label><input type="text" readonly id="ev-link" value="${esc(signupUrl(ev))}" /></div>
         <button class="secondary" id="ev-copy">Link kopieren</button>
       </div>
+      <div class="row" style="align-items:flex-start">
+        <img id="ev-qr" alt="QR-Code der Anmeldung" style="width:160px;height:160px;background:#fff;border-radius:6px" />
+        <div class="hint" style="max-width:420px">QR-Code zum Ausdrucken oder Zeigen am Steg: Scannen öffnet die Anmeldeseite.
+          <br /><a href="#" id="ev-qr-dl">QR-Code als Bild speichern</a>
+          <br /><label style="margin-top:0.5rem"><input type="checkbox" id="ev-nomail"${ev.allowNoEmail !== false ? ' checked' : ''} /> Anmeldung auch ohne Mail-Adresse erlauben
+          (der Tracker öffnet sich dann direkt auf dem Handy; Rundmails erreichen diese Boote nicht)</label></div>
+      </div>
       <div class="row">
         <span class="badge ${ev.signupOpen ? 'official' : 'warn'}">${ev.signupOpen ? 'Anmeldung offen' : 'Anmeldung geschlossen'}</span>
         <button class="secondary" id="ev-toggle">${ev.signupOpen ? 'Anmeldung schliessen' : 'Anmeldung öffnen'}</button>
@@ -87,10 +95,10 @@
       <details id="ev-signups"${(signupsOpen ?? true) ? ' open' : ''}><summary><b>Anmeldungen: ${boats.length} Boot${boats.length === 1 ? '' : 'e'}</b> · ${withMail.length} mit Mail · ${online} sendet gerade</summary>
         ${boats.length ? `<div style="overflow-x:auto"><table class="results"><thead><tr><th>Segelnr.</th><th>Steuermann</th><th>Klasse</th><th>Mail</th><th>Angemeldet</th><th>Tracker</th><th></th></tr></thead><tbody>
           ${boats.map((b) => `<tr data-t="${esc(b.trackerId)}"><td><b>${esc(b.sailNo)}</b></td><td>${esc(b.helm)}</td><td>${esc(b.className)}</td>
-            <td>${b.email ? esc(b.email) : '<span class="hint">von der Wettfahrtleitung eingetragen</span>'}</td>
+            <td>${b.email ? esc(b.email) : `<span class="hint">${b.selfSignup ? 'ohne Mail angemeldet' : 'von der Wettfahrtleitung eingetragen'}</span>`}</td>
             <td>${fmt(b.at)}${b.mails ? `<div class="hint">${b.mails} Mail${b.mails === 1 ? '' : 's'}, zuletzt ${fmt(b.lastMailAt)}</div>` : ''}</td>
             <td>${trCell(b)}</td>
-            <td>${b.email ? '<button class="secondary ev-resend" title="Persönlichen Tracker-Link noch einmal an diese Adresse schicken">Link erneut senden</button>' : ''}</td></tr>`).join('')}
+            <td>${b.email ? '<button class="secondary ev-resend" title="Persönlichen Tracker-Link noch einmal an diese Adresse schicken">Link erneut senden</button>' : '<button class="secondary ev-copylink" title="Tracker-Link kopieren, z. B. für einen Skipper ohne Mail, der ihn verloren hat">Link kopieren</button>'}</td></tr>`).join('')}
           </tbody></table></div>
           <button class="secondary" id="ev-csv">Liste als CSV</button>`
           : '<p class="hint">Noch niemand angemeldet.</p>'}
@@ -132,6 +140,28 @@
       await api(`/api/admin/events/${ev.id}/signups/${b.trackerId}/resend`, 'POST', {});
       btn.textContent = 'Gesendet ✓';
     })));
+    document.querySelectorAll('#ev-signups .ev-copylink').forEach((btn) => btn.addEventListener('click', () => {
+      const b = boats.find((x) => x.trackerId === btn.closest('tr').dataset.t);
+      navigator.clipboard.writeText(b.link).then(() => { btn.textContent = 'Kopiert!'; });
+    }));
+    $('ev-nomail').addEventListener('change', guard(async () => { await api(`/api/admin/events/${ev.id}`, 'PATCH', { allowNoEmail: $('ev-nomail').checked }); await load(); }));
+    // QR-Code mit dem Admin-Token im Header laden (nicht in der Adresse) und als lokales Bild anzeigen
+    // Nur neu laden, wenn Event oder Anmelde-Schluessel wechseln (der Auto-Refresh baut die Karte alle 10 s neu)
+    const qrKey = `${ev.id}:${ev.signupKey}`;
+    const showQr = (url) => {
+      if (!$('ev-qr')) return;
+      $('ev-qr').src = url;
+      $('ev-qr-dl').href = url;
+      $('ev-qr-dl').download = `anmeldung-${ev.name.replace(/[^w-]+/g, '_')}.png`;
+    };
+    if (qrCache.key === qrKey) showQr(qrCache.url);
+    else fetch(`/api/admin/events/${ev.id}/qrcode.png`, { headers: { 'x-admin-token': adminToken } }).then((r) => (r.ok ? r.blob() : null)).then((blob) => {
+      if (!blob) return;
+      if (qrCache.url) URL.revokeObjectURL(qrCache.url);
+      const url = URL.createObjectURL(blob);
+      qrCache = { key: qrKey, url };
+      showQr(url);
+    }).catch(() => {});
     const csvBtn = $('ev-csv');
     if (csvBtn) csvBtn.addEventListener('click', () => {
       const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;

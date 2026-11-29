@@ -66,6 +66,13 @@ Stunde und Gerät, 3 Boote pro Mail-Adresse und Event; eine Segelnummer nur einm
 (Liste unter dem Anmelde-Link); sie liegen in `data/signup.json`, nicht in den öffentlichen Regatta-Daten, und verschwinden mit dem Tracker.
 Ein Event lässt sich nur löschen, wenn es keine Boote und Wettfahrten mehr hat. Boote verschiebt man in der Boote-Liste über „Event“.
 
+**Ohne Mail-Adresse (Event-QR-Code):** Neben dem Anmelde-Link zeigt die Wettfahrtleitung einen QR-Code (als Bild speicherbar, z. B. zum
+Aushängen am Steg). Skipper scannen ihn mit dem Handy, das mit an Bord ist, und lassen das Mail-Feld leer: Der Tracker wird angelegt und
+„Tracker öffnen“ öffnet ihn direkt (Android mit App: in der App). Ohne Mail lässt sich der Link nicht erneut schicken – eine schon vergebene
+Segelnummer wird abgelehnt, und die Wettfahrtleitung kann den Link in der Übersicht kopieren („Link kopieren“). Rundmails erreichen diese
+Boote nicht. Der Haken „Anmeldung auch ohne Mail-Adresse erlauben“ (Standard an) schaltet das je Event ab; ohne eingerichteten
+Mailversand geht nur die Anmeldung ohne Mail.
+
 **Übersicht und Nachrichten:** Unter dem Anmelde-Link stehen alle Boote des Events (auch die von der Wettfahrtleitung eingetragenen) mit
 Steuermann, Klasse, Mail-Adresse, Anmeldezeit und ob der Tracker gerade sendet; „Link erneut senden“ schickt einem Boot seinen
 Tracker-Link noch einmal, „Liste als CSV“ lädt die Übersicht herunter. **Nachricht an alle Teilnehmer** schickt Betreff und Text an jede

@@ -202,3 +202,39 @@ test('Uebersicht: alle Boote des Events (auch ohne Mail), Link erneut senden, Ru
   // Andere Events bekommen nichts
   assert.ok(!sent.slice(n1).some((m) => m.to === 'skipper@example.ch'));
 });
+
+test('Anmeldung ohne Mail: Link direkt zurueck, Segelnummer einmal, abschaltbar, Rundmail/erneut senden ueberspringen', async () => {
+  const ev = regatta.createEvent({ name: 'QR-Cup' });
+  assert.strictEqual(signup.info(ev.signupKey).event.allowNoEmail, true);
+  const n0 = sent.length;
+  const r = await signup.signup(ev.signupKey, { email: '', sailNo: 'Q1', helm: 'Ida', classId: cls.id }, ctx({ ip: '8.8.8.1' }));
+  const tr = store.getTracker(r.trackerId);
+  assert.strictEqual(r.created, true);
+  assert.strictEqual(r.email, null);
+  assert.strictEqual(r.link, `https://regattazeit.ch/t/${tr.id}?token=${tr.token}`);
+  assert.strictEqual(sent.length, n0, 'keine Mail');
+  assert.strictEqual(regatta.state.boats[tr.id].eventId, ev.id);
+  // Gleiche Segelnummer nochmal ohne Mail: abgelehnt (kein zweiter Tracker)
+  await assert.rejects(signup.signup(ev.signupKey, { sailNo: 'q-1', classId: cls.id }, ctx({ ip: '8.8.8.1' })), (e) => e.status === 409);
+  // Geht auch, wenn der Mailversand nicht eingerichtet ist
+  signup.setMailer(null);
+  const r2 = await signup.signup(ev.signupKey, { sailNo: 'Q2', classId: cls.id }, ctx({ ip: '8.8.8.1' }));
+  assert.ok(r2.link);
+  signup.setMailer(testMailer);
+  // Uebersicht: ohne Mail angemeldet, Link fuer die Wettfahrtleitung
+  const ov = signup.overview(ev.id, { baseUrl: 'https://regattazeit.ch' });
+  const row = ov.find((x) => x.trackerId === tr.id);
+  assert.deepStrictEqual([row.email, row.selfSignup, row.mails, row.link], [null, true, 0, r.link]);
+  // Erneut senden geht nicht, Rundmail hat ohne Mail-Adressen keine Empfaenger
+  await assert.rejects(signup.resendLink(ev.id, tr.id, {}), (e) => e.status === 404);
+  await assert.rejects(signup.broadcast(ev.id, { subject: 'x', text: 'y' }, {}), (e) => e.status === 400);
+  // Mit Mail im selben Event: Rundmail erreicht nur diese Adresse
+  await signup.signup(ev.signupKey, { email: 'mit@x.ch', sailNo: 'Q3', classId: cls.id }, ctx({ ip: '8.8.8.2' }));
+  const n1 = sent.length;
+  const b = await signup.broadcast(ev.id, { subject: 'x', text: 'y' }, {});
+  assert.deepStrictEqual([b.recipients, sent.slice(n1).map((m) => m.to)], [1, ['mit@x.ch']]);
+  // Abgeschaltet: Mail ist Pflicht
+  regatta.updateEvent(ev.id, { allowNoEmail: false });
+  assert.strictEqual(signup.info(ev.signupKey).event.allowNoEmail, false);
+  await assert.rejects(signup.signup(ev.signupKey, { sailNo: 'Q4', classId: cls.id }, ctx({ ip: '8.8.8.3' })), (e) => e.status === 400 && /Mail-Adresse/.test(e.message));
+});

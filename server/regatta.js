@@ -279,7 +279,8 @@ const sameEvent = (race, boat) => ((race && race.eventId) || null) === ((boat &&
 function createEvent({ name } = {}) {
   const n = String(name || '').trim().slice(0, 80);
   if (!n) throw httpError(400, 'Name fehlt');
-  const ev = { id: genId(), name: n, signupKey: genKey(), signupOpen: true, createdAt: Date.now() };
+  // allowNoEmail: Anmeldung auch ohne Mail-Adresse (Event-QR-Code scannen, Tracker oeffnet sich direkt auf dem Handy)
+  const ev = { id: genId(), name: n, signupKey: genKey(), signupOpen: true, allowNoEmail: true, createdAt: Date.now() };
   state.events.push(ev);
   save();
   return ev;
@@ -290,6 +291,7 @@ function updateEvent(id, patch = {}) {
   if (!ev) throw httpError(404, 'Event unbekannt');
   if (patch.name != null) ev.name = String(patch.name).trim().slice(0, 80) || ev.name;
   if (patch.signupOpen != null) ev.signupOpen = patch.signupOpen === true || patch.signupOpen === 'true';
+  if (patch.allowNoEmail != null) ev.allowNoEmail = patch.allowNoEmail === true || patch.allowNoEmail === 'true';
   if (patch.newKey) ev.signupKey = genKey();          // alter Anmelde-Link gilt danach nicht mehr
   save();
   return ev;
