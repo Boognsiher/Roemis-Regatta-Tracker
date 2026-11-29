@@ -29,8 +29,16 @@ object Prefs {
             clearRegistration(e)                                    // Registrierung gehoert zum alten Boot
         }
         e.putString("serverUrl", link.serverUrl).putString("trackerId", link.trackerId).putString("token", link.token)
-            .remove("boatName").apply()
+            .remove("boatName").remove("eventKey").apply()
     }
+
+    /**
+     * (29.11.2026) Anmelde-Schluessel des Events, ueber das dieser Tracker angelegt wurde (null = per Tracker-Link eingerichtet).
+     * Derselbe Event-Link fragt dann nicht erneut "Fuer ein Event anmelden?" - Android liefert den urspruenglichen Link nach einem
+     * Neustart der App noch einmal aus (Geraetetest: nach dem Update erschien die Frage wieder, obwohl das Boot angemeldet war).
+     */
+    fun eventKey(c: Context): String? = sp(c).getString("eventKey", null)
+    fun setEventKey(c: Context, key: String) = sp(c).edit().putString("eventKey", key).apply()
 
     // ---- Boots-Registrierung (28.11.2026): Zwischenspeicher der Server-Angaben, damit die App sie auch ohne Netz anzeigt ----
 
@@ -65,7 +73,7 @@ object Prefs {
      * Geloescht wird erst in setLink() und nicht hier, weil ein noch laufender letzter Sendeversuch des Dienstes die Datei sonst neu schreiben koennte.
      */
     fun clearLink(c: Context) {
-        sp(c).edit().remove("serverUrl").remove("token").remove("boatName").putBoolean("running", false).apply()
+        sp(c).edit().remove("serverUrl").remove("token").remove("boatName").remove("eventKey").putBoolean("running", false).apply()
     }
 
     fun boatName(c: Context): String? = sp(c).getString("boatName", null)

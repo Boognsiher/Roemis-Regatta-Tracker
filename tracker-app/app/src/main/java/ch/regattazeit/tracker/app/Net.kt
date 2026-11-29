@@ -120,12 +120,12 @@ object Net {
     }
 
     /** POST /api/signup/<k>: Boot im Event anmelden (email leer = ohne Mail). Wirft NetError mit lesbarer Meldung. */
-    fun signupEvent(ev: EventLink, r: Registration, email: String): SignupResult {
+    fun signupEvent(ev: EventLink, r: Registration, email: String, consent: Boolean): SignupResult {
         val c = try { plain(ev.signupUrl, "POST") } catch (e: Exception) { throw NetError("Server nicht erreichbar") }
         try {
             c.doOutput = true
             c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            try { c.outputStream.use { it.write(signupJson(r, email).toByteArray(Charsets.UTF_8)) } } catch (e: Exception) { throw NetError("Server nicht erreichbar - Internet prüfen") }
+            try { c.outputStream.use { it.write(signupJson(r, email, consent).toByteArray(Charsets.UTF_8)) } } catch (e: Exception) { throw NetError("Server nicht erreichbar - Internet prüfen") }
             val code = try { c.responseCode } catch (e: Exception) { throw NetError("Server nicht erreichbar - Internet prüfen") }
             val body = c.body()
             if (code !in 200..299) throw NetError(errorTextSignup(code, body), code)

@@ -82,7 +82,7 @@ test('Selbst-Anmeldung: Tracker im Event, Link nur per Mail; gleiche Mail + Sege
   assert.ok(inf.classes.some((c) => c.id === cls.id));
 
   const t0 = Date.now();
-  const r = await signup.signup(ev.signupKey, { email: ' Skipper@Example.ch ', sailNo: 'SUI 7', helm: 'Bea', classId: cls.id }, ctx({ now: t0 }));
+  const r = await signup.signup(ev.signupKey, { consent: true, email: ' Skipper@Example.ch ', sailNo: 'SUI 7', helm: 'Bea', classId: cls.id }, ctx({ now: t0 }));
   assert.strictEqual(r.created, true);
   assert.strictEqual(r.email, 'skipper@example.ch');
   const tr = store.getTracker(r.trackerId);
@@ -95,17 +95,17 @@ test('Selbst-Anmeldung: Tracker im Event, Link nur per Mail; gleiche Mail + Sege
   assert.ok(m.text.includes('Anmelde-Cup'));
 
   // Gleich danach noch einmal: zu frueh
-  await assert.rejects(signup.signup(ev.signupKey, { email: 'skipper@example.ch', sailNo: 'sui7', helm: 'Bea', classId: cls.id }, ctx({ now: t0 + 1000 })), (e) => e.status === 429);
+  await assert.rejects(signup.signup(ev.signupKey, { consent: true, email: 'skipper@example.ch', sailNo: 'sui7', helm: 'Bea', classId: cls.id }, ctx({ now: t0 + 1000 })), (e) => e.status === 429);
   // Nach 3 min: kein neuer Tracker, gleicher Link
   const n = store.listTrackers().length;
-  const r2 = await signup.signup(ev.signupKey, { email: 'skipper@example.ch', sailNo: 'sui7', helm: 'Bea', classId: cls.id }, ctx({ now: t0 + 180000 }));
+  const r2 = await signup.signup(ev.signupKey, { consent: true, email: 'skipper@example.ch', sailNo: 'sui7', helm: 'Bea', classId: cls.id }, ctx({ now: t0 + 180000 }));
   assert.strictEqual(r2.created, false);
   assert.strictEqual(r2.trackerId, tr.id);
   assert.strictEqual(store.listTrackers().length, n);
   assert.ok(sent.at(-1).text.includes(`/t/${tr.id}?token=${tr.token}`));
 
   // Gleiche Segelnummer mit anderer Mail: abgelehnt
-  await assert.rejects(signup.signup(ev.signupKey, { email: 'anders@example.ch', sailNo: 'SUI-7', helm: '', classId: cls.id }, ctx()), (e) => e.status === 409);
+  await assert.rejects(signup.signup(ev.signupKey, { consent: true, email: 'anders@example.ch', sailNo: 'SUI-7', helm: '', classId: cls.id }, ctx()), (e) => e.status === 409);
   // Mail-Adressen nicht in den oeffentlichen Daten, aber fuer die Wettfahrtleitung
   assert.ok(!JSON.stringify(regatta.publicState()).includes('skipper@example.ch'));
   assert.strictEqual(signup.listForEvent(ev.id)[0].email, 'skipper@example.ch');
@@ -114,27 +114,27 @@ test('Selbst-Anmeldung: Tracker im Event, Link nur per Mail; gleiche Mail + Sege
 test('Selbst-Anmeldung: Eingaben pruefen, geschlossen, Mail-Fehler raeumt auf', async () => {
   const ev = regatta.createEvent({ name: 'Pruef-Cup' });
   const k = ev.signupKey;
-  await assert.rejects(signup.signup(k, { email: 'kein-mail', sailNo: '1', classId: cls.id }, ctx()), (e) => e.status === 400);
-  await assert.rejects(signup.signup(k, { email: 'a@b.ch', sailNo: '', classId: cls.id }, ctx()), (e) => e.status === 400);
-  await assert.rejects(signup.signup(k, { email: 'a@b.ch', sailNo: '1', classId: 'x' }, ctx()), (e) => e.status === 400);
+  await assert.rejects(signup.signup(k, { consent: true, email: 'kein-mail', sailNo: '1', classId: cls.id }, ctx()), (e) => e.status === 400);
+  await assert.rejects(signup.signup(k, { consent: true, email: 'a@b.ch', sailNo: '', classId: cls.id }, ctx()), (e) => e.status === 400);
+  await assert.rejects(signup.signup(k, { consent: true, email: 'a@b.ch', sailNo: '1', classId: 'x' }, ctx()), (e) => e.status === 400);
 
   const n = store.listTrackers().length;
   failNext = true;
-  await assert.rejects(signup.signup(k, { email: 'a@b.ch', sailNo: 'F1', classId: cls.id }, ctx()), (e) => e.status === 502);
+  await assert.rejects(signup.signup(k, { consent: true, email: 'a@b.ch', sailNo: 'F1', classId: cls.id }, ctx()), (e) => e.status === 502);
   assert.strictEqual(store.listTrackers().length, n, 'kein Tracker ohne verschickte Mail');
   assert.strictEqual(signup.listForEvent(ev.id).length, 0);
 
   regatta.updateEvent(ev.id, { signupOpen: false });
-  await assert.rejects(signup.signup(k, { email: 'a@b.ch', sailNo: 'F1', classId: cls.id }, ctx()), (e) => e.status === 403);
+  await assert.rejects(signup.signup(k, { consent: true, email: 'a@b.ch', sailNo: 'F1', classId: cls.id }, ctx()), (e) => e.status === 403);
   regatta.updateEvent(ev.id, { signupOpen: true, newKey: true });
-  await assert.rejects(signup.signup(k, { email: 'a@b.ch', sailNo: 'F1', classId: cls.id }, ctx()), (e) => e.status === 401, 'alter Link gilt nicht mehr');
+  await assert.rejects(signup.signup(k, { consent: true, email: 'a@b.ch', sailNo: 'F1', classId: cls.id }, ctx()), (e) => e.status === 401, 'alter Link gilt nicht mehr');
 
   signup.setMailer(null);
-  await assert.rejects(signup.signup(ev.signupKey, { email: 'a@b.ch', sailNo: 'F1', classId: cls.id }, ctx()), (e) => e.status === 503);
+  await assert.rejects(signup.signup(ev.signupKey, { consent: true, email: 'a@b.ch', sailNo: 'F1', classId: cls.id }, ctx()), (e) => e.status === 503);
   signup.setMailer(testMailer);
 
   // Geloeschter Tracker: Anmeldung (mit Mail-Adresse) verschwindet
-  const r = await signup.signup(ev.signupKey, { email: 'weg@b.ch', sailNo: 'W1', classId: cls.id }, ctx({ ip: '9.9.9.9' }));
+  const r = await signup.signup(ev.signupKey, { consent: true, email: 'weg@b.ch', sailNo: 'W1', classId: cls.id }, ctx({ ip: '9.9.9.9' }));
   store.deleteTracker(r.trackerId);
   assert.strictEqual(signup.listForEvent(ev.id).length, 0);
 });
@@ -142,17 +142,17 @@ test('Selbst-Anmeldung: Eingaben pruefen, geschlossen, Mail-Fehler raeumt auf', 
 test('Selbst-Anmeldung: hoechstens 60 Anmeldungen pro Stunde und Geraet', async () => {
   const ev = regatta.createEvent({ name: 'Flut-Cup' });
   for (let i = 0; i < 60; i += 1) {
-    await signup.signup(ev.signupKey, { email: `p${i}@x.ch`, sailNo: `X${i}`, classId: cls.id }, ctx({ ip: '5.5.5.5' }));
+    await signup.signup(ev.signupKey, { consent: true, email: `p${i}@x.ch`, sailNo: `X${i}`, classId: cls.id }, ctx({ ip: '5.5.5.5' }));
   }
-  await assert.rejects(signup.signup(ev.signupKey, { email: 'p99@x.ch', sailNo: 'X99', classId: cls.id }, ctx({ ip: '5.5.5.5' })), (e) => e.status === 429);
+  await assert.rejects(signup.signup(ev.signupKey, { consent: true, email: 'p99@x.ch', sailNo: 'X99', classId: cls.id }, ctx({ ip: '5.5.5.5' })), (e) => e.status === 429);
 });
 
 test('Uebersicht: alle Boote des Events (auch ohne Mail), Link erneut senden, Rundmail an alle einzeln', async () => {
   const ev = regatta.createEvent({ name: 'Rund-Cup' });
   const k = ev.signupKey;
-  const a = await signup.signup(k, { email: 'eins@x.ch', sailNo: 'R1', helm: 'Eva', classId: cls.id }, ctx({ ip: '7.7.7.1' }));
-  const b = await signup.signup(k, { email: 'eins@x.ch', sailNo: 'R2', helm: 'Eva', classId: cls.id }, ctx({ ip: '7.7.7.1' }));
-  const c = await signup.signup(k, { email: 'zwei@x.ch', sailNo: 'R3', helm: 'Max', classId: cls.id }, ctx({ ip: '7.7.7.2' }));
+  const a = await signup.signup(k, { consent: true, email: 'eins@x.ch', sailNo: 'R1', helm: 'Eva', classId: cls.id }, ctx({ ip: '7.7.7.1' }));
+  const b = await signup.signup(k, { consent: true, email: 'eins@x.ch', sailNo: 'R2', helm: 'Eva', classId: cls.id }, ctx({ ip: '7.7.7.1' }));
+  const c = await signup.signup(k, { consent: true, email: 'zwei@x.ch', sailNo: 'R3', helm: 'Max', classId: cls.id }, ctx({ ip: '7.7.7.2' }));
   // Von der Wettfahrtleitung eingetragen (ohne Mail)
   const manual = store.createTracker('Hand');
   regatta.registerBoat(manual.id, { sailNo: 'R0', helm: 'Hand', classId: cls.id }, { eventId: ev.id });
@@ -207,7 +207,7 @@ test('Anmeldung ohne Mail: Link direkt zurueck, Segelnummer einmal, abschaltbar,
   const ev = regatta.createEvent({ name: 'QR-Cup' });
   assert.strictEqual(signup.info(ev.signupKey).event.allowNoEmail, true);
   const n0 = sent.length;
-  const r = await signup.signup(ev.signupKey, { email: '', sailNo: 'Q1', helm: 'Ida', classId: cls.id }, ctx({ ip: '8.8.8.1' }));
+  const r = await signup.signup(ev.signupKey, { consent: true, email: '', sailNo: 'Q1', helm: 'Ida', classId: cls.id }, ctx({ ip: '8.8.8.1' }));
   const tr = store.getTracker(r.trackerId);
   assert.strictEqual(r.created, true);
   assert.strictEqual(r.email, null);
@@ -215,10 +215,10 @@ test('Anmeldung ohne Mail: Link direkt zurueck, Segelnummer einmal, abschaltbar,
   assert.strictEqual(sent.length, n0, 'keine Mail');
   assert.strictEqual(regatta.state.boats[tr.id].eventId, ev.id);
   // Gleiche Segelnummer nochmal ohne Mail: abgelehnt (kein zweiter Tracker)
-  await assert.rejects(signup.signup(ev.signupKey, { sailNo: 'q-1', classId: cls.id }, ctx({ ip: '8.8.8.1' })), (e) => e.status === 409);
+  await assert.rejects(signup.signup(ev.signupKey, { consent: true, sailNo: 'q-1', classId: cls.id }, ctx({ ip: '8.8.8.1' })), (e) => e.status === 409);
   // Geht auch, wenn der Mailversand nicht eingerichtet ist
   signup.setMailer(null);
-  const r2 = await signup.signup(ev.signupKey, { sailNo: 'Q2', classId: cls.id }, ctx({ ip: '8.8.8.1' }));
+  const r2 = await signup.signup(ev.signupKey, { consent: true, sailNo: 'Q2', classId: cls.id }, ctx({ ip: '8.8.8.1' }));
   assert.ok(r2.link);
   signup.setMailer(testMailer);
   // Uebersicht: ohne Mail angemeldet, Link fuer die Wettfahrtleitung
@@ -229,22 +229,22 @@ test('Anmeldung ohne Mail: Link direkt zurueck, Segelnummer einmal, abschaltbar,
   await assert.rejects(signup.resendLink(ev.id, tr.id, {}), (e) => e.status === 404);
   await assert.rejects(signup.broadcast(ev.id, { subject: 'x', text: 'y' }, {}), (e) => e.status === 400);
   // Mit Mail im selben Event: Rundmail erreicht nur diese Adresse
-  await signup.signup(ev.signupKey, { email: 'mit@x.ch', sailNo: 'Q3', classId: cls.id }, ctx({ ip: '8.8.8.2' }));
+  await signup.signup(ev.signupKey, { consent: true, email: 'mit@x.ch', sailNo: 'Q3', classId: cls.id }, ctx({ ip: '8.8.8.2' }));
   const n1 = sent.length;
   const b = await signup.broadcast(ev.id, { subject: 'x', text: 'y' }, {});
   assert.deepStrictEqual([b.recipients, sent.slice(n1).map((m) => m.to)], [1, ['mit@x.ch']]);
   // Abgeschaltet: Mail ist Pflicht
   regatta.updateEvent(ev.id, { allowNoEmail: false });
   assert.strictEqual(signup.info(ev.signupKey).event.allowNoEmail, false);
-  await assert.rejects(signup.signup(ev.signupKey, { sailNo: 'Q4', classId: cls.id }, ctx({ ip: '8.8.8.3' })), (e) => e.status === 400 && /Mail-Adresse/.test(e.message));
+  await assert.rejects(signup.signup(ev.signupKey, { consent: true, sailNo: 'Q4', classId: cls.id }, ctx({ ip: '8.8.8.3' })), (e) => e.status === 400 && /Mail-Adresse/.test(e.message));
   // Mit Mail-Pflicht kommt der Link nur per Mail, nie in der Antwort
-  const pf = await signup.signup(ev.signupKey, { email: 'pflicht@x.ch', sailNo: 'Q5', classId: cls.id }, ctx({ ip: '8.8.8.3' }));
+  const pf = await signup.signup(ev.signupKey, { consent: true, email: 'pflicht@x.ch', sailNo: 'Q5', classId: cls.id }, ctx({ ip: '8.8.8.3' }));
   assert.strictEqual(pf.link, undefined);
   // Ohne Mail-Pflicht: neue Anmeldung mit Mail gibt den Link auch direkt zurueck, das erneute Anfordern nie
   regatta.updateEvent(ev.id, { allowNoEmail: true });
-  const both = await signup.signup(ev.signupKey, { email: 'beides@x.ch', sailNo: 'Q6', classId: cls.id }, ctx({ ip: '8.8.8.4', now: Date.now() }));
+  const both = await signup.signup(ev.signupKey, { consent: true, email: 'beides@x.ch', sailNo: 'Q6', classId: cls.id }, ctx({ ip: '8.8.8.4', now: Date.now() }));
   assert.ok(both.link && both.link.includes(`/t/${both.trackerId}?token=`));
-  const again = await signup.signup(ev.signupKey, { email: 'beides@x.ch', sailNo: 'Q6', classId: cls.id }, ctx({ ip: '8.8.8.4', now: Date.now() + 180000 }));
+  const again = await signup.signup(ev.signupKey, { consent: true, email: 'beides@x.ch', sailNo: 'Q6', classId: cls.id }, ctx({ ip: '8.8.8.4', now: Date.now() + 180000 }));
   assert.strictEqual(again.resent, true);
   assert.strictEqual(again.link, undefined);
 });

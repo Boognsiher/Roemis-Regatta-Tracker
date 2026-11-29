@@ -43,8 +43,9 @@
     e.preventDefault();
     const msg = $('msg');
     msg.style.display = 'none';
-    const body = { email: $('email').value.trim(), sailNo: $('sail').value.trim(), helm: $('helm').value.trim(), classId: $('cls').value };
+    const body = { email: $('email').value.trim(), sailNo: $('sail').value.trim(), helm: $('helm').value.trim(), classId: $('cls').value, consent: $('consent').checked };
     if ((!body.email && !allowNoEmail) || !body.sailNo || !body.classId) { msg.textContent = `Bitte ${allowNoEmail ? '' : 'Mail-Adresse, '}Segelnummer und Klasse angeben.`; msg.style.display = 'block'; return; }
+    if (!body.consent) { msg.textContent = 'Bitte der Datenschutzerklärung zustimmen (Häkchen).'; msg.style.display = 'block'; return; }
     $('send').disabled = true;
     $('send').textContent = 'Wird gesendet …';
     try {

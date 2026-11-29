@@ -24,10 +24,13 @@
       <div class="field"><label for="cls-q">Klasse suchen</label><input type="search" id="cls-q" placeholder="z. B. ilca 7, optimist, j70" autocomplete="off" />
         <span id="cls-hint" class="hint"></span></div>
       <div class="field"><label for="cls">Klasse</label><select id="cls"></select></div>
+      <label class="consent" style="display:flex;gap:0.5rem;align-items:flex-start;margin:0.6rem 0"><input type="checkbox" id="consent" style="width:auto;margin-top:0.2rem" />
+        <span>Ich habe die <a href="/impressum.html#datenschutz" target="_blank" rel="noopener">Datenschutzerklärung</a> gelesen und bin einverstanden, dass die Positionen meines Trackers während des Events gespeichert und auf der Live-Karte und in den Ergebnissen angezeigt werden.</span></label>
       <button type="submit" id="send">Anmelden</button>
       <p id="msg" class="error-msg" style="display:none"></p>
-      <p class="hint" style="margin-top:0.8rem">Gespeichert werden Segelnummer, Name, Klasse und (falls angegeben) die Mail-Adresse für die Wertung dieses Events.
-        Die Mail-Adresse sieht nur die Wettfahrtleitung.</p>
+      <p class="hint" style="margin-top:0.8rem">Gespeichert werden Segelnummer, Name, Klasse, (falls angegeben) die Mail-Adresse und die GPS-Positionen
+        für die Wertung dieses Events. Die Mail-Adresse sieht nur die Wettfahrtleitung. 3 Monate nach dem Event werden Tracker und Mail-Adressen gelöscht;
+        die Ergebnisse und die Spuren der Wettfahrten ohne Namen bleiben. <a href="/impressum.html#datenschutz">Datenschutz</a> · <a href="/impressum.html">Impressum</a></p>
     </form>
 
     <div id="done" class="card" style="display:none">

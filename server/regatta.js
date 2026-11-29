@@ -5,6 +5,7 @@
  * Persistenz wie im Rest der App: eine JSON-Datei, atomar geschrieben.
  */
 
+const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { customAlphabet } = require('nanoid');
@@ -16,6 +17,9 @@ const quality = require('./quality');
 const handicap = require('./handicap');
 
 const FILE = path.join(store.DATA_DIR, 'regatta.json');
+// Anonymisierte Spuren geloeschter Events (je Wettfahrt eine Datei, damit regatta.json klein bleibt)
+const ARCHIVE_DIR = path.join(store.DATA_DIR, 'archive');
+const archiveFile = (raceId) => path.join(ARCHIVE_DIR, `${String(raceId).replace(/[^a-z0-9]/gi, '')}.json`);
 const genId = customAlphabet('23456789abcdefghjkmnpqrstuvwxyz', 6);
 
 const STATUS_CODES = ['DNS', 'DNF', 'DSQ', 'OCS', 'RET', 'DNC'];
@@ -276,11 +280,32 @@ const eventById = (id) => (id ? state.events.find((e) => e.id === id) || null : 
 /** Gehoert das Boot zum Event der Wettfahrt? (beide ohne Event zaehlt auch) */
 const sameEvent = (race, boat) => ((race && race.eventId) || null) === ((boat && boat.eventId) || null);
 
-function createEvent({ name } = {}) {
+/** Datum 'YYYY-MM-DD' pruefen; leer -> null. */
+function parseDay(v, label) {
+  if (v === undefined || v === null || v === '') return null;
+  const s = String(v).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(`${s}T00:00:00Z`))) throw httpError(400, `${label} ungueltig (JJJJ-MM-TT)`);
+  return s;
+}
+
+/**
+ * (29.11.2026, Datenschutz) Ab wann die Daten eines Events geloescht werden: RETENTION_DAYS (Standard 90) nach dem Ende des Enddatums.
+ * Ohne Enddatum: nie automatisch (die Wettfahrtleitung sieht dann einen Hinweis). Siehe server/retention.js.
+ */
+const RETENTION_DAYS = Math.max(1, parseInt(process.env.PRIVACY_RETENTION_DAYS || '90', 10) || 90);
+function purgeAt(ev) {
+  if (!ev || !ev.endDate) return null;
+  return Date.parse(`${ev.endDate}T23:59:59Z`) + RETENTION_DAYS * 86400000;
+}
+
+function createEvent({ name, startDate, endDate } = {}) {
   const n = String(name || '').trim().slice(0, 80);
   if (!n) throw httpError(400, 'Name fehlt');
+  const sd = parseDay(startDate, 'Startdatum');
+  const ed = parseDay(endDate, 'Enddatum');
+  if (sd && ed && ed < sd) throw httpError(400, 'Enddatum liegt vor dem Startdatum');
   // allowNoEmail: Anmeldung auch ohne Mail-Adresse (Event-QR-Code scannen, Tracker oeffnet sich direkt auf dem Handy)
-  const ev = { id: genId(), name: n, signupKey: genKey(), signupOpen: true, allowNoEmail: true, createdAt: Date.now() };
+  const ev = { id: genId(), name: n, signupKey: genKey(), signupOpen: true, allowNoEmail: true, startDate: sd, endDate: ed, createdAt: Date.now() };
   state.events.push(ev);
   save();
   return ev;
@@ -290,6 +315,14 @@ function updateEvent(id, patch = {}) {
   const ev = eventById(id);
   if (!ev) throw httpError(404, 'Event unbekannt');
   if (patch.name != null) ev.name = String(patch.name).trim().slice(0, 80) || ev.name;
+  if (patch.startDate !== undefined || patch.endDate !== undefined) {
+    const sd = patch.startDate !== undefined ? parseDay(patch.startDate, 'Startdatum') : ev.startDate || null;
+    const ed = patch.endDate !== undefined ? parseDay(patch.endDate, 'Enddatum') : ev.endDate || null;
+    if (sd && ed && ed < sd) throw httpError(400, 'Enddatum liegt vor dem Startdatum');
+    if (ev.purgedAt) throw httpError(409, 'Die Daten dieses Events wurden bereits geloescht');
+    ev.startDate = sd;
+    ev.endDate = ed;
+  }
   if (patch.signupOpen != null) ev.signupOpen = patch.signupOpen === true || patch.signupOpen === 'true';
   if (patch.allowNoEmail != null) ev.allowNoEmail = patch.allowNoEmail === true || patch.allowNoEmail === 'true';
   if (patch.newKey) ev.signupKey = genKey();          // alter Anmelde-Link gilt danach nicht mehr
@@ -313,6 +346,71 @@ function deleteEvent(id) {
   if (races || boats) throw httpError(409, `Event hat noch ${races} Wettfahrt(en) und ${boats} Boot(e) - zuerst loeschen oder verschieben`);
   state.events = state.events.filter((e) => e.id !== id);
   save();
+}
+
+/**
+ * Loeschfrist eines Events erreicht (server/retention.js): Ergebnisse jeder Wettfahrt dauerhaft speichern (Rang, Segelnummer, Name, Klasse,
+ * Zeiten), dann alle Tracker des Events samt Spuren loeschen und die Registrierungen entfernen. Liefert die geloeschten Tracker-IDs.
+ * Die Wettfahrten bleiben (mit gespeichertem Ergebnis), das Event bleibt mit purgedAt bestehen.
+ */
+const ANON_COLORS = ['#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4', '#42d4f4', '#f032e6', '#bfef45', '#469990', '#9a6324', '#800000', '#000075'];
+
+/**
+ * Anonymisierte Spuren einer Wettfahrt (Datenschutz-Variante "ohne Namen, nur Wettfahrtzeit"): je Boot nur die Positionen vom Start
+ * seiner Klasse bis 1 min nach dem Zieldurchgang (ohne Ziel: Zielschluss) - kein Hafen, keine An- und Heimfahrt. Nur Zeit, Ort, Tempo.
+ * Beschriftung "<Klasse> <n>", Reihenfolge und Nummern zufaellig (nicht nach Rang), kein Bezug zu Tracker, Segelnummer, Name oder Mail.
+ * Achtung: Ueber die (mit Namen) veroeffentlichten Ergebnisse bleibt eine Spur zuordenbar - pseudonym, nicht anonym (Datenschutzerklaerung).
+ */
+function anonymousTracks(race, results, max = 3000) {
+  const finish = new Map(results.entries.map((e) => [e.trackerId, e.finishTs || null]));
+  const tracks = [];
+  for (const b of roster(race)) {
+    const start = classStart(race, b.classId) ?? race.startTs;
+    if (start == null) continue;
+    const end = finish.get(b.trackerId) ? finish.get(b.trackerId) + 60000 : classCutoffTs(race, start);
+    const pts = timing.normalizeFixes(store.readHistoryCached(b.trackerId).filter((f) => f.ts >= start && f.ts <= end));
+    if (!pts.length) continue;
+    const step = Math.max(1, Math.ceil(pts.length / max));
+    tracks.push({ classId: b.classId, className: b.className, startTs: start,
+      points: pts.filter((_, i) => i % step === 0 || i === pts.length - 1).map((f) => ({ ts: f.ts, lat: f.lat, lon: f.lon, speed: f.speed ?? null })) });
+  }
+  for (let i = tracks.length - 1; i > 0; i -= 1) { const j = crypto.randomInt(i + 1); [tracks[i], tracks[j]] = [tracks[j], tracks[i]]; }
+  const perClass = {};
+  return tracks.map((t, i) => ({ ...t, label: `${t.className} ${(perClass[t.classId] = (perClass[t.classId] || 0) + 1)}`, color: ANON_COLORS[i % ANON_COLORS.length] }));
+}
+
+/** Tracker-IDs in gespeicherten Ergebnissen durch neutrale ersetzen (kein Bezug mehr zu den anonymen Spuren oder alten Links). */
+function scrubIds(obj, ids) {
+  let s = JSON.stringify(obj);
+  ids.forEach((id, i) => { s = s.split(id).join(`x${i + 1}`); });
+  return JSON.parse(s);
+}
+
+function purgeEvent(id, now = Date.now()) {
+  const ev = eventById(id);
+  if (!ev) throw httpError(404, 'Event unbekannt');
+  const ids = Object.entries(state.boats).filter(([, b]) => b.eventId === id).map(([t]) => t);
+  for (const race of state.races.filter((r) => r.eventId === id && !r.archive)) {
+    const results = computeResults(race, now);
+    let stats = null;
+    try { stats = raceStats(race.id, now); } catch (e) { stats = null; }
+    const tracks = anonymousTracks(race, results);
+    if (tracks.length) {
+      fs.mkdirSync(ARCHIVE_DIR, { recursive: true });
+      store.saveJsonAtomic(archiveFile(race.id), { raceId: race.id, at: now, tracks });
+    }
+    race.archive = { at: now, results: scrubIds(results, ids), stats: stats && scrubIds(stats, ids), tracks: tracks.length };
+    liveCache.delete(race.id);
+  }
+  const trackerIds = Object.entries(state.boats).filter(([, b]) => b.eventId === id).map(([t]) => t);
+  for (const t of trackerIds) {
+    store.deleteTracker(t);
+    delete state.boats[t];
+  }
+  ev.purgedAt = now;
+  ev.signupOpen = false;
+  save();
+  return trackerIds;
 }
 
 /**
@@ -701,7 +799,7 @@ function refreshEnds(race, meta, now = Date.now()) {
  */
 function tickAuto(now = Date.now()) {
   for (const race of state.races) {
-    if (!race.auto || race.official || !race.line) continue;
+    if (!race.auto || race.official || !race.line || race.archive) continue;
     if (now > (race.autoFrom || 0) + 24 * 3600000) continue;
     const cls = state.classes.filter((c) => raceBoats(race).some((b) => b.classId === c.id));
     if (cls.length && cls.every((c) => (race.classEnds || {})[c.id])) continue;
@@ -761,6 +859,7 @@ function deleteRace(id) {
   const race = getRace(id);
   assertEditable(race);
   state.races = state.races.filter((r) => r.id !== id);
+  try { fs.unlinkSync(archiveFile(id)); } catch (e) { /* keine anonymisierten Spuren */ }
   save();
 }
 
@@ -874,6 +973,8 @@ function windowFixes(fixes, race, start = race.startTs) {
 }
 
 function computeResults(race, now = Date.now()) {
+  // Nach der Loeschfrist sind Spuren und Tracker weg: dann gilt das beim Loeschen gespeicherte Ergebnis (bleibt dauerhaft sichtbar)
+  if (race.archive) return clone(race.archive.results);
   refreshAuto(race, now);
   const hc = handicap.describe(race.handicap);
   const base = {
@@ -1031,7 +1132,7 @@ function publicState() {
     activeCourseId: state.activeCourseId,
     liveCourseId: state.liveCourseId || null,
     // Events oeffentlich nur mit Name (der Anmelde-Schluessel bleibt bei der Wettfahrtleitung)
-    events: state.events.map((e) => ({ id: e.id, name: e.name, createdAt: e.createdAt })),
+    events: state.events.map((e) => ({ id: e.id, name: e.name, startDate: e.startDate || null, endDate: e.endDate || null, createdAt: e.createdAt })),
     liveCourse: (() => { const c = courseById(state.liveCourseId); return c ? { id: c.id, name: c.name, line: c.line || null, finishLine: c.finishLine || null, marks: (c.course && c.course.marks) || [] } : null; })(),
     races: state.races.map((r) => ({
       id: r.id, name: r.name, eventId: r.eventId || null, courseId: r.courseId || null, courseName: r.courseName || null, laps: r.laps, minLapSeconds: r.minLapSeconds, cutoffMinutes: r.cutoffMinutes || 180,
@@ -1125,6 +1226,15 @@ function computeLive(race, now = Date.now()) {
  */
 function raceView(id, { max = 3000, now = Date.now() } = {}) {
   const race = getRace(id);
+  if (race.archive) {
+    // Nach der Loeschfrist: nur noch die anonymisierten Spuren ("Soling 1", "Soling 2" ...), ohne Segelnummer und Name
+    const tracks = race.archive.tracks ? (store.loadJson(archiveFile(race.id), {}).tracks || []) : [];
+    const boats = tracks.map((t, i) => ({ trackerId: `anon${i + 1}`, name: t.label, color: t.color, sailNo: '', helm: '', className: t.className, startTs: t.startTs, points: t.points, anonymous: true }));
+    const all = boats.flatMap((b) => [b.points[0].ts, b.points[b.points.length - 1].ts]);
+    return { race: { id: race.id, name: race.name, startTs: race.startTs, official: race.official, running: false, auto: !!race.auto, lapMode: race.lapMode || 'bounce', laps: race.laps, classes: [], archived: race.archive.at, anonymous: true },
+      course: { line: race.line || null, finishLine: race.finishLine || null, marks: (race.course && race.course.marks) || [], radiusM: null },
+      window: all.length ? { from: Math.min(...all), to: Math.max(...all) } : null, boats };
+  }
   refreshAuto(race, now);
   const cutoffMs = (race.cutoffMinutes || 180) * 60000;
   const out = {
@@ -1159,6 +1269,7 @@ function raceView(id, { max = 3000, now = Date.now() } = {}) {
  */
 function raceStats(id, now = Date.now()) {
   const race = getRace(id);
+  if (race.archive) return clone(race.archive.stats || { race: { id: race.id, name: race.name, startTs: race.startTs }, awards: [], boats: [], quality: {} });
   const res = computeResults(race, now);
   const out = { race: { id: race.id, name: race.name, startTs: race.startTs, handicap: res.race.handicap }, awards: [], boats: [], quality: {} };
   if (race.startTs == null) return out;
@@ -1206,8 +1317,12 @@ function raceStats(id, now = Date.now()) {
 }
 
 /** Live-Rangliste zu einem beliebigen Zeitpunkt (Zeitleiste einer beendeten oder laufenden Wettfahrt); nicht gecacht. */
+/** Live-Ansicht einer archivierten Wettfahrt (Spuren geloescht): keine Boote, nur der Hinweis. */
+const archivedLive = (race) => ({ race: { id: race.id, name: race.name, startTs: race.startTs, official: race.official, running: false, auto: !!race.auto, classes: [], archived: race.archive.at }, updatedAt: race.archive.at, elapsedSec: null, needsCourse: false, marks: [], entries: [], leaderId: null, foremostId: null });
+
 function getLiveAt(id, at) {
   const race = getRace(id);
+  if (race.archive) return archivedLive(race);
   if (!Number.isFinite(at)) throw httpError(400, 'at ungueltig');
   refreshAuto(race, at);
   if (race.startTs == null || at < race.startTs) {
@@ -1219,6 +1334,7 @@ function getLiveAt(id, at) {
 /** Wie computeLive, aber hoechstens alle LIVE_TTL_MS neu berechnet (viele Zuschauer, gleiche Daten). */
 function getLive(id, now = Date.now()) {
   const race = getRace(id);
+  if (race.archive) return archivedLive(race);
   if (race.auto) {
     const c0 = liveCache.get(id);
     if (c0 && now - c0.at < LIVE_TTL_MS) return c0.data;
@@ -1312,7 +1428,7 @@ module.exports = {
   listCourses, createCourse, exportCourse, importCourse, updateCourse, activateCourse, deleteCourse, courseById, activeCourse,
   exportSelection, computeLive, getLive, getLiveAt, raceView, raceStats, isRunning, runningRaces,
   flush, state, STATUS_CODES, httpError, publicState,
-  createEvent, updateEvent, deleteEvent, eventById, eventByKey, trackerStop,
+  createEvent, updateEvent, deleteEvent, eventById, eventByKey, trackerStop, purgeEvent, purgeAt, RETENTION_DAYS,
   setCourse, setFinishLine, setLiveCourse, resolveFinishLine, applyGeometry, raceEnd, windowFixes,
   addClass, importClasses, setClassYardstick, deleteClass, mergeClasses, registerBoat, unregisterBoat, setLine,
   getRace, tickAuto, createRace, updateRace, deleteRace, startRace, clearStart, setOverride, setOfficial,

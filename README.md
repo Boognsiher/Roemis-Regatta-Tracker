@@ -78,6 +78,16 @@ die Tracker des Events bei ihrer nächsten Positionsmeldung die Anweisung zum St
 und zeigen den Grund. Es stoppen nur Tracker, die vor dem Stopp gestartet wurden: Wer danach neu START drückt (z. B. am nächsten Regattatag),
 sendet normal. Ältere App-Versionen und LoRa-Tracker ignorieren den Stopp. „Stopp aufheben“ nimmt ihn zurück.
 
+**Datenschutz:** Impressum und Datenschutzerklärung stehen unter `/impressum.html` (verlinkt auf allen öffentlichen Seiten und in der App).
+Die Anmeldung (Webseite und App) verlangt ein Häkchen zur Zustimmung. Jedes Event hat ein Start- und ein Enddatum; **90 Tage nach dem Enddatum**
+löscht der Server automatisch alle Tracker des Events samt Positionen und die Anmeldungen mit Mail-Adressen (stündliche Prüfung, Eintrag im Log).
+Vorher speichert er die Ergebnisse jeder Wettfahrt dauerhaft (Rang, Segelnummer, Name, Klasse, Zeiten) und die Spuren **ohne Namen**: je Boot
+nur Start bis 1 min nach dem Ziel, beschriftet „<Klasse> <Zufallsnummer>“, nur Zeit/Ort/Tempo (`data/archive/<Wettfahrt>.json`). Die
+Wiedergabe auf der Live-Karte zeigt danach diese anonymen Spuren. Achtung: über die Ergebnisse mit Namen bleibt eine Spur zuordenbar
+(pseudonym, nicht anonym) - so steht es auch in der Datenschutzerklärung. Ohne Enddatum wird nichts automatisch gelöscht (die Event-Karte warnt). Boote und Wettfahrten ohne Event
+löscht die Wettfahrtleitung von Hand. Frist: `PRIVACY_RETENTION_DAYS` (dann auch die Datenschutzerklärung anpassen). Die Kartenbibliothek
+Leaflet liegt unter `public/vendor/` (keine Anfragen an cdnjs); Kartenbilder kommen weiter von OpenStreetMap.
+
 **Übersicht und Nachrichten:** Unter dem Anmelde-Link stehen alle Boote des Events (auch die von der Wettfahrtleitung eingetragenen) mit
 Steuermann, Klasse, Mail-Adresse, Anmeldezeit und ob der Tracker gerade sendet; „Link erneut senden“ schickt einem Boot seinen
 Tracker-Link noch einmal, „Liste als CSV“ lädt die Übersicht herunter. **Nachricht an alle Teilnehmer** schickt Betreff und Text an jede
@@ -438,6 +448,7 @@ Alles andere (Schreiben, die Admin-Verwaltung mit den Tracker-Tokens, Gateway) a
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` | - | Mailversand fuer die Selbst-Anmeldung (siehe „Events und Selbst-Anmeldung“) |
 | `MAIL_FROM`, `MAIL_REPLY_TO` | - | Absender bzw. Antwortadresse der Anmelde-Mails |
 | `PUBLIC_URL` | `https://REGATTA_DOMAIN` | Adresse in den Links der Anmelde-Mails |
+| `PRIVACY_RETENTION_DAYS` | `90` | Tage nach dem Enddatum eines Events bis zur automatischen Löschung von Spuren, Trackern und Mail-Adressen |
 
 ## Hardware: Logger mit Hotspot-Upload (Start-Variante)
 

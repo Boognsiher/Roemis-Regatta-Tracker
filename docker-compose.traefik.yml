@@ -20,6 +20,7 @@ services:
       MAIL_FROM: ${MAIL_FROM:-}
       MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
       PUBLIC_URL: ${PUBLIC_URL:-}
+      PRIVACY_RETENTION_DAYS: ${PRIVACY_RETENTION_DAYS:-90}
     labels:
       - traefik.enable=true
       - "traefik.http.routers.regatta.rule=Host(`${REGATTA_DOMAIN:?Bitte REGATTA_DOMAIN in der .env setzen}`)"

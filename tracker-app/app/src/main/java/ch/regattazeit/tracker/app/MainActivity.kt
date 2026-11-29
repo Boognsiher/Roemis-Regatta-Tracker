@@ -18,6 +18,7 @@ import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.Spinner
 import android.widget.TextView
@@ -81,6 +82,8 @@ class MainActivity : Activity() {
     private lateinit var etEmail: EditText
     private lateinit var tvRegTitle: TextView
     private lateinit var tvRegIntro: TextView
+    private lateinit var cbConsent: CheckBox
+    private lateinit var tvPrivacy: TextView
 
     private val tick = object : Runnable {
         override fun run() {
@@ -126,6 +129,12 @@ class MainActivity : Activity() {
         etEmail = findViewById(R.id.etEmail)
         tvRegTitle = findViewById(R.id.tvRegTitle)
         tvRegIntro = findViewById(R.id.tvRegIntro)
+        cbConsent = findViewById(R.id.cbConsent)
+        tvPrivacy = findViewById(R.id.tvPrivacy)
+        tvPrivacy.setOnClickListener {
+            val url = pendingEvent?.privacyUrl ?: "https://regattazeit.ch/impressum.html#datenschutz"
+            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) { Toast.makeText(this, url, Toast.LENGTH_LONG).show() }
+        }
         etClassQuery = findViewById(R.id.etClassQuery)
         tvClassHint = findViewById(R.id.tvClassHint)
         etClassQuery.addTextChangedListener(object : TextWatcher {
@@ -166,6 +175,8 @@ class MainActivity : Activity() {
      */
     private fun handleLinkIntent(intent: Intent?) {
         if (intent?.action != Intent.ACTION_VIEW) return
+        // Aus der Liste der letzten Apps geoeffnet: das ist der alte Link, kein neues Antippen - nicht noch einmal auswerten
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val text = intent.dataString ?: return
         intent.data = null                                     // nicht erneut auswerten (Drehen, Zurueckkehren)
         EventLink.parse(text)?.let { openEvent(it); return }
@@ -249,6 +260,10 @@ class MainActivity : Activity() {
     private fun openEvent(ev: EventLink) {
         val current = Prefs.link(this)
         if (current == null) { startEvent(ev); return }
+        if (Prefs.eventKey(this) == ev.key) {
+            Toast.makeText(this, "Für dieses Event ist auf diesem Handy schon ein Boot angemeldet (${Prefs.boatName(this) ?: current.trackerId}). Für ein weiteres Boot: „Anderen Link einrichten“ und den Code nochmals scannen.", Toast.LENGTH_LONG).show()
+            return
+        }
         AlertDialog.Builder(this)
             .setTitle("Für ein Event anmelden?")
             .setMessage("Die App ist schon mit \"${Prefs.boatName(this) ?: current.trackerId}\" verbunden." +
@@ -273,6 +288,7 @@ class MainActivity : Activity() {
         etSail.setText("")
         etHelm.setText("")
         etEmail.setText("")
+        cbConsent.isChecked = false
         etClassQuery.setText("")
         setClassChoices(null)
         tvRegMsg.text = ""
@@ -327,12 +343,13 @@ class MainActivity : Activity() {
         val email = if (info.mailReady) etEmail.text.toString().trim() else ""
         if (email.isEmpty() && !info.allowNoEmail) { tvRegMsg.text = "Für dieses Event ist eine Mail-Adresse nötig"; return }
         if (email.isNotEmpty() && !looksLikeEmail(email)) { tvRegMsg.text = "Bitte eine gültige Mail-Adresse eingeben (oder das Feld leer lassen)"; return }
+        if (!cbConsent.isChecked) { tvRegMsg.text = "Bitte der Datenschutzerklärung zustimmen (Häkchen)"; return }
         val r = Registration.of(etSail.text.toString(), etHelm.text.toString(), classId!!)
         regBusy = true
         tvRegMsg.text = ""
         render()
         thread {
-            val result = try { Result.success(Net.signupEvent(ev, r, email)) } catch (e: Exception) { Result.failure(e) }
+            val result = try { Result.success(Net.signupEvent(ev, r, email, cbConsent.isChecked)) } catch (e: Exception) { Result.failure(e) }
             runOnUiThread {
                 regBusy = false
                 if (pendingEvent != ev) return@runOnUiThread
@@ -353,6 +370,7 @@ class MainActivity : Activity() {
                         pendingEvent = null
                         eventInfo = null
                         Prefs.setLink(this, link)
+                        Prefs.setEventKey(this, ev.key)
                         Prefs.setRegistration(this, r, summary)
                         Prefs.setRegistrationSkipped(this, false)
                         Prefs.setBoatName(this, "${r.sailNo} ${r.helm}".trim())
@@ -549,10 +567,14 @@ class MainActivity : Activity() {
                 (if (info != null && info.mailReady) (if (info.allowNoEmail) " Mit Mail-Adresse kommt der Link zusätzlich per Mail (und Infos der Wettfahrtleitung erreichen dich)." else " Für dieses Event ist eine Mail-Adresse nötig; der Tracker-Link kommt per Mail.") else "")
             etEmail.visibility = if (info != null && info.mailReady) View.VISIBLE else View.GONE
             etEmail.hint = if (info != null && !info.allowNoEmail) "Mail-Adresse" else "Mail-Adresse (freiwillig)"
+            cbConsent.visibility = View.VISIBLE
+            tvPrivacy.visibility = View.VISIBLE
         } else {
             tvRegTitle.text = "Schritt 2 von 2: Boot registrieren"
             tvRegIntro.text = "Nur registrierte Boote kommen in die Wertung. Die Angaben lassen sich später ändern."
             etEmail.visibility = View.GONE
+            cbConsent.visibility = View.GONE
+            tvPrivacy.visibility = View.GONE
         }
         btnRegSave.text = when {
             regBusy -> "Bitte warten …"
