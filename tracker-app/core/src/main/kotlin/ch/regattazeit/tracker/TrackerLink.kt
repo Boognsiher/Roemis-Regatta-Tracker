@@ -25,13 +25,6 @@ data class TrackerLink(val serverUrl: String, val trackerId: String, val token: 
             return TrackerLink("$scheme://$host", id, token)
         }
 
-        private fun queryParam(query: String, name: String): String? {
-            for (part in query.split('&')) {
-                val i = part.indexOf('=')
-                if (i > 0 && part.substring(0, i) == name) return java.net.URLDecoder.decode(part.substring(i + 1), "UTF-8")
-            }
-            return null
-        }
     }
 
     /** Adresse zum Senden mehrerer Positionen (Server: POST /api/trackers/:id/positions, Header Authorization: Bearer <token>). */

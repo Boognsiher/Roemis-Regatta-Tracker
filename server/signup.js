@@ -22,7 +22,9 @@ const EMAIL_RE = /^[^\s@<>"'(),;:]+@[^\s@<>"'(),;:]+\.[a-z]{2,}$/i;
 const RESEND_MS = 2 * 60000;          // denselben Link fruehestens nach 2 min noch einmal schicken
 const MAX_PER_EMAIL = 3;              // Boote je Mail-Adresse und Event
 const MAX_PER_EVENT = 500;
-const MAX_MAILS_PER_IP_HOUR = 10;     // Schutz gegen Missbrauch als Mail-Schleuder (wer den Anmelde-Link hat)
+// Schutz gegen Missbrauch (Mail-Schleuder, Massen-Anlage) durch jemanden mit dem Anmelde-Link. Bewusst grosszuegig: am Steg melden sich oft
+// viele Boote ueber dasselbe Vereins-WLAN (eine IP) an.
+const MAX_MAILS_PER_IP_HOUR = 60;
 
 let mailer = null;
 const setMailer = (m) => { mailer = m || null; };
@@ -149,7 +151,10 @@ async function signup(key, body = {}, ctx = {}) {
   if (created) data.entries.push({ trackerId: tracker.id, eventId: ev.id, email, sailNo, at: now, lastMailAt: now, mails: 1 });
   else Object.assign(entry, { sailNo, lastMailAt: now, mails: (entry.mails || 1) + 1 });
   save();
-  return { email, resent: !created, trackerId: tracker.id, created };
+  // Neu angelegt und das Event erlaubt die Anmeldung ohne Mail: Link auch direkt zurueckgeben (die App verbindet sofort, die Webseite
+  // bietet "Tracker oeffnen"). Die Mail ist dann nicht der einzige Weg zum Link - das ist sie ohne Mail-Pflicht ohnehin nicht.
+  // Nie beim erneuten Anfordern: sonst bekaeme jeder, der Mail-Adresse und Segelnummer kennt, den Link eines fremden Boots.
+  return { email, resent: !created, trackerId: tracker.id, created, ...(created && allowsNoEmail(ev) ? { link: trackerLink(baseUrl, tracker) } : {}) };
 }
 
 /**

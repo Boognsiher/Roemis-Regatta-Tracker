@@ -24,10 +24,12 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import ch.regattazeit.tracker.BoatClass
+import ch.regattazeit.tracker.EventLink
 import ch.regattazeit.tracker.PositionQueue
 import ch.regattazeit.tracker.Registration
 import ch.regattazeit.tracker.TrackerLink
 import ch.regattazeit.tracker.R
+import ch.regattazeit.tracker.looksLikeEmail
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -40,6 +42,8 @@ import kotlin.concurrent.thread
  * (28.11.2026) Registrierung als fester zweiter Schritt: vorher ging sie nur ueber die Webseite des Links, und wer das nicht wusste,
  * segelte ohne Wertung. "Ohne Registrierung weiter" bleibt moeglich (Training nur fuer die Live-Karte), dann steht ueber START rot,
  * dass das Boot nicht gewertet wird.
+ * (29.11.2026) Event-QR-Code / Anmelde-Link (https://regattazeit.ch/anmelden.html?k=...): dasselbe Formular dient als Anmeldung zum Event.
+ * Der Server legt den Tracker an und gibt den Tracker-Link zurueck - danach ist die App eingerichtet und registriert (direkt START).
  */
 class MainActivity : Activity() {
 
@@ -70,6 +74,13 @@ class MainActivity : Activity() {
     private var regBusy = false           // Laden/Speichern laeuft
     private var regOffline = false        // letzter Abgleich mit dem Server ging nicht (Anzeige = zwischengespeicherter Stand)
     private var linkProblem: String? = null   // Server lehnt den Link ab (401/404): rot ueber START statt eines veralteten "Registriert"
+
+    // ---- Anmeldung zu einem Event (Event-QR-Code) ----
+    private var pendingEvent: EventLink? = null      // gescannter Anmelde-Link; solange gesetzt, ist das Formular die Event-Anmeldung
+    private var eventInfo: Net.EventInfo? = null     // Name, Klassen usw. des Events (null = wird geladen)
+    private lateinit var etEmail: EditText
+    private lateinit var tvRegTitle: TextView
+    private lateinit var tvRegIntro: TextView
 
     private val tick = object : Runnable {
         override fun run() {
@@ -112,6 +123,9 @@ class MainActivity : Activity() {
         btnRegSkip = findViewById(R.id.btnRegSkip)
         tvReg = findViewById(R.id.tvReg)
         btnRegEdit = findViewById(R.id.btnRegEdit)
+        etEmail = findViewById(R.id.etEmail)
+        tvRegTitle = findViewById(R.id.tvRegTitle)
+        tvRegIntro = findViewById(R.id.tvRegIntro)
         etClassQuery = findViewById(R.id.etClassQuery)
         tvClassHint = findViewById(R.id.tvClassHint)
         etClassQuery.addTextChangedListener(object : TextWatcher {
@@ -122,6 +136,7 @@ class MainActivity : Activity() {
         setClassChoices(null)
         btnRegSave.setOnClickListener { saveRegistration() }
         btnRegSkip.setOnClickListener {
+            if (pendingEvent != null) { cancelEvent(); return@setOnClickListener }
             // Beim Aendern einer bestehenden Registrierung ist das "Abbrechen"; sonst bewusst ohne Wertung weiter.
             if (Prefs.registration(this) == null) Prefs.setRegistrationSkipped(this, true)
             regEditing = false
@@ -153,6 +168,7 @@ class MainActivity : Activity() {
         if (intent?.action != Intent.ACTION_VIEW) return
         val text = intent.dataString ?: return
         intent.data = null                                     // nicht erneut auswerten (Drehen, Zurueckkehren)
+        EventLink.parse(text)?.let { openEvent(it); return }
         val link = TrackerLink.parse(text)
         if (link == null) {
             Toast.makeText(this, "Das ist kein gültiger Tracker-Link", Toast.LENGTH_LONG).show()
@@ -191,11 +207,14 @@ class MainActivity : Activity() {
     // ---- Einrichtung ----
 
     private fun connect(text: String) {
+        EventLink.parse(text)?.let { openEvent(it); return }          // Event-QR-Code: Anmeldung statt Verbinden
         val link = TrackerLink.parse(text)
         if (link == null) {
-            Toast.makeText(this, "Das ist kein Tracker-Link (https://…/t/…?token=…)", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Das ist weder ein Tracker-Link (…/t/…?token=…) noch ein Event-Link (…/anmelden.html?k=…)", Toast.LENGTH_LONG).show()
             return
         }
+        pendingEvent = null
+        eventInfo = null
         Prefs.setLink(this, link)
         etLink.setText("")
         hideKeyboard()
@@ -219,6 +238,131 @@ class MainActivity : Activity() {
             }
         }
         render()
+    }
+
+    // ---- Anmeldung zu einem Event ----
+
+    /**
+     * Event-Link gescannt, eingefuegt oder angetippt. Ist schon ein Tracker eingerichtet, erst fragen (die Anmeldung legt einen neuen
+     * Tracker an; ein laufender Tracker wird gestoppt) - sonst wechselt ein versehentlich gescannter Code mitten in der Wettfahrt das Boot.
+     */
+    private fun openEvent(ev: EventLink) {
+        val current = Prefs.link(this)
+        if (current == null) { startEvent(ev); return }
+        AlertDialog.Builder(this)
+            .setTitle("Für ein Event anmelden?")
+            .setMessage("Die App ist schon mit \"${Prefs.boatName(this) ?: current.trackerId}\" verbunden." +
+                (if (TrackingStatus.running) " Der laufende Tracker wird gestoppt." else "") +
+                " Die Anmeldung legt einen neuen Tracker für dieses Event an.")
+            .setPositiveButton("Anmelden") { _, _ ->
+                if (TrackingStatus.running) startService(Intent(this, TrackingService::class.java).setAction(TrackingService.ACTION_STOP))
+                Prefs.clearLink(this)
+                startEvent(ev)
+            }
+            .setNegativeButton("Abbrechen", null)
+            .show()
+    }
+
+    private fun startEvent(ev: EventLink) {
+        pendingEvent = ev
+        eventInfo = null
+        classes = emptyList()
+        regEditing = false
+        linkProblem = null
+        etLink.setText("")
+        etSail.setText("")
+        etHelm.setText("")
+        etEmail.setText("")
+        etClassQuery.setText("")
+        setClassChoices(null)
+        tvRegMsg.text = ""
+        hideKeyboard()
+        loadEvent()
+    }
+
+    private fun cancelEvent() {
+        pendingEvent = null
+        eventInfo = null
+        classes = emptyList()
+        setClassChoices(null)
+        tvRegMsg.text = ""
+        hideKeyboard()
+        render()
+    }
+
+    private fun loadEvent() {
+        val ev = pendingEvent ?: return
+        if (regBusy) return
+        regBusy = true
+        render()
+        thread {
+            val result = try { Result.success(Net.fetchEvent(ev)) } catch (e: Exception) { Result.failure(e) }
+            runOnUiThread {
+                regBusy = false
+                if (pendingEvent != ev) return@runOnUiThread
+                result.onSuccess { info ->
+                    eventInfo = info
+                    classes = info.classes
+                    setClassChoices(currentFormClass())
+                    tvRegMsg.text = when {
+                        !info.open -> "Die Anmeldung für dieses Event ist geschlossen - bitte bei der Wettfahrtleitung melden."
+                        info.classes.isEmpty() -> "Die Wettfahrtleitung hat noch keine Klassen angelegt - bitte dort melden."
+                        !info.allowNoEmail && !info.mailReady -> "Die Anmeldung ist noch nicht eingerichtet - bitte bei der Wettfahrtleitung melden."
+                        else -> ""
+                    }
+                }.onFailure { e -> tvRegMsg.text = (e as? Net.NetError)?.message ?: "Server nicht erreichbar" }
+                render()
+            }
+        }
+    }
+
+    private fun submitEvent() {
+        val ev = pendingEvent ?: return
+        val info = eventInfo
+        if (info == null) { loadEvent(); return }                 // Event noch nicht geladen (z. B. offline): erst laden
+        if (!info.open) { tvRegMsg.text = "Die Anmeldung für dieses Event ist geschlossen"; return }
+        val classId = currentFormClass()
+        val error = Registration.validate(etSail.text.toString(), classId, classes)
+        if (error != null) { tvRegMsg.text = error; return }
+        val email = if (info.mailReady) etEmail.text.toString().trim() else ""
+        if (email.isEmpty() && !info.allowNoEmail) { tvRegMsg.text = "Für dieses Event ist eine Mail-Adresse nötig"; return }
+        if (email.isNotEmpty() && !looksLikeEmail(email)) { tvRegMsg.text = "Bitte eine gültige Mail-Adresse eingeben (oder das Feld leer lassen)"; return }
+        val r = Registration.of(etSail.text.toString(), etHelm.text.toString(), classId!!)
+        regBusy = true
+        tvRegMsg.text = ""
+        render()
+        thread {
+            val result = try { Result.success(Net.signupEvent(ev, r, email)) } catch (e: Exception) { Result.failure(e) }
+            runOnUiThread {
+                regBusy = false
+                if (pendingEvent != ev) return@runOnUiThread
+                result.onSuccess { res ->
+                    val link = res.link?.let { TrackerLink.parse(it) }
+                    if (link == null) {
+                        // Mail-Pflicht: der Link kommt nur per Mail - auf diesem Handy oeffnen und antippen
+                        pendingEvent = null
+                        eventInfo = null
+                        hideKeyboard()
+                        AlertDialog.Builder(this)
+                            .setTitle("Angemeldet")
+                            .setMessage("Dein Tracker-Link wurde an ${res.email ?: email} geschickt. Öffne die Mail auf diesem Handy und tippe den Link an - dann ist die App eingerichtet.")
+                            .setPositiveButton("OK", null)
+                            .show()
+                    } else {
+                        val summary = r.summary(classes)
+                        pendingEvent = null
+                        eventInfo = null
+                        Prefs.setLink(this, link)
+                        Prefs.setRegistration(this, r, summary)
+                        Prefs.setRegistrationSkipped(this, false)
+                        Prefs.setBoatName(this, "${r.sailNo} ${r.helm}".trim())
+                        hideKeyboard()
+                        Toast.makeText(this, "Angemeldet bei \"${info.name}\": $summary" + (if (res.email != null) " - der Link ging auch an ${res.email}" else ""), Toast.LENGTH_LONG).show()
+                    }
+                }.onFailure { e -> tvRegMsg.text = (e as? Net.NetError)?.message ?: "Server nicht erreichbar - Internet prüfen und erneut senden" }
+                render()
+            }
+        }
     }
 
     // ---- Registrierung ----
@@ -299,6 +443,7 @@ class MainActivity : Activity() {
     }
 
     private fun saveRegistration() {
+        if (pendingEvent != null) { submitEvent(); return }
         val link = Prefs.link(this) ?: return
         if (classes.isEmpty()) { loadRegatta(); return }          // Klassen noch nicht geladen (z. B. offline): erst laden
         val classId = currentFormClass()
@@ -391,18 +536,33 @@ class MainActivity : Activity() {
         val reg = Prefs.registration(this)
         // Registrierungs-Formular: nach dem Verbinden, solange nicht registriert und nicht bewusst uebersprungen - oder von Hand geoeffnet
         // Bei abgelehntem Link nicht ins Registrierungsformular springen (Speichern ginge ohnehin nicht) - der rote Hinweis ueber START sagt, was zu tun ist.
-        val showReg = configured && linkProblem == null && (regEditing || (reg == null && !Prefs.registrationSkipped(this)))
-        setupGroup.visibility = if (configured) View.GONE else View.VISIBLE
+        val eventMode = pendingEvent != null && !configured
+        val showReg = eventMode || (configured && linkProblem == null && (regEditing || (reg == null && !Prefs.registrationSkipped(this))))
+        setupGroup.visibility = if (configured || eventMode) View.GONE else View.VISIBLE
         regGroup.visibility = if (showReg) View.VISIBLE else View.GONE
         runGroup.visibility = if (configured && !showReg) View.VISIBLE else View.GONE
         btnRegSave.isEnabled = !regBusy
+        val info = eventInfo
+        if (eventMode) {
+            tvRegTitle.text = if (info != null) "Anmeldung: ${info.name}" else "Event wird geladen …"
+            tvRegIntro.text = "Boot für dieses Event anmelden. Danach ist der Tracker eingerichtet – vor dem Start nur noch START drücken." +
+                (if (info != null && info.mailReady) (if (info.allowNoEmail) " Mit Mail-Adresse kommt der Link zusätzlich per Mail (und Infos der Wettfahrtleitung erreichen dich)." else " Für dieses Event ist eine Mail-Adresse nötig; der Tracker-Link kommt per Mail.") else "")
+            etEmail.visibility = if (info != null && info.mailReady) View.VISIBLE else View.GONE
+            etEmail.hint = if (info != null && !info.allowNoEmail) "Mail-Adresse" else "Mail-Adresse (freiwillig)"
+        } else {
+            tvRegTitle.text = "Schritt 2 von 2: Boot registrieren"
+            tvRegIntro.text = "Nur registrierte Boote kommen in die Wertung. Die Angaben lassen sich später ändern."
+            etEmail.visibility = View.GONE
+        }
         btnRegSave.text = when {
             regBusy -> "Bitte warten …"
+            eventMode && info == null -> "Event laden"
+            eventMode -> "Anmelden"
             classes.isEmpty() -> "Klassen laden"
             reg != null -> "Änderung speichern"
             else -> "Registrieren"
         }
-        btnRegSkip.text = if (reg != null) "Abbrechen" else "Ohne Registrierung weiter (nur Live-Karte, keine Wertung)"
+        btnRegSkip.text = if (reg != null || eventMode) "Abbrechen" else "Ohne Registrierung weiter (nur Live-Karte, keine Wertung)"
         btnRegEdit.visibility = if (linkProblem != null) View.GONE else View.VISIBLE
         if (linkProblem != null) {
             tvReg.text = "⚠ $linkProblem"

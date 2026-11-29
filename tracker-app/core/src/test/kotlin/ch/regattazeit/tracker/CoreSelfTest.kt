@@ -36,6 +36,23 @@ class CoreTest {
         assertNull(TrackerLink.parse(null))
     }
 
+    fun eventLinkLesen() {
+        val e = assertNotNull(EventLink.parse("Anmeldung: https://regattazeit.ch/anmelden.html?k=AbC234xyZ789 bis Freitag"))
+        assertEquals("https://regattazeit.ch", e.serverUrl)
+        assertEquals("AbC234xyZ789", e.key)
+        assertEquals("https://regattazeit.ch/api/signup/AbC234xyZ789", e.signupUrl)
+        assertEquals("AbC234xyZ789", EventLink.parse("http://192.168.0.46:3010/anmelden?x=1&k=AbC234xyZ789")!!.key)
+        assertNull(EventLink.parse("https://regattazeit.ch/anmelden.html"))                 // kein Schluessel
+        assertNull(EventLink.parse("https://regattazeit.ch/anmelden.html?k=ab/../x"))       // ungueltige Zeichen
+        assertNull(EventLink.parse("https://regattazeit.ch/t/54qvek?token=abc"))            // Tracker-Link, kein Event
+        assertNull(TrackerLink.parse("https://regattazeit.ch/anmelden.html?k=AbC234xyZ789"))
+        val json = signupJson(Registration.of(" SUI 7 ", "Zoë \"Z\"", "c1"), " a@b.ch ")
+        assertEquals("""{"sailNo":"SUI 7","helm":"Zoë \"Z\"","classId":"c1","email":"a@b.ch"}""", json)
+        assertTrue(looksLikeEmail("a.b@verein.ch"))
+        assertFalse(looksLikeEmail("a@b"))
+        assertFalse(looksLikeEmail("kein mail"))
+    }
+
     fun fixJsonUndZeile() {
         val f = fix(3)
         assertEquals("{\"lat\":46.8400300,\"lon\":10.5100000,\"ts\":${t0 + 3000},\"accuracy\":4.2,\"speed\":3.50,\"heading\":90.0,\"battery\":0.800}", f.toJson())
@@ -153,6 +170,7 @@ fun main() {
     val tests = listOf<Pair<String, () -> Unit>>(
         "linkAusAdminLink" to t::linkAusAdminLink,
         "linkVarianten" to t::linkVarianten,
+        "eventLinkLesen" to t::eventLinkLesen,
         "fixJsonUndZeile" to t::fixJsonUndZeile,
         "warteschlangeUeberlebtNeustartUndDefekteZeile" to t::warteschlangeUeberlebtNeustartUndDefekteZeile,
         "warteschlangeVerliertAelteste" to t::warteschlangeVerliertAelteste,

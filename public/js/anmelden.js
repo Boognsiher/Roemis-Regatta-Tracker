@@ -53,7 +53,8 @@
       if (!res.ok) throw new Error(data.error || `Fehler (${res.status})`);
       if (data.link) {
         // Ohne Mail: Tracker direkt oeffnen (Antippen -> Android oeffnet den Link in der App, falls installiert)
-        $('direct-text').textContent = `Dein Boot ${body.sailNo} ist angemeldet. Jetzt den Tracker öffnen und vor dem Start „Start“ drücken.`;
+        $('direct-text').textContent = `Dein Boot ${body.sailNo} ist angemeldet${data.email ? ` – der Link ging zusätzlich an ${data.email}` : ''}. Jetzt den Tracker öffnen und vor dem Start „Start“ drücken.`;
+        $('nomail-warn').style.display = data.email ? 'none' : '';
         $('open-tracker').href = data.link;
         $('copy-link').onclick = () => navigator.clipboard.writeText(data.link).then(() => { $('copy-link').textContent = 'Kopiert!'; });
         $('form').style.display = 'none';

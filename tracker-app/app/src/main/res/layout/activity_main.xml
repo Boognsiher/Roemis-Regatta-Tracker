@@ -35,7 +35,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Schritt 1 von 2: Tracker verbinden"
+                android:text="Schritt 1 von 2: Tracker verbinden oder für ein Event anmelden"
                 android:textSize="18sp"
                 android:textStyle="bold" />
 
@@ -43,7 +43,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="Tracker-Link der Wettfahrtleitung einfügen oder den QR-Code scannen."
+                android:text="QR-Code der Wettfahrtleitung scannen (Tracker- oder Event-Code) oder den Link einfügen."
                 android:textSize="15sp" />
 
             <Button
@@ -79,6 +79,7 @@
             android:visibility="gone">
 
             <TextView
+                android:id="@+id/tvRegTitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="Schritt 2 von 2: Boot registrieren"
@@ -86,6 +87,7 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/tvRegIntro"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
@@ -110,6 +112,17 @@
                 android:inputType="textPersonName|textCapWords"
                 android:maxLength="60"
                 android:minHeight="56dp" />
+
+            <!-- Nur bei der Anmeldung zu einem Event (Event-QR-Code): Mail-Adresse, je nach Event freiwillig oder Pflicht -->
+            <EditText
+                android:id="@+id/etEmail"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Mail-Adresse (freiwillig)"
+                android:inputType="textEmailAddress"
+                android:maxLength="200"
+                android:minHeight="56dp"
+                android:visibility="gone" />
 
             <!-- Suche in der Klassenliste (bei vollstaendigen Yardstick-Listen Tausende Eintraege) -->
             <EditText

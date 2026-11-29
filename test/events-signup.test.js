@@ -139,9 +139,9 @@ test('Selbst-Anmeldung: Eingaben pruefen, geschlossen, Mail-Fehler raeumt auf', 
   assert.strictEqual(signup.listForEvent(ev.id).length, 0);
 });
 
-test('Selbst-Anmeldung: hoechstens 10 Mails pro Stunde und Geraet', async () => {
+test('Selbst-Anmeldung: hoechstens 60 Anmeldungen pro Stunde und Geraet', async () => {
   const ev = regatta.createEvent({ name: 'Flut-Cup' });
-  for (let i = 0; i < 10; i += 1) {
+  for (let i = 0; i < 60; i += 1) {
     await signup.signup(ev.signupKey, { email: `p${i}@x.ch`, sailNo: `X${i}`, classId: cls.id }, ctx({ ip: '5.5.5.5' }));
   }
   await assert.rejects(signup.signup(ev.signupKey, { email: 'p99@x.ch', sailNo: 'X99', classId: cls.id }, ctx({ ip: '5.5.5.5' })), (e) => e.status === 429);
@@ -237,4 +237,14 @@ test('Anmeldung ohne Mail: Link direkt zurueck, Segelnummer einmal, abschaltbar,
   regatta.updateEvent(ev.id, { allowNoEmail: false });
   assert.strictEqual(signup.info(ev.signupKey).event.allowNoEmail, false);
   await assert.rejects(signup.signup(ev.signupKey, { sailNo: 'Q4', classId: cls.id }, ctx({ ip: '8.8.8.3' })), (e) => e.status === 400 && /Mail-Adresse/.test(e.message));
+  // Mit Mail-Pflicht kommt der Link nur per Mail, nie in der Antwort
+  const pf = await signup.signup(ev.signupKey, { email: 'pflicht@x.ch', sailNo: 'Q5', classId: cls.id }, ctx({ ip: '8.8.8.3' }));
+  assert.strictEqual(pf.link, undefined);
+  // Ohne Mail-Pflicht: neue Anmeldung mit Mail gibt den Link auch direkt zurueck, das erneute Anfordern nie
+  regatta.updateEvent(ev.id, { allowNoEmail: true });
+  const both = await signup.signup(ev.signupKey, { email: 'beides@x.ch', sailNo: 'Q6', classId: cls.id }, ctx({ ip: '8.8.8.4', now: Date.now() }));
+  assert.ok(both.link && both.link.includes(`/t/${both.trackerId}?token=`));
+  const again = await signup.signup(ev.signupKey, { email: 'beides@x.ch', sailNo: 'Q6', classId: cls.id }, ctx({ ip: '8.8.8.4', now: Date.now() + 180000 }));
+  assert.strictEqual(again.resent, true);
+  assert.strictEqual(again.link, undefined);
 });
