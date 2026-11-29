@@ -16,6 +16,17 @@
   };
 
   let adminToken = localStorage.getItem(STORAGE_KEY) || '';
+  // Event und Registrierung je Tracker (aus /api/regatta), nur zur Anzeige in der Liste
+  let reg = { boats: {}, events: [] };
+  async function loadReg() {
+    try { const r = await api('/api/regatta'); if (r.ok) reg = await r.json(); } catch { /* Anzeige optional */ }
+  }
+  function eventLine(t) {
+    const b = reg.boats && reg.boats[t.id];
+    if (!b) return '<span class="hint">nicht registriert</span>';
+    const ev = (reg.events || []).find((e) => e.id === b.eventId);
+    return `<span class="hint">${ev ? `Event: <b>${escapeHtml(ev.name)}</b>` : 'ohne Event'} · Segelnr. ${escapeHtml(b.sailNo || '–')}</span>`;
+  }
 
   function api(path, options = {}) {
     return fetch(path, {
@@ -43,6 +54,7 @@
     els.loginCard.style.display = 'none';
     els.mainCard.style.display = 'block';
     const data = await res.json();
+    await loadReg();
     renderList(data.trackers);
   }
 
@@ -63,6 +75,7 @@
             <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${t.color};margin-right:6px"></span>
             ${escapeHtml(t.name)}
           </div>
+          <div>${eventLine(t)}</div>
           <div style="margin:4px 0"><label style="display:inline">LoRa-Nr</label>
             <input type="number" class="lora-id" min="1" max="250" value="${t.loraId ?? ''}" style="width:70px" /></div>
           <div class="mono" style="word-break:break-all">${trackerUrl(t)}</div>
@@ -140,6 +153,7 @@
     const res = await api('/api/admin/trackers');
     if (!res.ok) return;
     const data = await res.json();
+    await loadReg();
     renderList(data.trackers);
   }
 

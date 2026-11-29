@@ -17,6 +17,8 @@
   };
 
   let races = [];
+  // Bootsbezeichnung ohne doppelte Segelnummer (selbst angemeldete Tracker heissen schon "SUI 7 Anna")
+  const boatLabel = (e) => { const n = String(e.name || ''), s = String(e.sailNo || ''); return !s ? n : n.startsWith(s) ? n : `${s} ${n}`.trim(); };
   let currentId = null;
   let ranking = null;
 
@@ -60,7 +62,7 @@
       const old = e.lastFixAgeSec != null && e.lastFixAgeSec > 30 && e.status !== 'FIN' ? `<div class="warn-text">Daten ${Math.round(e.lastFixAgeSec)} s alt</div>` : '';
       return `<tr>
         <td class="num"><b>${e.rank ?? '–'}</b></td>
-        <td><span class="boat-dot" style="display:inline-block;width:10px;height:10px;background:${esc(e.color || '#888')};margin-right:6px"></span>${esc(e.sailNo)} ${esc(e.name)}
+        <td><span class="boat-dot" style="display:inline-block;width:10px;height:10px;background:${esc(e.color || '#888')};margin-right:6px"></span>${esc(boatLabel(e))}
           <div class="hint">${esc(e.helm)} ${status ? `· ${status}` : ''}</div>${old}</td>
         <td>${esc(e.className)} (${e.yardstick != null ? e.yardstick : '<span class="warn-text">Zahl fehlt - keine Wertung</span>'})</td>
         <td style="min-width:140px"><div class="bar"><div style="width:${Math.round(e.progressPct)}%"></div></div>

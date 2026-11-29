@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>regattazeit.ch – Live-Tracking für Segelregatten</title>
+<meta name="description" content="Live-Tracking, Zeitmessung und Yardstick-Wertung für Segelregatten: Boote senden ihre Position per Handy, Zuschauer verfolgen die Wettfahrt live." />
+<link rel="stylesheet" href="/css/style.css" />
+<style>
+  .start h1 { margin-bottom: 0.2rem; }
+  .start .lead { color: var(--muted); margin-top: 0; line-height: 1.5; }
+  .start .big-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.6rem; margin: 1rem 0; }
+  .start .big-links a { display: block; text-align: center; padding: 0.9rem 0.6rem; border-radius: 8px; background: var(--accent); color: #06131f; font-weight: 700; text-decoration: none; }
+  .start .big-links a.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+  .start ol { padding-left: 1.2rem; line-height: 1.6; }
+  .start .ev { display: flex; justify-content: space-between; gap: 0.6rem; align-items: center; padding: 0.5rem 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
+  .start .ev a { color: var(--accent); }
+  .start .card a, .start .hint a { color: var(--accent); }
+  .start footer { margin: 1.5rem 0 0.5rem; color: var(--muted); font-size: 0.85rem; }
+  .start footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+  <div class="admin-wrap start">
+    <h1>🏁 regattazeit.ch</h1>
+    <p class="lead">Live-Tracking und Zeitmessung für Segelregatten. Die Boote senden ihre Position per Handy, Zuschauer verfolgen
+      die Wettfahrt live auf der Karte, und die Rangliste rechnet die Zeiten nach Yardstick um.</p>
+
+    <div class="big-links">
+      <a href="/index.html">Live-Karte</a>
+      <a href="/live.html" class="secondary">Live-Rangliste</a>
+      <a href="/results.html" class="secondary">Ergebnisse</a>
+    </div>
+
+    <div class="card" id="events-card" style="display:none">
+      <h2 style="margin-top:0">Events</h2>
+      <div id="events"></div>
+    </div>
+    <p class="hint" id="login-hint" style="display:none">Live-Karte und Ergebnisse sind nur mit dem Zuschauer-Passwort der Wettfahrtleitung sichtbar.
+      <a href="/login.html?next=/index.html">Anmelden</a></p>
+
+    <div class="card">
+      <h2 style="margin-top:0">Mitsegeln</h2>
+      <ol>
+        <li><b>Android:</b> die <a href="/app.html">Tracker-App</a> installieren. Sie sendet auch bei ausgeschaltetem Bildschirm.</li>
+        <li>Den <b>QR-Code des Events</b> scannen (z. B. am Steg) oder den Anmelde-Link der Wettfahrtleitung antippen und das Boot anmelden:
+          Segelnummer, Klasse, optional Name und Mail.</li>
+        <li>Vor dem Start in der App <b>START</b> drücken. Nach der Regatta stoppt die Wettfahrtleitung die Tracker, oder du drückst STOPP.</li>
+      </ol>
+      <p class="hint"><b>iPhone / ohne App:</b> Nach der Anmeldung „Tracker öffnen“; die Tracker-Seite im Browser sendet, solange sie offen
+        und der Bildschirm an ist.</p>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-top:0">Wettfahrtleitung</h2>
+      <p class="hint">Events eröffnen, Kurs und Linie festlegen, Wettfahrten starten und freigeben, Teilnehmer informieren.</p>
+      <div class="big-links" style="margin:0.4rem 0 0">
+        <a href="/regatta.html" class="secondary">Wettfahrtleitung</a>
+        <a href="/admin.html" class="secondary">Tracker-Admin</a>
+      </div>
+    </div>
+
+    <footer><a href="/impressum.html">Impressum</a> · <a href="/impressum.html#datenschutz">Datenschutz</a></footer>
+  </div>
+<script>
+(() => {
+  'use strict';
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const day = (d) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString('de-CH', { timeZone: 'UTC' }) : '');
+  // Events nur zeigen, wenn die Regatta-Daten fuer Gaeste sichtbar sind (sonst Hinweis auf das Zuschauer-Passwort)
+  fetch('/api/regatta').then((r) => {
+    if (r.status === 401) { document.getElementById('login-hint').style.display = 'block'; return null; }
+    return r.ok ? r.json() : null;
+  }).then((reg) => {
+    if (!reg || !reg.events || !reg.events.length) return;
+    const list = reg.events.slice().sort((a, b) => String(b.endDate || '').localeCompare(String(a.endDate || '')) || b.createdAt - a.createdAt);
+    document.getElementById('events').innerHTML = list.map((e) => `<div class="ev"><div><b>${esc(e.name)}</b>
+      <div class="hint">${e.startDate || e.endDate ? [day(e.startDate), day(e.endDate)].filter(Boolean).join(' – ') : ''}</div></div>
+      <div><a href="/index.html?event=${encodeURIComponent(e.id)}">Karte</a> · <a href="/results.html?event=${encodeURIComponent(e.id)}">Ergebnisse</a></div></div>`).join('');
+    document.getElementById('events-card').style.display = 'block';
+  }).catch(() => {});
+})();
+</script>
+</body>
+</html>
