@@ -142,6 +142,15 @@ class CoreTest {
         assertNull(up.stopOrder)
         assertNull(StopOrder.parse("""{"ok":true,"entry":{"ts":1}}"""))
         assertNull(StopOrder.parse(null))
+        // Ohne Positionen (kein GPS-Fix): checkIn meldet sich mit leerer Liste und erfaehrt den Stopp trotzdem
+        val sentBodies = ArrayList<String>()
+        val empty = Uploader(PositionQueue(tmp()), { _, _, json -> sentBodies.add(json); PostReply(200, """{"ok":true,"accepted":0,"stopAt":1790000500000}""") }, link)
+        assertEquals(FlushResult.Empty, empty.flushOnce())
+        assertNull(empty.stopOrder)
+        assertTrue(empty.checkIn())
+        assertEquals(listOf("""{"positions":[]}"""), sentBodies)
+        assertEquals(1790000500000L, empty.stopOrder!!.stopAt)
+        assertFalse(Uploader(PositionQueue(tmp()), { _, _, _ -> throw IOException("offline") }, link).checkIn())
     }
 
     fun registrierungPruefenUndJson() {

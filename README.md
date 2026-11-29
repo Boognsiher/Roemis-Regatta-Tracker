@@ -74,7 +74,7 @@ Boote nicht. Der Haken „Anmeldung auch ohne Mail-Adresse erlauben“ (Standard
 Mailversand geht nur die Anmeldung ohne Mail.
 
 **Tracker stoppen:** In der Event-Karte „Alle Tracker jetzt stoppen“ oder einen Zeitpunkt für den automatischen Stopp planen. Ab dann bekommen
-die Tracker des Events bei ihrer nächsten Positionsmeldung die Anweisung zum Stoppen; die Tracker-App (ab 1.5) und die Tracker-Webseite beenden sich
+die Tracker des Events bei ihrer nächsten Positionsmeldung die Anweisung zum Stoppen (die App fragt ohne GPS-Fix einmal pro Minute nach); die Tracker-App (ab 1.5) und die Tracker-Webseite beenden sich
 und zeigen den Grund. Es stoppen nur Tracker, die vor dem Stopp gestartet wurden: Wer danach neu START drückt (z. B. am nächsten Regattatag),
 sendet normal. Ältere App-Versionen und LoRa-Tracker ignorieren den Stopp. „Stopp aufheben“ nimmt ihn zurück.
 
