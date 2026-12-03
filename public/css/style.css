@@ -357,6 +357,8 @@ select { text-overflow: ellipsis; }
 /* ---- Kursbibliothek ---- */
 .course-lib { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0.5rem; margin-bottom: 0.8rem; }
 .course-card { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.6rem 0.75rem; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }
+.course-lib .lib-region { grid-column: 1 / -1; margin: 0.5rem 0 0; padding-bottom: 0.2rem; border-bottom: 1px solid var(--border); }
+.course-lib .lib-region:first-child { margin-top: 0; }
 .course-card.active { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
 .course-card .cc-main { min-width: 0; }
 .course-card .hint { margin: 0.15rem 0 0; }
