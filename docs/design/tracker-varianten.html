@@ -1,0 +1,80 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><style>
+body{margin:0;background:#cfd6dd;font-family:system-ui,sans-serif;padding:24px;display:flex;flex-wrap:wrap;gap:28px;justify-content:center;width:1260px}
+.cap{width:380px;text-align:center;font:600 15px system-ui;margin:0 0 8px;color:#222}
+.col{width:380px}
+.ph{width:380px;height:760px;border-radius:28px;overflow:hidden;position:relative;box-shadow:0 8px 24px #0004;padding:22px 18px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:14px}
+h1{margin:6px 0 0;font-size:21px}
+.pill{display:inline-flex;gap:7px;align-items:center;font-size:13px;padding:5px 12px;border-radius:99px}
+.dot{width:9px;height:9px;border-radius:50%;background:#3cb44b}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+.t{padding:9px 11px;text-align:left;font-size:11px;border-radius:12px}
+.t b{display:block;font-size:17px;margin-top:2px}
+.card{width:100%;box-sizing:border-box;text-align:left;padding:13px 15px;border-radius:14px;font-size:14px;font-weight:600;display:flex;justify-content:space-between;align-items:center}
+.sub{font-weight:400;font-size:12px;opacity:.7;display:block;margin-top:2px}
+.ev{width:100%;box-sizing:border-box;padding:14px 15px;border-radius:14px;text-align:left;font-size:13px}
+.ev input{width:100%;box-sizing:border-box;margin:8px 0;padding:10px;border-radius:9px;border:1px solid #8884;font-size:13px;background:transparent;color:inherit}
+.ev button{width:100%;padding:11px;border:0;border-radius:10px;font-weight:700;font-size:14px}
+/* 1 */
+.v1{background:#0f1720;color:#e7edf3}
+.v1 .big{width:170px;height:170px;border-radius:50%;border:0;font:700 22px system-ui;color:#fff;background:radial-gradient(circle at 35% 30%,#5cc0ff,#1f7fd1);box-shadow:0 0 0 10px #3ba7ff22,0 0 0 22px #3ba7ff11,0 10px 30px #3ba7ff55}
+.v1 .pill{background:#1e2c3a}.v1 .t{background:#17222e;border:1px solid #2a3a49}.v1 .t b{color:#fff}
+.v1 .card,.v1 .ev{background:#17222e;border:1px solid #2a3a49}.v1 .ev button{background:#3ba7ff;color:#06131f}
+/* 2 */
+.v2{background:#f4f7fa;color:#14202b}
+.v2 .big{width:100%;height:84px;border-radius:18px;border:0;font:800 24px system-ui;color:#fff;background:#0b7a3e;letter-spacing:.04em}
+.v2 .pill{background:#e3ebf2}.v2 .t{background:#fff;border:2px solid #d5dee6}.v2 .t b{font-size:20px}
+.v2 .card,.v2 .ev{background:#fff;border:2px solid #d5dee6}.v2 .ev button{background:#14202b;color:#fff}
+/* 3 */
+.v3{background:#000;color:#9dff9d;font-family:ui-monospace,monospace}
+.v3 .speed{font-size:78px;font-weight:700;line-height:1;margin-top:8px}.v3 .unit{font-size:14px;opacity:.7;margin-top:-10px}
+.v3 .pill{border:1px solid #1d5a1d;color:#9dff9d}
+.v3 .t{background:#031003;border:1px solid #1d5a1d;border-radius:4px}.v3 .t b{color:#fff}
+.v3 .big{width:100%;height:64px;border:2px solid #9dff9d;background:#0a2a0a;color:#9dff9d;font:700 20px ui-monospace,monospace;border-radius:4px;letter-spacing:.2em}
+.v3 .card,.v3 .ev{background:#031003;border:1px solid #1d5a1d;border-radius:4px}.v3 .ev button{background:#9dff9d;color:#000;border-radius:4px}
+/* 4 */
+.v4{background:#fff;color:#111;gap:18px}
+.v4 h1{font-weight:300;font-size:26px;letter-spacing:-.01em}
+.v4 .big{width:100%;height:56px;border-radius:99px;border:0;background:#111;color:#fff;font:600 17px system-ui}
+.v4 .pill{color:#555;padding:0}.v4 .t{padding:6px 0;border-bottom:1px solid #e5e5e5;border-radius:0;display:flex;justify-content:space-between;align-items:center;font-size:13px}.v4 .t b{margin:0;font-size:14px;font-weight:500}
+.v4 .grid{grid-template-columns:1fr;gap:0}
+.v4 .card{border-bottom:1px solid #e5e5e5;border-radius:0;padding:14px 2px;font-weight:500}.v4 .ev{border-radius:0;padding:14px 2px;background:#f7f7f7}.v4 .ev button{background:#111;color:#fff;border-radius:99px}
+/* 5 */
+.v5{background:linear-gradient(170deg,#0e7c86,#0b2a4a 70%);color:#fff}
+.v5 .big{width:176px;height:176px;border-radius:50%;border:2px solid #fff6;background:#ffffff1f;backdrop-filter:blur(8px);color:#fff;font:700 22px system-ui;box-shadow:inset 0 0 40px #ffffff22,0 12px 30px #0006}
+.v5 .pill{background:#ffffff22}.v5 .t,.v5 .card,.v5 .ev{background:#ffffff1a;border:1px solid #ffffff30;backdrop-filter:blur(6px)}
+.v5 .ev button{background:#fff;color:#0b2a4a}.v5 .ev input{border-color:#fff5}
+.v5 .wave{position:absolute;bottom:0;left:0;width:100%;height:60px;opacity:.15}
+</style>
+<body>
+<div class="col"><p class="cap">1 · Seeblau mit Leuchtring (dunkel, wie jetzt, aber hochwertiger)</p><div class="ph v1">
+<h1>Bise 3</h1><span class="pill"><i class="dot"></i>Sendet live</span><button class="big">Start</button>
+<div class="grid"><div class="t">Letztes Signal<b>2 s</b></div><div class="t">Genauigkeit<b>4 m</b></div><div class="t">Geschwindigkeit<b>5.8 kn</b></div><div class="t">Akku<b>82 %</b></div></div>
+<div class="card">⛵ Boot registrieren<span>›</span></div>
+<div class="ev"><b>🏁 Event wechseln</b><span class="sub">Aktuell: Bodensee Cup 2026</span><input placeholder="Anmelde-Link einfügen"><button>Ins neue Event wechseln</button></div></div></div>
+
+<div class="col"><p class="cap">2 · Hell &amp; kontrastreich (bei Sonne auf dem Wasser lesbar)</p><div class="ph v2">
+<h1>Bise 3</h1><span class="pill"><i class="dot"></i>Sendet live</span><button class="big">▶ START</button>
+<div class="grid"><div class="t">Letztes Signal<b>2 s</b></div><div class="t">Genauigkeit<b>4 m</b></div><div class="t">Geschwindigkeit<b>5.8 kn</b></div><div class="t">Akku<b>82 %</b></div></div>
+<div class="card">Boot registrieren<span>›</span></div>
+<div class="ev"><b>Event wechseln</b><span class="sub">Aktuell: Bodensee Cup 2026</span><input placeholder="Anmelde-Link einfügen"><button>Wechseln</button></div></div></div>
+
+<div class="col"><p class="cap">3 · Cockpit (Instrument, Geschwindigkeit gross)</p><div class="ph v3">
+<h1>BISE 3</h1><span class="pill"><i class="dot"></i>TX LIVE</span><div class="speed">5.8</div><div class="unit">KNOTEN</div>
+<div class="grid"><div class="t">SIGNAL<b>2 s</b></div><div class="t">GENAUIGKEIT<b>4 m</b></div><div class="t">AKKU<b>82 %</b></div><div class="t">PUFFER<b>0</b></div></div>
+<button class="big">STOPP</button>
+<div class="card">BOOT<span>›</span></div>
+<div class="ev"><b>EVENT WECHSELN</b><span class="sub">Bodensee Cup 2026</span><input placeholder="LINK"><button>WECHSELN</button></div></div></div>
+
+<div class="col"><p class="cap">4 · Minimal (weiss, viel Luft, flache Listen)</p><div class="ph v4">
+<h1>Bise 3</h1><span class="pill"><i class="dot"></i>Sendet live</span><button class="big">Start</button>
+<div class="grid"><div class="t">Letztes Signal<b>2 s</b></div><div class="t">Genauigkeit<b>4 m</b></div><div class="t">Geschwindigkeit<b>5.8 kn</b></div><div class="t">Akku<b>82 %</b></div></div>
+<div class="card">Boot registrieren<span>›</span></div>
+<div class="ev"><b>Event wechseln</b><span class="sub">Aktuell: Bodensee Cup 2026</span><input placeholder="Anmelde-Link einfügen"><button>Wechseln</button></div></div></div>
+
+<div class="col"><p class="cap">5 · Wasser-Verlauf (Glas-Karten, freundlich)</p><div class="ph v5">
+<h1>Bise 3</h1><span class="pill"><i class="dot"></i>Sendet live</span><button class="big">Start</button>
+<div class="grid"><div class="t">Letztes Signal<b>2 s</b></div><div class="t">Genauigkeit<b>4 m</b></div><div class="t">Geschwindigkeit<b>5.8 kn</b></div><div class="t">Akku<b>82 %</b></div></div>
+<div class="card">⛵ Boot registrieren<span>›</span></div>
+<div class="ev"><b>🏁 Event wechseln</b><span class="sub">Aktuell: Bodensee Cup 2026</span><input placeholder="Anmelde-Link einfügen"><button>Wechseln</button></div>
+<svg class="wave" viewBox="0 0 400 60"><path d="M0 30 Q50 0 100 30 T200 30 T300 30 T400 30 V60 H0Z" fill="#fff"/></svg></div></div>
+</body></html>
