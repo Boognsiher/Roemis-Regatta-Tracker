@@ -116,48 +116,61 @@
   }
 
   /**
-   * Start- und Zielpunkt auf einer gemeinsamen Linie: der Start liegt rechts von der Fahrtrichtung zur ersten Boje, das Ziel links davon,
-   * damit sich Anfahrt und Zieleinlauf nicht ueberschneiden. Mit eigener Ziellinie (oder ohne Boje) gilt die Mitte.
+   * Start- und Zielpunkt auf einer gemeinsamen Linie, so gewaehlt dass sich Anfahrt und Zieleinlauf nicht ueberschneiden.
+   * Linksherum (Boje an Backbord) verlaesst man eine Boje rechts der Fahrtrichtung, rechtsherum links. Der Start liegt auf der Seite, auf der man
+   * die erste Boje anfaehrt, das Ziel auf der Seite, auf der man aus der letzten Boje kommt; liegen beide auf derselben Seite, startet man in der Mitte.
+   * Drehsinn je Boje: gesetzte Rundung, sonst aus dem Kursverlauf (ohne klare Richtung Backbord).
+   * Rueckgabe: start, end (Punkte), first/last = 'port' | 'starboard' (Rundung fuer die erste bzw. letzte Boje, falls dort keine gesetzt ist).
    */
-  function startEnd(line, firstMark, after) {
-    const c = centre(line);
-    const f = firstMark ? centre(firstMark) : null;
-    if (!(line && line.a && line.b) || !ok(f)) return { start: c, end: c, ccw: true };
+  function startEnd(line, marks) {
+    const c = line && line.a && line.b ? centre(line) : null;
+    const ms = (marks || []).filter((m) => ok(centre(m)));
+    if (!c || !ms.length) return { start: c, end: c, first: 'port', last: 'port' };
     const kx = 111320 * Math.cos(c.lat * RAD);
     const ky = 110540;
-    const dx = (f.lon - c.lon) * kx;
-    const dy = (f.lat - c.lat) * ky;
+    const P = (p) => { const q = centre(p); return { x: (q.lon - c.lon) * kx, y: (q.lat - c.lat) * ky }; };
     const hx = ((line.b.lon - line.a.lon) / 2) * kx;
     const hy = ((line.b.lat - line.a.lat) / 2) * ky;
-    // Drehsinn an der ersten Boje (gesetzte Rundung, sonst aus dem Kursverlauf; ohne klare Richtung Backbord): linksherum (Boje an Backbord)
-    // kommt man auf der anderen Seite zurueck -> Start rechts, Ziel links; rechtsherum umgekehrt. So kreuzen sich Anfahrt und Zieleinlauf nicht.
-    const a2 = after && ok(centre(after)) ? centre(after) : c;
-    const ex = (a2.lon - f.lon) * kx;
-    const ey = (a2.lat - f.lat) * ky;
-    const cr = dx * ey - dy * ex;
-    const ccw = firstMark.rounding === 'port' ? true : firstMark.rounding === 'starboard' ? false : (Math.abs(cr) < 1e-6 * Math.hypot(dx, dy) * Math.hypot(ex, ey) ? true : cr > 0);
-    const rightEnd = hx * dy - hy * dx > 0 ? 1 : -1;  // Ende der Linie, das rechts der Fahrtrichtung liegt
-    const k = 0.4 * (ccw ? rightEnd : -rightEnd);
+    const L0 = { x: 0, y: 0 };
+    const turn = (mark, prev, next) => {
+      if (mark.rounding === 'port') return true;
+      if (mark.rounding === 'starboard') return false;
+      const m = P(mark);
+      const cr = (m.x - prev.x) * (next.y - m.y) - (m.y - prev.y) * (next.x - m.x);
+      return Math.abs(cr) < 1e-6 * Math.hypot(m.x - prev.x, m.y - prev.y) * Math.hypot(next.x - m.x, next.y - m.y) ? true : cr > 0;
+    };
+    const n = ms.length;
+    const ccwF = turn(ms[0], L0, n > 1 ? P(ms[1]) : L0);
+    const ccwL = turn(ms[n - 1], n > 1 ? P(ms[n - 2]) : L0, L0);
+    const rightOf = (dx, dy) => (hx * dy - hy * dx > 0 ? 1 : -1);   // Ende der Linie, das rechts der Richtung (dx, dy) liegt
+    const f = P(ms[0]);
+    const l = P(ms[n - 1]);
+    let sStart = rightOf(f.x, f.y) * (ccwF ? 1 : -1);
+    const sEnd = rightOf(-l.x, -l.y) * (ccwL ? 1 : -1);
+    let kStart = 0.4 * sStart;
+    if (n > 1 ? sStart === sEnd : false) kStart = 0;       // beide Seiten gleich: Start in der Mitte
     const at = (t) => ({ lat: c.lat + (t * hy) / ky, lon: c.lon + (t * hx) / kx });
-    return { start: at(k), end: at(-k), ccw };
+    return { start: at(kStart), end: at(0.4 * sEnd), first: ccwF ? 'port' : 'starboard', last: ccwL ? 'port' : 'starboard' };
   }
 
   /** Aussehen einer Runde: 'color' = jede Runde eigene Farbe, 'dash' = ab Runde 2 gestrichelt, sonst alle gleich */
   const LAP_COLORS = ['#ffffff', '#ffd23f', '#4cc9f0', '#f72585'];
   const lapLook = (style, lap, base) => (style === 'color' ? { color: lap ? LAP_COLORS[lap % LAP_COLORS.length] : base, dash: null }
     : style === 'dash' ? { color: base, dash: lap ? '8 7' : null } : { color: base, dash: null });
+  /** gesetzte Rundung fuer erste/letzte Boje, wenn keine eingestellt ist (damit Zeichnung und Start/Ziel-Seite zusammenpassen) */
+  const autoRound = (se, mi, n, m) => (!se || (m.a && m.b) ? undefined : mi === 0 ? se.first : mi === n - 1 ? se.last : undefined);
   function draw(layer, { line, finishLine, marks, laps, lapMode, color, lapStyle }) {
     const nodes = [];
     const n = lapMode === 'distance' ? 1 : Math.max(1, Math.min(10, parseInt(laps, 10) || 1));
     const hasLine = line && line.a && line.b;
     const sep = finishLine && finishLine.a && finishLine.b;
-    const se = hasLine && !sep && (marks || []).length ? startEnd(line, marks[0], marks[1] || line) : null;
+    const se = hasLine && !sep && (marks || []).length ? startEnd(line, marks) : null;
     if (hasLine) nodes.push({ ...(se ? se.start : centre(line)), kind: 'start' });
     const endLine = sep ? finishLine : line;
     for (let lap = 0; lap < n; lap++) {
       (marks || []).forEach((m, mi) => {
         const c = centre(m);
-        if (ok(c)) nodes.push({ lat: c.lat, lon: c.lon, kind: m.a && m.b ? 'gate' : 'mark', rounding: m.rounding || (se && lap === 0 && mi === 0 && !(m.a && m.b) ? (se.ccw ? 'port' : 'starboard') : undefined), rf: 1 + 1.0 * lap, lap, mi, ga: m.a && m.b ? m.a : undefined, gb: m.a && m.b ? m.b : undefined });
+        if (ok(c)) nodes.push({ lat: c.lat, lon: c.lon, kind: m.a && m.b ? 'gate' : 'mark', rounding: m.rounding || autoRound(se, mi, (marks || []).length, m), rf: 1 + 1.0 * lap, lap, mi, ga: m.a && m.b ? m.a : undefined, gb: m.a && m.b ? m.b : undefined });
       });
       // Nur das Ziel liegt auf der Linie; zwischen den Runden geht es direkt von der letzten zur ersten Boje (Start/Ziel-Linie gilt nur fuer Start und Ziel)
       const last = lap === n - 1;
@@ -197,5 +210,5 @@
     m.bindTooltip(name, { permanent: !!labels, direction: 'top', offset: [0, -14] });
     return m;
   }
-  window.RouteLine = { draw, startEnd, lapLook, buildPath, labelsOn, setLabels, markIcon, markMarker };
+  window.RouteLine = { draw, startEnd, autoRound, lapLook, buildPath, labelsOn, setLabels, markIcon, markMarker };
 })();

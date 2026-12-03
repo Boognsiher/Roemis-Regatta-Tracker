@@ -14,16 +14,34 @@
   function svg(model) {
     const W = 1200;
     const marks = model.marks || [];
-    const line = model.line && model.line.a ? model.line : null;
+    let line = model.line && model.line.a ? model.line : null;
     const fin = model.finishLine && model.finishLine.a ? model.finishLine : null;
     const laps = model.lapMode === 'distance' ? 1 : Math.max(1, parseInt(model.laps, 10) || 1);
-    // Knoten wie in RouteLine.draw
     const nodes = [];
-    const se = line && !fin && marks.length ? window.RouteLine.startEnd(line, marks[0], marks[1] || line) : null;
+    // Das Bild ist eine Skizze: die gemeinsame Start/Ziel-Linie wird so weit gezogen, dass Start- und Zielpunkt ausserhalb der Rundungsbogen
+    // der letzten Runde liegen (sonst kreuzen sich die Wege). Nicht massstabgetreu.
+    if (line && !fin && marks.length) {
+      const c0 = centre(line);
+      const kx0 = 111320 * Math.cos(c0.lat * RAD);
+      const d = (p, q) => Math.hypot((p.lon - q.lon) * kx0, (p.lat - q.lat) * 110540);
+      const pts0 = [c0, ...marks.map(centre), c0];
+      let dmin = Infinity; let ext = 0;
+      pts0.forEach((p, i) => { if (i) dmin = Math.min(dmin, d(p, pts0[i - 1])); pts0.forEach((q) => { ext = Math.max(ext, d(p, q)); }); });
+      const rLast = Math.min(Math.max(dmin * 0.14, 12), Math.max(140, ext * 0.035)) * laps;
+      const half = d(line.a, line.b) / 2;
+      const need = rLast * 1.2 + 20;
+      if (half > 0 && 0.4 * half < need) {
+        const f = need / (0.4 * half);
+        const grow = (p) => ({ lat: c0.lat + (p.lat - c0.lat) * f, lon: c0.lon + (p.lon - c0.lon) * f });
+        line = { ...line, a: grow(line.a), b: grow(line.b) };
+      }
+    }
+    // Knoten wie in RouteLine.draw
+    const se = line && !fin && marks.length ? window.RouteLine.startEnd(line, marks) : null;
     if (line) nodes.push({ ...(se ? se.start : centre(line)), kind: 'start' });
     const endLine = fin || line;
     for (let lap = 0; lap < laps; lap++) {
-      marks.forEach((m, mi) => { const c = centre(m); nodes.push({ lat: c.lat, lon: c.lon, kind: m.a && m.b ? 'gate' : 'mark', rounding: m.rounding || (se && lap === 0 && mi === 0 && !(m.a && m.b) ? (se.ccw ? 'port' : 'starboard') : undefined), rf: 1 + 1.0 * lap, lap, mi, ga: m.a && m.b ? m.a : undefined, gb: m.a && m.b ? m.b : undefined }); });
+      marks.forEach((m, mi) => { const c = centre(m); nodes.push({ lat: c.lat, lon: c.lon, kind: m.a && m.b ? 'gate' : 'mark', rounding: m.rounding || window.RouteLine.autoRound(se, mi, marks.length, m), rf: 1 + 1.0 * lap, lap, mi, ga: m.a && m.b ? m.a : undefined, gb: m.a && m.b ? m.b : undefined }); });
       if (lap === laps - 1 && endLine && nodes.length > 1) nodes.push({ ...(se ? se.end : centre(endLine)), kind: 'end', lap: laps - 1 });
     }
     const all = [];
