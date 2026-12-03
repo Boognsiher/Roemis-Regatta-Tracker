@@ -35,18 +35,37 @@
     return `${(mps * 1.94384).toFixed(1)} kn`;
   }
 
-  function boatIcon(color, stale) {
+  /** Kurs (0-360°) von Punkt a nach b; null, wenn sie kaum auseinander liegen (< 3 m). */
+  function bearingDeg(a, b) {
+    const dy = (b.lat - a.lat) * 110574;
+    const dx = (b.lon - a.lon) * 111320 * Math.cos((a.lat * Math.PI) / 180);
+    if (Math.hypot(dx, dy) < 3) return null;
+    return (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360;
+  }
+
+  /** Fahrtrichtung: GPS-Kurs, wenn das Boot faehrt; sonst aus den letzten Punkten der Spur (pts, bis idx). */
+  function headingFrom(pts, idx, last) {
+    if (last && Number.isFinite(last.heading) && Number.isFinite(last.speed) && last.speed > 0.7) return last.heading;
+    for (let i = idx - 1; i >= 0 && i >= idx - 15; i--) {
+      const h = bearingDeg(pts[i], pts[idx]);
+      if (h != null) return h;
+    }
+    return null;
+  }
+
+  /** Schiff von oben (Bug zeigt nach oben, wird um die Fahrtrichtung gedreht). */
+  function boatIcon(color, stale, heading) {
+    const rot = Number.isFinite(heading) ? Math.round(heading) : 0;
+    const edge = stale ? '#888' : '#fff';
     return L.divIcon({
       className: '',
-      html: `<div style="
-        width:16px;height:16px;border-radius:50%;
-        background:${color};
-        border:2px solid ${stale ? '#888' : '#fff'};
-        opacity:${stale ? 0.55 : 1};
-        box-shadow:0 0 0 2px rgba(0,0,0,0.35);
-      "></div>`,
-      iconSize: [16, 16],
-      iconAnchor: [8, 8]
+      html: `<svg width="38" height="38" viewBox="0 0 24 24" style="transform:rotate(${rot}deg);opacity:${stale ? 0.55 : 1};filter:drop-shadow(0 0 2px rgba(0,0,0,0.6))">
+        <path d="M12 1.5C17 6.5 18.6 14 16.6 22H7.4C5.4 14 7 6.5 12 1.5Z" fill="${color}" stroke="${edge}" stroke-width="1.6" stroke-linejoin="round"/>
+        <path d="M12 6V17" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
+        <path d="M12 8.5L16.5 15H12Z" fill="#fff" fill-opacity="0.9"/>
+      </svg>`,
+      iconSize: [38, 38],
+      iconAnchor: [19, 19]
     });
   }
 
@@ -70,13 +89,15 @@
     const latlng = [latest.lat, latest.lon];
 
     if (!entry.marker) {
-      entry.marker = L.marker(latlng, { icon: boatIcon(t.color, t.stale) })
-        .bindTooltip(t.name, { permanent: true, direction: 'right', offset: [10, 0], className: 'boat-label' });
+      entry.hdg = headingFrom(t.trail || entry.trail, (t.trail || entry.trail).length - 1, latest) ?? entry.hdg;
+      entry.marker = L.marker(latlng, { icon: boatIcon(t.color, t.stale, entry.hdg) })
+        .bindTooltip(t.name, { permanent: true, direction: 'right', offset: [20, 0], className: 'boat-label' });
       entry.line = L.polyline([], { color: t.color, weight: 3, opacity: 0.7 });
       if (!raceMode) { entry.marker.addTo(map); entry.line.addTo(map); }
     } else {
       entry.marker.setLatLng(latlng);
-      entry.marker.setIcon(boatIcon(t.color, t.stale));
+      { const tr = Array.isArray(t.trail) ? t.trail : entry.trail; entry.hdg = headingFrom(tr, tr.length - 1, latest) ?? entry.hdg; }
+      entry.marker.setIcon(boatIcon(t.color, t.stale, entry.hdg));
       entry.marker.setTooltipContent(t.name);
     }
 
@@ -272,7 +293,7 @@
       const entry = boats.get(id);
       if (!entry || entry.data.stale === stale) continue;
       entry.data.stale = stale;
-      if (entry.marker && entry.data.latest) entry.marker.setIcon(boatIcon(entry.data.color, stale));
+      if (entry.marker && entry.data.latest) entry.marker.setIcon(boatIcon(entry.data.color, stale, entry.hdg));
     }
     renderList();
   }
@@ -580,6 +601,7 @@
       if (!p) { if (it.marker && raceMode.layer.hasLayer(it.marker)) raceMode.layer.removeLayer(it.marker); it.trail.setLatLngs([]); continue; }
       if (!raceMode.layer.hasLayer(it.marker)) it.marker.addTo(raceMode.layer);
       it.marker.setLatLng([p.lat, p.lon]);
+      { const h = headingFrom(it.pts, p.idx, it.pts[p.idx]); if (h != null && (it.hdg == null || Math.abs(((h - it.hdg + 540) % 360) - 180) >= 4)) { it.hdg = h; it.marker.setIcon(boatIcon(it.b.color, false, h)); } }
       const prefix = it.pts.slice(0, p.idx + 1);
       prefix.push({ lat: p.lat, lon: p.lon });
       it.trail.setLatLngs(smoothOn ? smoothTrack(prefix) : prefix.map((q) => [q.lat, q.lon]));
@@ -660,7 +682,7 @@
       const full = L.polyline(smoothOn ? smoothTrack(b.points) : b.points.map((q) => [q.lat, q.lon]), { color: b.color, weight: 2, opacity: 0.3 }).addTo(layer);
       const trail = L.polyline([], { color: b.color, weight: 4, opacity: 0.9 }).addTo(layer);
       const marker = L.marker([b.points[0].lat, b.points[0].lon], { icon: boatIcon(b.color, false) })
-        .bindTooltip(escHtml([b.sailNo, b.name].filter(Boolean).join(' ')), { permanent: true, direction: 'right', offset: [10, 0], className: 'boat-label' });
+        .bindTooltip(escHtml([b.sailNo, b.name].filter(Boolean).join(' ')), { permanent: true, direction: 'right', offset: [20, 0], className: 'boat-label' });
       return { b, pts: b.points, full, trail, marker };
     });
     const all = view.boats.flatMap((b) => b.points.map((p) => p.ts));
