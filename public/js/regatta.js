@@ -470,16 +470,15 @@
     const ga = Coords.parse($('gate-a').value || ''); const gb = Coords.parse($('gate-b').value || '');
     [ga, gb].filter(Boolean).forEach((q) => L.circleMarker([q.lat, q.lon], { radius: 7, color: '#f58231', dashArray: '3 3', fillOpacity: 0.2 }).addTo(layer));
     if (ga && gb) L.polyline([[ga.lat, ga.lon], [gb.lat, gb.lon]], { color: '#f58231', weight: 3, dashArray: '6 6' }).bindTooltip('Tor (Entwurf)', { direction: 'top' }).addTo(layer);
-    const centers = courseDraft.marks.map((m) => (m.a ? { lat: (m.a.lat + m.b.lat) / 2, lon: (m.a.lon + m.b.lon) / 2 } : m));
-    if (centers.length > 1) {
-      L.polyline(centers.map((m) => [m.lat, m.lon]), { color: '#f58231', weight: 2, dashArray: '6 6' }).addTo(layer);
-    }
+    // Fahrtlinie mit Richtungspfeilen: Start -> Bojen/Tore -> Ziel (Ziellinie oder zurueck zur Startlinie)
+    if (window.RouteLine) RouteLine.draw(layer, { line: lineDraft.a && lineDraft.b ? lineDraft : null, finishLine: f && f.a && f.b ? f : null, marks: courseDraft.marks, laps: $('cs-laps').value, lapMode: $('cs-mode').value });
     detectedMarks.filter((m) => !m.approx && !m.exact).forEach((m, i) => {
       L.circleMarker([m.lat, m.lon], { radius: 6, color: '#3ba7ff', fillOpacity: 0.9 }).bindTooltip(`erkannt (${m.n} Rundungen)`, { direction: 'bottom' }).addTo(layer);
     });
     const all = pts.map((k) => [lineDraft[k].lat, lineDraft[k].lon]).concat(courseDraft.marks.map((m) => (m.a ? [m.a.lat, m.a.lon] : [m.lat, m.lon])));
     if (all.length && !drawLine.fitted) { drawLine.fitted = true; map.fitBounds(all, { maxZoom: 17, padding: [30, 30] }); }
   }
+  ['cs-laps', 'cs-mode'].forEach((id) => $(id).addEventListener('input', () => drawLine()));
   function renderLineControls() {
     const opts = '<option value="">Tracker-Position...</option>' + trackers
       .filter((t) => t.latest).map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
