@@ -111,20 +111,27 @@
    * Start- und Zielpunkt auf einer gemeinsamen Linie: der Start liegt rechts von der Fahrtrichtung zur ersten Boje, das Ziel links davon,
    * damit sich Anfahrt und Zieleinlauf nicht ueberschneiden. Mit eigener Ziellinie (oder ohne Boje) gilt die Mitte.
    */
-  function startEnd(line, firstMark) {
+  function startEnd(line, firstMark, after) {
     const c = centre(line);
     const f = firstMark ? centre(firstMark) : null;
-    if (!(line && line.a && line.b) || !ok(f)) return { start: c, end: c };
+    if (!(line && line.a && line.b) || !ok(f)) return { start: c, end: c, ccw: true };
     const kx = 111320 * Math.cos(c.lat * RAD);
     const ky = 110540;
     const dx = (f.lon - c.lon) * kx;
     const dy = (f.lat - c.lat) * ky;
     const hx = ((line.b.lon - line.a.lon) / 2) * kx;
     const hy = ((line.b.lat - line.a.lat) / 2) * ky;
-    const sign = hx * dy - hy * dx < 0 ? 1 : -1;      // Ende der Linie, das rechts der Fahrtrichtung liegt
-    const k = 0.4 * sign;
+    // Drehsinn an der ersten Boje (gesetzte Rundung, sonst aus dem Kursverlauf; ohne klare Richtung Backbord): linksherum (Boje an Backbord)
+    // kommt man auf der anderen Seite zurueck -> Start rechts, Ziel links; rechtsherum umgekehrt. So kreuzen sich Anfahrt und Zieleinlauf nicht.
+    const a2 = after && ok(centre(after)) ? centre(after) : c;
+    const ex = (a2.lon - f.lon) * kx;
+    const ey = (a2.lat - f.lat) * ky;
+    const cr = dx * ey - dy * ex;
+    const ccw = firstMark.rounding === 'port' ? true : firstMark.rounding === 'starboard' ? false : (Math.abs(cr) < 1e-6 * Math.hypot(dx, dy) * Math.hypot(ex, ey) ? true : cr > 0);
+    const rightEnd = hx * dy - hy * dx > 0 ? 1 : -1;  // Ende der Linie, das rechts der Fahrtrichtung liegt
+    const k = 0.4 * (ccw ? rightEnd : -rightEnd);
     const at = (t) => ({ lat: c.lat + (t * hy) / ky, lon: c.lon + (t * hx) / kx });
-    return { start: at(k), end: at(-k) };
+    return { start: at(k), end: at(-k), ccw };
   }
 
   function draw(layer, { line, finishLine, marks, laps, lapMode, color }) {
@@ -132,13 +139,13 @@
     const n = lapMode === 'distance' ? 1 : Math.max(1, Math.min(10, parseInt(laps, 10) || 1));
     const hasLine = line && line.a && line.b;
     const sep = finishLine && finishLine.a && finishLine.b;
-    const se = hasLine && !sep && (marks || []).length ? startEnd(line, marks[0]) : null;
+    const se = hasLine && !sep && (marks || []).length ? startEnd(line, marks[0], marks[1] || line) : null;
     if (hasLine) nodes.push({ ...(se ? se.start : centre(line)), kind: 'start' });
     const endLine = sep ? finishLine : line;
     for (let lap = 0; lap < n; lap++) {
       (marks || []).forEach((m, mi) => {
         const c = centre(m);
-        if (ok(c)) nodes.push({ lat: c.lat, lon: c.lon, kind: m.a && m.b ? 'gate' : 'mark', rounding: m.rounding, rf: 1 + 0.5 * lap, mi, ga: m.a && m.b ? m.a : undefined, gb: m.a && m.b ? m.b : undefined });
+        if (ok(c)) nodes.push({ lat: c.lat, lon: c.lon, kind: m.a && m.b ? 'gate' : 'mark', rounding: m.rounding || (se && lap === 0 && mi === 0 && !(m.a && m.b) ? (se.ccw ? 'port' : 'starboard') : undefined), rf: 1 + 0.5 * lap, mi, ga: m.a && m.b ? m.a : undefined, gb: m.a && m.b ? m.b : undefined });
       });
       // Nur das Ziel liegt auf der Linie; zwischen den Runden geht es direkt von der letzten zur ersten Boje (Start/Ziel-Linie gilt nur fuer Start und Ziel)
       const last = lap === n - 1;
