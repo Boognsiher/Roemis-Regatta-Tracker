@@ -15,6 +15,7 @@
     const W = 1200;
     const marks = model.marks || [];
     let line = model.line && model.line.a ? model.line : null;
+    let widened = false;
     const fin = model.finishLine && model.finishLine.a ? model.finishLine : null;
     const laps = model.lapMode === 'distance' ? 1 : Math.max(1, parseInt(model.laps, 10) || 1);
     const nodes = [];
@@ -34,18 +35,33 @@
         const f = need / (0.4 * half);
         const grow = (p) => ({ lat: c0.lat + (p.lat - c0.lat) * f, lon: c0.lon + (p.lon - c0.lon) * f });
         line = { ...line, a: grow(line.a), b: grow(line.b) };
+        widened = true;
       }
     }
     // Knoten wie in RouteLine.draw
     const se = line && !fin && marks.length ? window.RouteLine.startEnd(line, marks) : null;
     if (line) nodes.push({ ...(se ? se.start : centre(line)), kind: 'start' });
+    // Gezeichnete Linie: nur der Teil zwischen Start- und Zielpunkt (mit etwas Rand), nach rechts geschoben statt symmetrisch verlaengert;
+    // die Wege auf der anderen Seite (hinab) liegen so ausserhalb der Linie.
+    let lineDraw = line;
+    if (line && se && widened) {
+      const c1 = centre(line);
+      const kx1 = 111320 * Math.cos(c1.lat * RAD);
+      const ux = (line.b.lon - line.a.lon) * kx1; const uy = (line.b.lat - line.a.lat) * 110540; const ul = Math.hypot(ux, uy) || 1;
+      const proj = (p) => (((p.lon - c1.lon) * kx1) * ux + ((p.lat - c1.lat) * 110540) * uy) / ul;   // Meter entlang der Linie ab Mitte
+      const us = proj(se.start); const ue = proj(se.end);
+      const gap = Math.abs(ue - us);
+      const lo = Math.min(us, ue) - Math.max(0.04 * gap, 3); const hi = Math.max(us, ue) + Math.max(0.2 * gap, 8);   // links knapp am Start, rechts etwas ueber das Ziel hinaus
+      const at = (m) => ({ lat: c1.lat + (m * uy) / ul / 110540, lon: c1.lon + (m * ux) / ul / kx1 });
+      lineDraw = { ...line, a: at(lo), b: at(hi) };
+    }
     const endLine = fin || line;
     for (let lap = 0; lap < laps; lap++) {
       marks.forEach((m, mi) => { const c = centre(m); nodes.push({ lat: c.lat, lon: c.lon, kind: m.a && m.b ? 'gate' : 'mark', rounding: m.rounding || window.RouteLine.autoRound(se, mi, marks.length, m), rf: 1 + 1.0 * lap, lap, mi, ga: m.a && m.b ? m.a : undefined, gb: m.a && m.b ? m.b : undefined }); });
       if (lap === laps - 1 && endLine && nodes.length > 1) nodes.push({ ...(se ? se.end : centre(endLine)), kind: 'end', lap: laps - 1 });
     }
     const all = [];
-    [line && line.a, line && line.b, fin && fin.a, fin && fin.b].forEach((p) => p && all.push(p));
+    [lineDraw && lineDraw.a, lineDraw && lineDraw.b, fin && fin.a, fin && fin.b].forEach((p) => p && all.push(p));
     marks.forEach((m) => (m.a && m.b ? all.push(m.a, m.b) : all.push(m)));
     if (!all.length) return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="400" viewBox="0 0 ${W} 400"><rect width="100%" height="100%" fill="#fff"/><text x="40" y="200" font-family="sans-serif" font-size="28">Noch kein Kurs gezeichnet</text></svg>`;
     const o = all[0];
@@ -102,7 +118,7 @@
       [a, b].forEach((p) => out.push(`<circle cx="${X(p)}" cy="${Y(p)}" r="9" fill="${color}" stroke="#fff" stroke-width="3"/>`));
       label({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, text, 0, 38, color);
     };
-    if (line) drawLine(line, '#e63946', fin ? 'Start' : (model.lapMode === 'distance' ? 'Start / Ziel' : 'Start / Ziel'));
+    if (lineDraw) drawLine(lineDraw, '#e63946', fin ? 'Start' : (model.lapMode === 'distance' ? 'Start / Ziel' : 'Start / Ziel'));
     if (fin) drawLine(fin, '#2a9d8f', 'Ziel');
     // Bojen und Tore mit Nummer
     marks.forEach((m, i) => {
