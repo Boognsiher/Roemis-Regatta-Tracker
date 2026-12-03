@@ -1143,7 +1143,7 @@ function computeResults(race, now = Date.now()) {
 
   const pl = timing.prepareLine(race.line);
   const distance = race.lapMode === 'distance';
-  const finishLine = distance ? resolveFinishLine(race) : null;          // null = Ziel ueber die Start-Linie, undefined = Ziellinie ohne Referenz
+  const finishLine = resolveFinishLine(race);          // null = Ziel ueber die Start-Linie, undefined = Ziellinie ohne Referenz
   const finishPl = finishLine ? timing.prepareLine(finishLine) : null;
   const entries = [];
   const meta = [];
@@ -1161,7 +1161,7 @@ function computeResults(race, now = Date.now()) {
       : pl
       ? timing.analyzeBoat(pl, fixes, { ...race, startTs: cStart, endTs: cEnd, finishPl })
       : { status: 'DNS', laps: [], finishTs: null, elapsedSec: null, uncertaintyMs: null, warnings: ['Keine Linie definiert'] };
-    if (distance && finishLine === undefined) a.warnings = a.warnings.concat('Ziellinie hat keine Referenz (Kursseite): Referenzpunkt eingeben oder Bojen festlegen');
+    if (finishLine === undefined) a.warnings = a.warnings.concat('Ziellinie hat keine Referenz (Kursseite): Referenzpunkt eingeben oder Bojen festlegen');
     // Langstrecke: Bojen der Reihe nach pruefen (Start-Durchgang bis Ziel bzw. Zielschluss); fehlende werden gemeldet, ohne die Wertung zu aendern
     let markResults = null;
     if (distance && pl && a.startPassTs && race.course && race.course.marks && race.course.marks.length) {
@@ -1350,7 +1350,7 @@ function computeLive(race, now = Date.now()) {
   }
   const mkRace = (startTs) => ({
     startTs, laps: race.laps, minLapSeconds: race.minLapSeconds, endTs: startTs == null ? null : classCutoffTs(race, startTs), lapMode: race.lapMode || 'bounce', startOnExtension: race.startOnExtension === true,
-    finishLine: race.lapMode === 'distance' ? (resolveFinishLine(race) || null) : null,
+    finishLine: resolveFinishLine(race) || null,
     handicapFactor: hc.factor
   });
   const opts = race.course ? { radiusM: markRadius(race), exact: !!race.course.exact } : {};
@@ -1414,7 +1414,7 @@ function raceView(id, { max = 3000, now = Date.now() } = {}) {
   const cutoffMs = (race.cutoffMinutes || 180) * 60000;
   const out = {
     race: { id: race.id, name: race.name, startTs: race.startTs, official: race.official, running: isRunning(race, now), auto: !!race.auto, lapMode: race.lapMode || 'bounce', laps: race.laps, classes: race.auto ? autoClasses(race) : [] },
-    course: { line: race.line || null, finishLine: race.lapMode === 'distance' ? (resolveFinishLine(race) || race.finishLine || null) : (race.finishLine || null), marks: (race.course && race.course.marks) || [], radiusM: race.course ? markRadius(race) : null },
+    course: { line: race.line || null, finishLine: resolveFinishLine(race) || race.finishLine || null, marks: (race.course && race.course.marks) || [], radiusM: race.course ? markRadius(race) : null },
     window: null,
     boats: []
   };
