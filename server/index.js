@@ -537,6 +537,8 @@ app.post('/api/admin/courses/import', requireAdmin, (req, res) => {
 app.post('/api/admin/courses/save', requireAdmin, (req, res) => {
   const b = req.body || {};
   const { replaceId, ...file } = b;
+  const reg = file.course && file.course.region;
+  if (!reg || !regatta.allRegions().some((r) => r.id === reg)) return res.status(400).json({ error: 'Bitte eine Region aus der Liste waehlen (so findet die Wettfahrtleitung den Kurs).' });
   res.status(replaceId ? 200 : 201).json({ course: regatta.importCourse(file, replaceId || undefined) });
 });
 app.post('/api/admin/regions', requireAdmin, (req, res) => {
