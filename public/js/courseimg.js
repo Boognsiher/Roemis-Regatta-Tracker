@@ -22,7 +22,7 @@
     if (line) nodes.push({ ...centre(line), kind: 'start' });
     const endLine = fin || line;
     for (let lap = 0; lap < laps; lap++) {
-      marks.forEach((m) => { const c = centre(m); nodes.push({ lat: c.lat, lon: c.lon, kind: m.a && m.b ? 'gate' : 'mark', rounding: m.rounding, rf: 1 + 0.5 * lap }); });
+      marks.forEach((m) => { const c = centre(m); nodes.push({ lat: c.lat, lon: c.lon, kind: m.a && m.b ? 'gate' : 'mark', rounding: m.rounding, rf: 1 + 0.5 * lap, ga: m.a && m.b ? m.a : undefined, gb: m.a && m.b ? m.b : undefined }); });
       if (lap === laps - 1 && endLine && nodes.length > 1) nodes.push({ ...centre(endLine), kind: 'end' });
     }
     const all = [];
@@ -33,9 +33,9 @@
     const kx = 111320 * Math.cos(o.lat * RAD);
     const ky = 110540;
     const xy = (p) => ({ x: (p.lon - o.lon) * kx, y: -(p.lat - o.lat) * ky });
-    let path = [];
+    let path = []; let lines = [];
     let segs = [];
-    if (nodes.length >= 2) { const bp = window.RouteLine.buildPath(nodes); path = bp.pts.map(xy); segs = bp.segs.map((s) => ({ a: xy(s.a), b: xy(s.b) })); }
+    if (nodes.length >= 2) { const bp = window.RouteLine.buildPath(nodes); path = bp.pts.map(xy); lines = bp.lines.map((l) => l.map(xy)); segs = bp.segs.map((s) => ({ a: xy(s.a), b: xy(s.b) })); }
     const pts = [...all.map(xy), ...path];
     let minX = Math.min(...pts.map((p) => p.x)); let maxX = Math.max(...pts.map((p) => p.x));
     let minY = Math.min(...pts.map((p) => p.y)); let maxY = Math.max(...pts.map((p) => p.y));
@@ -62,7 +62,7 @@
       out.push(`<g transform="translate(${W - 160},62) rotate(${(model.wind + 180) % 360})"><line x1="0" y1="-28" x2="0" y2="26" stroke="#2a9d8f" stroke-width="5"/><polygon points="0,34 -12,12 12,12" fill="#2a9d8f"/></g><text x="${W - 160}" y="108" text-anchor="middle" font-size="18" fill="#2a9d8f">Wind ${Math.round(model.wind)}°</text>`);
     }
     // Pfad
-    if (path.length > 1) out.push(`<polyline fill="none" stroke="#1d3557" stroke-width="4" stroke-linejoin="round" points="${path.map((p) => `${X(p)},${Y(p)}`).join(' ')}"/>`);
+    lines.forEach((ln) => out.push(`<polyline fill="none" stroke="#1d3557" stroke-width="4" stroke-linejoin="round" points="${ln.map((p) => `${X(p)},${Y(p)}`).join(' ')}"/>`));
     segs.forEach(({ a, b }) => {
       const dx = b.x - a.x; const dy = b.y - a.y;
       if (Math.hypot(dx, dy) * scale < 40) return;
