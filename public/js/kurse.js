@@ -174,9 +174,9 @@
     $('lib-list').innerHTML = list.map((c) => {
       const head = c.regionName !== last ? `<h4 class="lib-region">${esc(c.regionName || 'Ohne Region')}</h4>` : '';
       last = c.regionName;
-      return `${head}<div class="course-card" data-id="${esc(c.id)}"><b>${esc(c.name)}</b>
-        <span class="hint">${c.lapMode === 'distance' ? 'Langstrecke' : `${c.laps} Runden`} · ${c.marks} Boje(n)/Tor(e) · ${fmtLen(c.lengthM)}</span>
-        <span class="k-acts"><button class="secondary lib-load">Laden</button></span></div>`;
+      return `${head}<div class="course-card" data-id="${esc(c.id)}"><div class="cc-main"><b>${esc(c.name)}</b>
+        <div class="hint">${c.lapMode === 'distance' ? 'Langstrecke' : `${c.laps} Runden`} · ${c.marks} Boje(n)/Tor(e) · ${fmtLen(c.lengthM)}</div></div>
+        <button class="secondary lib-load">Laden</button></div>`;
     }).join('') || '<p class="hint">Keine Kurse gefunden.</p>';
   }
   $('lib-q').addEventListener('input', () => loadLib().catch(() => {}));
