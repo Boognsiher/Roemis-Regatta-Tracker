@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Kurs-Editor - Regatta</title>
+<link rel="stylesheet" href="vendor/leaflet-1.9.4/leaflet.css" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="wide-wrap">
+    <nav id="mainnav" class="mainnav"></nav>
+    <h1>Kurs-Editor</h1>
+    <p class="hint">Kurs auf der Karte zeichnen (Startlinie, Bojen, Tore, Runden, Ziel), als Bild für die Ausschreibung exportieren und in der
+      Kursbibliothek speichern. Ansehen, Ausprobieren und Bild-Export geht für alle; <b>Speichern</b> in die gemeinsame Bibliothek
+      nur mit Anmeldung als Wettfahrtleitung (<a href="admin.html">Admin-Bereich</a>).</p>
+
+    <details class="card sect" id="lib-sect">
+      <summary>Kursbibliothek <span class="sect-sum" id="lib-sum"></span></summary>
+      <div class="sect-body">
+        <div class="row">
+          <div class="field" style="flex:1 1 200px"><label for="lib-q">Suchen</label><input type="search" id="lib-q" placeholder="Name oder Gewässer" /></div>
+          <div class="field" style="flex:1 1 200px"><label for="lib-region">Region</label><select id="lib-region" style="width:100%"></select></div>
+        </div>
+        <div id="lib-list" class="course-lib"></div>
+      </div>
+    </details>
+
+    <div class="card">
+      <div class="row">
+        <div class="field" style="flex:1 1 220px"><label for="k-name">Name des Kurses</label><input type="text" id="k-name" maxlength="80" placeholder="z. B. Dreieck 2 Runden" style="width:100%" /></div>
+        <div class="field" style="flex:1 1 220px"><label for="k-rfilter">Region (feste Liste)</label>
+          <input type="search" id="k-rfilter" placeholder="Region suchen …" style="width:100%;margin-bottom:0.3rem" />
+          <select id="k-region" style="width:100%"></select></div>
+      </div>
+      <div class="row">
+        <div class="field"><label for="k-mode">Kursart</label>
+          <select id="k-mode" style="width:auto">
+            <option value="loop">Rundkurs (immer dieselbe Richtung)</option>
+            <option value="bounce">Hin und zurück</option>
+            <option value="distance">Langstrecke (Start – Bojen – Ziel)</option>
+          </select></div>
+        <div class="field" id="k-laps-f"><label for="k-laps">Runden</label><input type="number" id="k-laps" min="1" max="10" value="2" style="width:80px" /></div>
+        <div class="field"><label for="k-wind">Wind (°, optional)</label><input type="number" id="k-wind" min="0" max="359" placeholder="z. B. 270" style="width:90px" /></div>
+        <div class="field" style="flex:1 1 220px"><label for="k-desc">Beschreibung (optional)</label><input type="text" id="k-desc" maxlength="400" style="width:100%" /></div>
+      </div>
+
+      <div class="tool-row" id="k-tools">
+        <button type="button" class="secondary tool" data-tool="line">Startlinie</button>
+        <button type="button" class="secondary tool" data-tool="mark">Boje</button>
+        <button type="button" class="secondary tool" data-tool="gate">Tor</button>
+        <button type="button" class="secondary tool" data-tool="finish" id="tool-finish" style="display:none">Ziellinie</button>
+        <button type="button" class="secondary tool" data-tool="">Verschieben</button>
+      </div>
+      <p class="hint" id="k-help"></p>
+      <div id="k-map"></div>
+      <label style="margin:0.4rem 0"><input type="checkbox" id="k-labels" /> Beschriftungen auf der Karte</label>
+
+      <h3 style="margin:0.6rem 0 0.3rem">Ablauf</h3>
+      <div id="k-list" class="mark-cards"></div>
+
+      <div class="row" style="margin-top:0.8rem">
+        <button id="k-save">In Bibliothek speichern</button>
+        <button id="k-save-new" class="secondary" style="display:none">Als neuen Kurs speichern</button>
+        <button id="k-png" class="secondary">Als Bild exportieren (PNG)</button>
+        <button id="k-svg" class="secondary">SVG</button>
+        <button id="k-reset" class="secondary">Neu beginnen</button>
+      </div>
+      <p class="hint" id="k-msg"></p>
+      <div id="k-preview" class="k-preview"></div>
+    </div>
+  </div>
+<script src="vendor/leaflet-1.9.4/leaflet.js"></script>
+<script src="js/nav.js"></script>
+<script src="js/routeline.js"></script>
+<script src="js/courseimg.js"></script>
+<script src="js/kurse.js"></script>
+</body>
+</html>

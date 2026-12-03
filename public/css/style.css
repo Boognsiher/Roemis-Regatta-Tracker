@@ -388,3 +388,15 @@ a.badge, label.badge { color: var(--text); text-decoration: none; }
 .leaflet-tooltip.tip-mini { padding: 1px 5px; font-size: 10px; line-height: 14px; opacity: 0.85; }
 .leaflet-tooltip.tip-mini::before { display: none; }
 .mark-icon { background: none; border: none; }
+
+/* Kurs-Editor */
+#k-map { height: 55vh; min-height: 320px; border-radius: 8px; }
+.tool-row { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.4rem 0; }
+.tool-row .tool { min-height: 40px; }
+.tool-row .tool.active { background: var(--accent, #58a6ff); color: #fff; border-color: transparent; }
+.mark-cards { display: grid; gap: 0.4rem; }
+.mark-card { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.5rem 0.7rem; border: 1px solid var(--border, #30363d); border-radius: 8px; }
+.mark-card select { max-width: 100%; }
+.k-acts { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-left: auto; }
+.k-acts button, .mark-card button { min-height: 36px; }
+.lib-region { margin: 0.6rem 0 0.2rem; color: var(--muted, #8b949e); font-size: 0.9rem; }

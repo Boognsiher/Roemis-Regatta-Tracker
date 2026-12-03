@@ -164,6 +164,22 @@ app.post('/api/logout', (req, res) => {
 });
 
 // Oeffentlich und ohne Login: Clients (Segeluhr, Gateway) pruefen damit, ob die Schnittstelle zu ihnen passt.
+// Oeffentlich: feste Regionen-Tags und Kursbibliothek (nur lesen) fuer den Kurs-Editor und die Kurssuche
+app.get('/api/public/regions', (req, res) => {
+  const counts = {};
+  regatta.listCourses().forEach((c) => { if (c.region) counts[c.region] = (counts[c.region] || 0) + 1; });
+  res.json({ regions: regatta.allRegions().map((r) => ({ ...r, courses: counts[r.id] || 0 })) });
+});
+app.get('/api/public/courses', (req, res) => {
+  const region = String(req.query.region || '');
+  const q = String(req.query.q || '').trim().toLowerCase();
+  let list = regatta.listCourses().map(regatta.courseSummary);
+  if (region) list = list.filter((c) => c.region === region);
+  if (q) list = list.filter((c) => (c.name + ' ' + c.regionName + ' ' + c.description).toLowerCase().includes(q));
+  list.sort((a, b) => (a.regionName || '~').localeCompare(b.regionName || '~', 'de') || a.name.localeCompare(b.name, 'de'));
+  res.json({ courses: list });
+});
+app.get('/api/public/courses/:id', (req, res) => res.json(regatta.exportCourse(req.params.id)));
 app.get('/api/version', (req, res) => res.json(apiVersion.info()));
 
 app.get('/api/session', (req, res) => {
@@ -517,6 +533,15 @@ app.get('/api/admin/courses/:id/export', requireAdmin, (req, res) => {
 app.post('/api/admin/courses/import', requireAdmin, (req, res) => {
   res.status(201).json({ course: regatta.importCourse(req.body) });
 });
+// Kurs-Editor: speichern (neu oder bestehenden Kurs ersetzen: { replaceId, ...Kurs-Datei })
+app.post('/api/admin/courses/save', requireAdmin, (req, res) => {
+  const b = req.body || {};
+  const { replaceId, ...file } = b;
+  res.status(replaceId ? 200 : 201).json({ course: regatta.importCourse(file, replaceId || undefined) });
+});
+app.post('/api/admin/regions', requireAdmin, (req, res) => {
+  res.status(201).json({ region: regatta.addRegion(req.body || {}) });
+});
 app.post('/api/admin/courses/:id/activate', requireAdmin, (req, res) => {
   res.json({ course: regatta.activateCourse(req.params.id) });
 });
@@ -568,6 +593,8 @@ app.get('/api/admin/export/course.gpx', requireAdmin, (req, res) => {
 });
 
 app.put('/api/admin/live-course', requireAdmin, (req, res) => {
+  // Mit eventId: Kurs dieses Events; ohne: wie frueher global (gilt fuer Events ohne eigenen Kurs)
+  if (req.body && req.body.eventId) { regatta.setEventCourse(req.body.eventId, req.body.courseId); return res.json({ eventId: req.body.eventId, courseId: req.body.courseId || null }); }
   regatta.setLiveCourse(req.body ? req.body.courseId : null);
   res.json({ liveCourseId: regatta.publicState().liveCourseId });
 });

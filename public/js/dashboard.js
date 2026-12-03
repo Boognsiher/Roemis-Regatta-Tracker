@@ -310,36 +310,48 @@
       reg = await res.json();
     } catch (err) { return; }
     courseBounds = [];
-    // Live: nur der von der Wettfahrtleitung aufgeschaltete Kurs; Wettfahrt gewaehlt: der Kurs-Stand dieser Wettfahrt
-    const live = raceMode ? { name: raceMode.view.race.name, line: raceMode.view.course.line, finishLine: raceMode.view.course.finishLine, marks: raceMode.view.course.marks } : reg.liveCourse;
+    // Wettfahrt gewaehlt: der Kurs-Stand dieser Wettfahrt. Sonst die Kurse des gewaehlten Events: ein Kurs des Events und je Startgruppe ein eigener
+    // (Events ohne eigenen Kurs zeigen den frueher global aufgeschalteten).
     const statusEl = document.getElementById('course-status');
     const setStatus = (t) => { if (statusEl) statusEl.textContent = t; };
-    if (!live) { setStatus('Kein Kurs aufgeschaltet (die Wettfahrtleitung schaltet ihn auf).'); return; }
-    if (!(live.line && live.line.a) && !(live.marks && live.marks.length)) { setStatus(`Kurs "${live.name}" ist aufgeschaltet, hat aber noch keine Linie und keine Bojen.`); return; }
-    setStatus(`${raceMode ? 'Wettfahrt' : 'Aufgeschaltet'}: ${live.name} (${live.line ? 'Linie' : 'ohne Linie'}, ${(live.marks || []).length} Boje(n)/Tor(e))`);
-    const ll = (q) => [q.lat, q.lon];
-    const line = live.line;
-    if (line && line.a && line.b) {
-      L.polyline([ll(line.a), ll(line.b)], { color: '#e6194b', weight: 4 }).bindTooltip('Start' + (live.finishLine ? '' : ' / Ziel'), { permanent: true, direction: 'top', className: 'tip-mini' }).addTo(courseLayer);
+    let lives;
+    if (raceMode) lives = [{ live: { name: raceMode.view.race.name, line: raceMode.view.course.line, finishLine: raceMode.view.course.finishLine, marks: raceMode.view.course.marks, laps: raceMode.view.race.laps, lapMode: raceMode.view.race.lapMode }, group: null }];
+    else {
+      EventPick.setReg(reg);
+      if (EventPick.hasEvents()) lives = ((reg.eventCourses || {})[EventPick.current()] || []).map((x) => ({ live: x.course, group: x.groupName }));
+      else lives = reg.liveCourse ? [{ live: reg.liveCourse, group: null }] : [];
     }
-    const f = live.finishLine;
-    if (f && f.a && f.b) L.polyline([ll(f.a), ll(f.b)], { color: '#3cb44b', weight: 4 }).bindTooltip('Ziel', { permanent: true, direction: 'bottom', className: 'tip-mini' }).addTo(courseLayer);
-    const marks = live.marks || [];
-    const centers = [];
-    marks.forEach((m, i) => {
-      if (m.a && m.b) {
-        L.polyline([ll(m.a), ll(m.b)], { color: '#f58231', weight: 4 }).addTo(courseLayer);
-        RouteLine.markMarker(ll(m.a), { text: `T${i + 1}`, kind: 'gate', name: `Tor ${i + 1}`, labels: RouteLine.labelsOn() }).addTo(courseLayer);
-        L.circleMarker(ll(m.b), { radius: 6, color: '#f58231', fillOpacity: 0.8 }).addTo(courseLayer);
-        centers.push([(m.a.lat + m.b.lat) / 2, (m.a.lon + m.b.lon) / 2]);
-      } else {
-        RouteLine.markMarker(ll(m), { text: String(i + 1), kind: 'mark', rounding: m.rounding, name: escHtml(`Boje ${i + 1}${SIDE_TXT[m.rounding] || ''}`), labels: RouteLine.labelsOn() }).addTo(courseLayer);
-        centers.push(ll(m));
+    if (!lives.length) { setStatus('Kein Kurs aufgeschaltet (die Wettfahrtleitung schaltet ihn auf).'); return; }
+    const ll = (q) => [q.lat, q.lon];
+    const COLORS = ['#ffffff', '#ffd54f', '#80deea', '#ce93d8', '#a5d6a7', '#ffab91', '#90caf9', '#f48fb1'];
+    const status = [];
+    const allPts = [];
+    lives.forEach(({ live, group }, idx) => {
+      const marks = live.marks || [];
+      const line = live.line;
+      const f = live.finishLine;
+      const tag = group ? `${group}: ` : '';
+      if (!(line && line.a) && !marks.length) { status.push(`${tag}Kurs "${live.name}" hat noch keine Linie und keine Bojen.`); return; }
+      status.push(`${raceMode ? 'Wettfahrt' : tag + 'Aufgeschaltet'}: ${live.name} (${line ? 'Linie' : 'ohne Linie'}, ${marks.length} Boje(n)/Tor(e))`);
+      if (line && line.a && line.b) {
+        L.polyline([ll(line.a), ll(line.b)], { color: '#e6194b', weight: 4 }).bindTooltip(`${group ? `${group}: ` : ''}Start${f ? '' : ' / Ziel'}`, { permanent: true, direction: 'top', className: 'tip-mini' }).addTo(courseLayer);
       }
+      if (f && f.a && f.b) L.polyline([ll(f.a), ll(f.b)], { color: '#3cb44b', weight: 4 }).bindTooltip('Ziel', { permanent: true, direction: 'bottom', className: 'tip-mini' }).addTo(courseLayer);
+      marks.forEach((m, i) => {
+        if (m.a && m.b) {
+          L.polyline([ll(m.a), ll(m.b)], { color: '#f58231', weight: 4 }).addTo(courseLayer);
+          RouteLine.markMarker(ll(m.a), { text: `T${i + 1}`, kind: 'gate', name: `${tag}Tor ${i + 1}`, labels: RouteLine.labelsOn() }).addTo(courseLayer);
+          L.circleMarker(ll(m.b), { radius: 6, color: '#f58231', fillOpacity: 0.8 }).addTo(courseLayer);
+        } else {
+          RouteLine.markMarker(ll(m), { text: String(i + 1), kind: 'mark', rounding: m.rounding, name: escHtml(`${tag}Boje ${i + 1}${SIDE_TXT[m.rounding] || ''}`), labels: RouteLine.labelsOn() }).addTo(courseLayer);
+        }
+      });
+      if (window.RouteLine) RouteLine.draw(courseLayer, { line, finishLine: f, marks, laps: live.laps, lapMode: live.lapMode, color: COLORS[idx % COLORS.length] });
+      allPts.push(line && line.a, line && line.b, f && f.a, f && f.b, ...marks.flatMap((m) => (m.a ? [m.a, m.b] : [m])));
     });
-    if (window.RouteLine) RouteLine.draw(courseLayer, { line, finishLine: f, marks, laps: raceMode ? raceMode.view.race.laps : live.laps, lapMode: raceMode ? raceMode.view.race.lapMode : live.lapMode });
-    // Punkte des Kurses merken (fuer den Knopf "Zum Kurs zoomen"); beim ersten Laden auf den Kurs zoomen, falls noch kein Boot die Karte bestimmt hat
-    courseBounds = [line && line.a, line && line.b, f && f.a, f && f.b, ...marks.flatMap((m) => (m.a ? [m.a, m.b] : [m]))].filter(Boolean).map(ll);
+    setStatus(status.join(' · '));
+    // Punkte der Kurse merken (fuer den Knopf "Zum Kurs zoomen"); beim ersten Laden auf den Kurs zoomen, falls noch kein Boot die Karte bestimmt hat
+    courseBounds = allPts.filter(Boolean).map(ll);
     if (!drawCourse.fitted && !boats.size && courseBounds.length) {
       drawCourse.fitted = true;
       map.fitBounds(courseBounds, { maxZoom: 16, padding: [30, 30] });
@@ -851,6 +863,8 @@
     lastLive = null;
     loadInitial();
     refreshRanking();
+    drawCourse.fitted = false;
+    drawCourse();   // Kurse des neu gewaehlten Events
   }
   let started = false;
   (async () => {
