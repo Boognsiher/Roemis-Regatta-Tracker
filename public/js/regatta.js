@@ -445,7 +445,7 @@
     layer.clearLayers();
     const pts = ['a', 'b', 'mark'].filter((k) => lineDraft[k]);
     if (!HAS_MAP) return;
-    pts.forEach((k) => L.marker([lineDraft[k].lat, lineDraft[k].lon]).bindTooltip(LABEL[k], { permanent: true }).addTo(layer));
+    pts.forEach((k) => L.marker([lineDraft[k].lat, lineDraft[k].lon]).bindTooltip(LABEL[k], { permanent: RouteLine.labelsOn(), className: 'tip-mini' }).addTo(layer));
     if (lineDraft.a && lineDraft.b) {
       L.polyline([[lineDraft.a.lat, lineDraft.a.lon], [lineDraft.b.lat, lineDraft.b.lon]], { color: '#e6194b', weight: 4 }).addTo(layer);
     }
@@ -453,17 +453,18 @@
     const fa = Coords.parse($('fl-a').value || ''); const fb = Coords.parse($('fl-b').value || ''); const fm = Coords.parse($('fl-mark').value || '');
     const f = flDirty ? { a: fa, b: fb, mark: fm } : (regatta && regatta.finishLine);
     if (f) {
-      if (f.a && f.b) L.polyline([[f.a.lat, f.a.lon], [f.b.lat, f.b.lon]], { color: '#3cb44b', weight: 4 }).bindTooltip('Ziellinie', { permanent: true, direction: 'bottom' }).addTo(layer);
+      if (f.a && f.b) L.polyline([[f.a.lat, f.a.lon], [f.b.lat, f.b.lon]], { color: '#3cb44b', weight: 4 }).bindTooltip('Ziellinie', { permanent: true, direction: 'bottom', className: 'tip-mini' }).addTo(layer);
       else [f.a, f.b].filter(Boolean).forEach((q) => L.circleMarker([q.lat, q.lon], { radius: 7, color: '#3cb44b', fillOpacity: 0.8 }).addTo(layer));
       if (f.mark) L.circleMarker([f.mark.lat, f.mark.lon], { radius: 6, color: '#3cb44b', fillOpacity: 0.3 }).bindTooltip('Referenz Kursseite', { direction: 'top' }).addTo(layer);
     }
     courseDraft.marks.forEach((m, i) => {
       if (m.a) {
         L.polyline([[m.a.lat, m.a.lon], [m.b.lat, m.b.lon]], { color: '#f58231', weight: 4 }).addTo(layer);
-        [m.a, m.b].forEach((q, j) => L.circleMarker([q.lat, q.lon], { radius: 7, color: '#f58231', fillOpacity: 0.8 })
-          .bindTooltip(j === 0 ? `Tor ${i + 1}` : 'B', { permanent: j === 0, direction: 'top' }).addTo(layer));
+        [m.a, m.b].forEach((q, j) => (j === 0
+          ? RouteLine.markMarker([q.lat, q.lon], { text: `T${i + 1}`, kind: 'gate', name: `Tor ${i + 1} (A)`, labels: RouteLine.labelsOn() })
+          : L.circleMarker([q.lat, q.lon], { radius: 7, color: '#f58231', fillOpacity: 0.8 }).bindTooltip(`Tor ${i + 1} (B)`, { direction: 'top' })).addTo(layer));
       } else {
-        L.circleMarker([m.lat, m.lon], { radius: 9, color: '#f58231', fillOpacity: 0.7 }).bindTooltip(`Boje ${i + 1}${m.rounding === 'port' ? ' (Backbord)' : m.rounding === 'starboard' ? ' (Steuerbord)' : ''}${courseDraft.exact ? '' : ' (grob)'}`, { permanent: true, direction: 'top' }).addTo(layer);
+        RouteLine.markMarker([m.lat, m.lon], { text: String(i + 1), kind: 'mark', rounding: m.rounding, name: `Boje ${i + 1}${m.rounding === 'port' ? ' (Backbord)' : m.rounding === 'starboard' ? ' (Steuerbord)' : ''}${courseDraft.exact ? '' : ' (grob)'}`, labels: RouteLine.labelsOn() }).addTo(layer);
       }
     });
     // Entwurf eines Tors (Eingabefelder, noch nicht hinzugefuegt)
@@ -478,6 +479,8 @@
     const all = pts.map((k) => [lineDraft[k].lat, lineDraft[k].lon]).concat(courseDraft.marks.map((m) => (m.a ? [m.a.lat, m.a.lon] : [m.lat, m.lon])));
     if (all.length && !drawLine.fitted) { drawLine.fitted = true; map.fitBounds(all, { maxZoom: 17, padding: [30, 30] }); }
   }
+  $('lbl-toggle').checked = RouteLine.labelsOn();
+  $('lbl-toggle').addEventListener('change', () => { RouteLine.setLabels($('lbl-toggle').checked); drawLine(); });
   ['cs-laps', 'cs-mode'].forEach((id) => $(id).addEventListener('input', () => drawLine()));
   function renderLineControls() {
     const opts = '<option value="">Tracker-Position...</option>' + trackers

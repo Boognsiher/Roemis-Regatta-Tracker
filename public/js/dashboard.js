@@ -320,20 +320,20 @@
     const ll = (q) => [q.lat, q.lon];
     const line = live.line;
     if (line && line.a && line.b) {
-      L.polyline([ll(line.a), ll(line.b)], { color: '#e6194b', weight: 4 }).bindTooltip('Start' + (live.finishLine ? '' : ' / Ziel'), { permanent: true, direction: 'top' }).addTo(courseLayer);
+      L.polyline([ll(line.a), ll(line.b)], { color: '#e6194b', weight: 4 }).bindTooltip('Start' + (live.finishLine ? '' : ' / Ziel'), { permanent: true, direction: 'top', className: 'tip-mini' }).addTo(courseLayer);
     }
     const f = live.finishLine;
-    if (f && f.a && f.b) L.polyline([ll(f.a), ll(f.b)], { color: '#3cb44b', weight: 4 }).bindTooltip('Ziel', { permanent: true, direction: 'bottom' }).addTo(courseLayer);
+    if (f && f.a && f.b) L.polyline([ll(f.a), ll(f.b)], { color: '#3cb44b', weight: 4 }).bindTooltip('Ziel', { permanent: true, direction: 'bottom', className: 'tip-mini' }).addTo(courseLayer);
     const marks = live.marks || [];
     const centers = [];
     marks.forEach((m, i) => {
       if (m.a && m.b) {
         L.polyline([ll(m.a), ll(m.b)], { color: '#f58231', weight: 4 }).addTo(courseLayer);
-        L.circleMarker(ll(m.a), { radius: 6, color: '#f58231', fillOpacity: 0.8 }).bindTooltip(`Tor ${i + 1}`, { permanent: true, direction: 'top' }).addTo(courseLayer);
+        RouteLine.markMarker(ll(m.a), { text: `T${i + 1}`, kind: 'gate', name: `Tor ${i + 1}`, labels: RouteLine.labelsOn() }).addTo(courseLayer);
         L.circleMarker(ll(m.b), { radius: 6, color: '#f58231', fillOpacity: 0.8 }).addTo(courseLayer);
         centers.push([(m.a.lat + m.b.lat) / 2, (m.a.lon + m.b.lon) / 2]);
       } else {
-        L.circleMarker(ll(m), { radius: 9, color: '#f58231', fillOpacity: 0.7 }).bindTooltip(escHtml(`Boje ${i + 1}${SIDE_TXT[m.rounding] || ''}`), { permanent: true, direction: 'top' }).addTo(courseLayer);
+        RouteLine.markMarker(ll(m), { text: String(i + 1), kind: 'mark', rounding: m.rounding, name: escHtml(`Boje ${i + 1}${SIDE_TXT[m.rounding] || ''}`), labels: RouteLine.labelsOn() }).addTo(courseLayer);
         centers.push(ll(m));
       }
     });
@@ -344,6 +344,11 @@
       drawCourse.fitted = true;
       map.fitBounds(courseBounds, { maxZoom: 16, padding: [30, 30] });
     }
+  }
+  const labelsEl = document.getElementById('show-labels');
+  if (labelsEl) {
+    labelsEl.checked = RouteLine.labelsOn();
+    labelsEl.addEventListener('change', () => { RouteLine.setLabels(labelsEl.checked); drawCourse(); });
   }
   if (courseEl) courseEl.addEventListener('change', () => {
     showCourse = courseEl.checked;

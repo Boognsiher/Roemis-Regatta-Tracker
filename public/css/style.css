@@ -383,3 +383,8 @@ input[type=search], input[type=date] { padding: 0.5rem 0.6rem; border-radius: 6p
 a.badge, label.badge { color: var(--text); text-decoration: none; }
 @media (max-width: 760px) { .row > a.badge, .row > label.badge { flex: 1 1 100%; text-align: center; padding: 0.6rem 0.9rem !important; min-height: 42px; } }
 .start .big-links { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+
+/* Kleine Beschriftung (Start/Ziel, Linien) und Bojen-Symbole auf der Karte */
+.leaflet-tooltip.tip-mini { padding: 1px 5px; font-size: 10px; line-height: 14px; opacity: 0.85; }
+.leaflet-tooltip.tip-mini::before { display: none; }
+.mark-icon { background: none; border: none; }

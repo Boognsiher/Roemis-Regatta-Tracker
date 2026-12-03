@@ -94,5 +94,26 @@
       L.marker([mid.lat, mid.lon], { icon: L.divIcon({ className: 'route-arrow', html, iconSize: [18, 18], iconAnchor: [9, 9] }), interactive: false, keyboard: false }).addTo(layer);
     });
   }
-  window.RouteLine = { draw, buildPath };
+  // ---- Bojen-Symbole: Nummer im Kreis, Seite als Pfeil; Namen nur auf Wunsch (Schalter "Beschriftungen") oder beim Antippen ----
+  const LKEY = 'regatta-tracker:labels';
+  const labelsOn = () => {
+    try { const v = localStorage.getItem(LKEY); if (v === '1' || v === '0') return v === '1'; } catch { /* Standard */ }
+    return window.innerWidth > 760;   // Handy: aus, Desktop: an
+  };
+  const setLabels = (on) => { try { localStorage.setItem(LKEY, on ? '1' : '0'); } catch { /* nur Komfort */ } };
+  const SIDE_SYM = { port: '&#8634;', starboard: '&#8635;' };   // Backbord = gegen den Uhrzeigersinn, Steuerbord = im Uhrzeigersinn
+  /** Symbol einer Boje (kind 'mark', rund) oder eines Tores (kind 'gate', eckig); text = Nummer */
+  function markIcon(text, kind, rounding) {
+    const sym = rounding && SIDE_SYM[rounding] ? `<span style="position:absolute;right:-7px;top:-9px;background:#fff;color:#111;border-radius:50%;width:15px;height:15px;line-height:15px;font-size:12px;font-weight:700">${SIDE_SYM[rounding]}</span>` : '';
+    const html = `<div style="position:relative;width:26px;height:26px;line-height:26px;text-align:center;background:#f58231;color:#111;font:700 13px system-ui;`
+      + `border:2px solid #fff;box-shadow:0 0 3px #000;border-radius:${kind === 'gate' ? '6px' : '50%'}">${text}${sym}</div>`;
+    return L.divIcon({ className: 'mark-icon', html, iconSize: [26, 26], iconAnchor: [13, 13] });
+  }
+  /** Marker mit Symbol; name = voller Text (beim Antippen, oder dauernd sichtbar bei eingeschalteten Beschriftungen) */
+  function markMarker(latlng, { text, kind, rounding, name, labels }) {
+    const m = L.marker(latlng, { icon: markIcon(text, kind, rounding), keyboard: false });
+    m.bindTooltip(name, { permanent: !!labels, direction: 'top', offset: [0, -14] });
+    return m;
+  }
+  window.RouteLine = { draw, buildPath, labelsOn, setLabels, markIcon, markMarker };
 })();
