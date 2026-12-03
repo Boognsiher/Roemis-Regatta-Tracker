@@ -77,7 +77,7 @@
     line: 'Startlinie: zwei Punkte auf die Karte tippen (Startschiff, Pin). Start und Ziel sind bei Rundkursen dieselbe Linie.',
     mark: 'Boje: auf die Karte tippen. Die Reihenfolge ist die Fahrtreihenfolge. Punkte sind ziehbar.',
     gate: 'Tor: zwei Punkte auf die Karte tippen (beide Marken des Tores).',
-    finish: 'Ziellinie: zwei Punkte auf die Karte tippen. Ohne eigene Ziellinie ist das Ziel die Startlinie. Hinweis: Die automatische Wertung nutzt eine getrennte Ziellinie bisher nur bei Langstrecke; bei Rundkursen zeigt sie die Zeichnung (Ausschreibung), gezählt wird an der Startlinie.',
+    finish: 'Ziellinie: zwei Punkte auf die Karte tippen. Mit eigener Ziellinie zählt die Startlinie nur für den Start; gewertet wird eine Zeit vom Start bis zum Ziel (Zwischenrunden werden nicht einzeln gewertet). Ohne Ziellinie ist das Ziel die Startlinie.',
     '': 'Verschieben: Punkte der Linie, Bojen und Tore mit dem Finger oder der Maus ziehen. Karte verschieben wie gewohnt.'
   };
   function setTool(t) {

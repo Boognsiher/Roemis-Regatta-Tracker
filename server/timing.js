@@ -309,7 +309,9 @@ function analyzeBoat(pl, fixesRaw, { startTs, laps: totalLaps, minLapSeconds, en
     return { status: 'DNS', laps: [], finishTs: null, elapsedSec: null, uncertaintyMs: null, warnings: ['Keine GPS-Daten ab dem Start'], lapInfo: { current: 1, completed: 0, extensionPasses: 0, missingPasses: 0, uncertain: false } };
   }
 
-  if (lapMode === 'distance') return analyzeDistance(pl, finishPl, fixes, { startTs, minLapSeconds, endTs, startOnExtension });
+  // Langstrecke ODER Rundkurs/Hin-und-zurueck mit eigener Ziellinie: eine Wertung vom Start-Durchgang bis zum Ziel-Durchgang an der Ziellinie
+  // (die Start-Linie zaehlt nur fuer den Start; Zwischenrunden werden nicht einzeln gewertet).
+  if (lapMode === 'distance' || finishPl) return analyzeDistance(pl, finishPl, fixes, { startTs, minLapSeconds, endTs, startOnExtension });
 
   // Zielschluss: Durchgaenge nach endTs zaehlen nicht (z.B. wenn danach die naechste Wettfahrt gesegelt wurde)
   const outside = [];

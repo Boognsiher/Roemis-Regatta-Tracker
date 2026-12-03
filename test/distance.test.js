@@ -213,3 +213,20 @@ test('Langstrecke: Seite der Boje bei weitem Abstand (150 m) und Wende in der Na
   assert.strictEqual(west.wrongSide, true);
   assert.ok(east.closestM >= 100 && east.closestM <= 200, `Naeheste Annaeherung ${east.closestM}`);
 });
+
+test('Rundkurs mit eigener Ziellinie: Start an der Start-Linie, Zwischenrunden zaehlen nicht, Ziel an der Ziellinie', () => {
+  const pl = timing.prepareLine(START);
+  const fpl = timing.prepareLine({ ...FINISH, mark: pt(3000, 3000) });
+  const twoLaps = [[0, -200], [0, 3000], [3000, 3000], [0, 3000], [3000, 3000], [3000, 300]];
+  const fixes = drive(twoLaps, GUN + 60000);
+  const a = timing.analyzeBoat(pl, fixes, { startTs: GUN, laps: 2, minLapSeconds: 120, lapMode: 'loop', finishPl: fpl });
+  assert.strictEqual(a.status, 'FIN');
+  assert.ok(a.finishTs > a.startPassTs);
+  assert.ok(a.elapsedSec > 3000);
+  // Ohne Ziellinie wuerde dasselbe Boot als Rundkurs gewertet (Durchgang durch die Start-Linie fehlt -> nicht fertig)
+  const b = timing.analyzeBoat(pl, fixes, { startTs: GUN, laps: 2, minLapSeconds: 120, lapMode: 'loop', finishPl: null });
+  assert.notStrictEqual(b.status, 'FIN');
+  // Ziel nie erreicht: DNF
+  const c = timing.analyzeBoat(pl, drive([[0, -200], [0, 3000], [3000, 3000]], GUN + 60000), { startTs: GUN, laps: 2, minLapSeconds: 120, lapMode: 'loop', finishPl: fpl });
+  assert.strictEqual(c.status, 'DNF');
+});

@@ -1154,9 +1154,9 @@
   function renderFinishPanel() {
     const c = activeCourse();
     const isDist = !!c && c.lapMode === 'distance';
-    $('finish-panel').style.display = isDist ? 'block' : 'none';
+    $('finish-panel').style.display = 'block';
     $('cs-laps').disabled = isDist;
-    if (!isDist || flDirty || document.activeElement.closest('#fl-a,#fl-b,#fl-mark')) return;
+    if (flDirty || document.activeElement.closest('#fl-a,#fl-b,#fl-mark')) return;
     const f = regatta.finishLine;
     const txt = (p) => (p ? `${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}` : '');
     $('fl-a').value = txt(f && f.a); $('fl-b').value = txt(f && f.b); $('fl-mark').value = txt(f && f.mark);
