@@ -53,19 +53,63 @@
     return null;
   }
 
-  /** Schiff von oben (Bug zeigt nach oben, wird um die Fahrtrichtung gedreht). */
-  function boatIcon(color, stale, heading) {
+  let regData = null;   // letzte /api/regatta-Antwort (Event-Wind, Kurse)
+
+  /**
+   * Windrichtung (Grad, woher der Wind weht) fuer die Icons: Eingabe der Wettfahrtleitung (Event), sonst geschaetzt aus dem Kurs
+   * (vom Start zur ersten Boje = Luv). Ohne beides null (Icons zeigen dann immer das Grosssegel).
+   */
+  function windDeg() {
+    if (!regData) return null;
+    let evId = EventPick.current();
+    let course = null;
+    if (raceMode) {
+      const r = (regData.races || []).find((x) => x.id === raceMode.id);
+      if (r) evId = r.eventId || '';
+      course = raceMode.view && raceMode.view.course;
+    } else {
+      const list = (regData.eventCourses || {})[evId] || [];
+      course = list.length ? list[0].course : (regData.liveCourse || null);
+    }
+    const ev = (regData.events || []).find((e) => e.id === evId);
+    if (ev && Number.isFinite(ev.windDeg)) return ev.windDeg;
+    const mark = course && course.marks && course.marks[0];
+    const m1 = mark && (mark.a || mark);
+    const ln = course && course.line;
+    if (!m1 || !ln || !ln.a || !ln.b || (course.lapMode || '') === 'distance') return null;
+    return bearingDeg({ lat: (ln.a.lat + ln.b.lat) / 2, lon: (ln.a.lon + ln.b.lon) / 2 }, m1);
+  }
+
+  /** Schiff von oben (Bug oben, gedreht in Fahrtrichtung). Am Wind / halbem Wind: Grosssegel; vor dem Wind (> 110 Grad): Spinnaker/Gennaker. */
+  function boatIcon(color, stale, heading, wind) {
     const rot = Number.isFinite(heading) ? Math.round(heading) : 0;
     const edge = stale ? '#888' : '#fff';
+    let sails = '<path d="M12 6V17" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>';
+    if (Number.isFinite(heading) && Number.isFinite(wind)) {
+      const rel = (wind - heading + 360) % 360;                 // Wind von vorne = 0
+      const twa = rel > 180 ? 360 - rel : rel;                  // 0 = in den Wind, 180 = vor dem Wind
+      const s = rel > 0 && rel < 180 ? 1 : -1;                  // 1 = Wind von Steuerbord
+      const trim = twa <= 50 ? 6 : twa <= 90 ? 25 : twa <= 110 ? 45 : 70;
+      const t = (trim * Math.PI) / 180;
+      const ex = 12 - s * 8 * Math.sin(t);
+      const ey = 10 + 8 * Math.cos(t);
+      const cx = (12 + ex) / 2 - s * 1.6 * Math.cos(t);
+      const cy = (10 + ey) / 2 - s * 0 + 1.6 * Math.sin(t) * 0;
+      sails = `<path d="M12 10Q${cx.toFixed(1)} ${cy.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}Z" fill="#fff" fill-opacity="0.92" stroke="#cfd8e0" stroke-width="0.6"/>`;
+      if (twa > 110) {
+        const off = s * 2;                                      // Spinnaker/Gennaker leicht zur Luvseite
+        sails += `<path d="M12 9C${(-3 + off).toFixed(1)} -15 ${(27 + off).toFixed(1)} -15 12 9Z" fill="#fff" fill-opacity="0.96" stroke="${color}" stroke-width="1.4" stroke-linejoin="round"/>
+          <path d="M12 9Q${(12 + off * 2).toFixed(1)} -2 12 -8M12 9C${(5 + off).toFixed(1)} -2 ${(6 + off).toFixed(1)} -7 12 -8M12 9C${(19 + off).toFixed(1)} -2 ${(18 + off).toFixed(1)} -7 12 -8" fill="none" stroke="${color}" stroke-width="1.3" stroke-linecap="round"/>`;
+      }
+    }
     return L.divIcon({
       className: '',
-      html: `<svg width="38" height="38" viewBox="0 0 24 24" style="transform:rotate(${rot}deg);opacity:${stale ? 0.55 : 1};filter:drop-shadow(0 0 2px rgba(0,0,0,0.6))">
-        <path d="M12 1.5C17 6.5 18.6 14 16.6 22H7.4C5.4 14 7 6.5 12 1.5Z" fill="${color}" stroke="${edge}" stroke-width="1.6" stroke-linejoin="round"/>
-        <path d="M12 6V17" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
-        <path d="M12 8.5L16.5 15H12Z" fill="#fff" fill-opacity="0.9"/>
+      html: `<svg width="52" height="64" viewBox="-4 -12 32 40" style="transform:rotate(${rot}deg);opacity:${stale ? 0.55 : 1};filter:drop-shadow(0 0 2px rgba(0,0,0,0.6));overflow:visible">
+        <path d="M12 3.5C17 8 18.6 14 16.6 22H7.4C5.4 14 7 8 12 3.5Z" fill="${color}" stroke="${edge}" stroke-width="1.6" stroke-linejoin="round"/>
+        ${sails}
       </svg>`,
-      iconSize: [38, 38],
-      iconAnchor: [19, 19]
+      iconSize: [52, 64],
+      iconAnchor: [26, 40]
     });
   }
 
@@ -90,14 +134,14 @@
 
     if (!entry.marker) {
       entry.hdg = headingFrom(t.trail || entry.trail, (t.trail || entry.trail).length - 1, latest) ?? entry.hdg;
-      entry.marker = L.marker(latlng, { icon: boatIcon(t.color, t.stale, entry.hdg) })
+      entry.marker = L.marker(latlng, { icon: boatIcon(t.color, t.stale, entry.hdg, windDeg()) })
         .bindTooltip(t.name, { permanent: true, direction: 'right', offset: [20, 0], className: 'boat-label' });
       entry.line = L.polyline([], { color: t.color, weight: 3, opacity: 0.7 });
       if (!raceMode) { entry.marker.addTo(map); entry.line.addTo(map); }
     } else {
       entry.marker.setLatLng(latlng);
       { const tr = Array.isArray(t.trail) ? t.trail : entry.trail; entry.hdg = headingFrom(tr, tr.length - 1, latest) ?? entry.hdg; }
-      entry.marker.setIcon(boatIcon(t.color, t.stale, entry.hdg));
+      entry.marker.setIcon(boatIcon(t.color, t.stale, entry.hdg, windDeg()));
       entry.marker.setTooltipContent(t.name);
     }
 
@@ -293,7 +337,7 @@
       const entry = boats.get(id);
       if (!entry || entry.data.stale === stale) continue;
       entry.data.stale = stale;
-      if (entry.marker && entry.data.latest) entry.marker.setIcon(boatIcon(entry.data.color, stale, entry.hdg));
+      if (entry.marker && entry.data.latest) entry.marker.setIcon(boatIcon(entry.data.color, stale, entry.hdg, windDeg()));
     }
     renderList();
   }
@@ -329,6 +373,7 @@
       const res = await fetch('/api/regatta');
       if (res.status === 401) return;
       reg = await res.json();
+      regData = reg;
     } catch (err) { return; }
     courseBounds = [];
     // Wettfahrt gewaehlt: der Kurs-Stand dieser Wettfahrt. Sonst die Kurse des gewaehlten Events: ein Kurs des Events und je Startgruppe ein eigener
@@ -601,7 +646,7 @@
       if (!p) { if (it.marker && raceMode.layer.hasLayer(it.marker)) raceMode.layer.removeLayer(it.marker); it.trail.setLatLngs([]); continue; }
       if (!raceMode.layer.hasLayer(it.marker)) it.marker.addTo(raceMode.layer);
       it.marker.setLatLng([p.lat, p.lon]);
-      { const h = headingFrom(it.pts, p.idx, it.pts[p.idx]); if (h != null && (it.hdg == null || Math.abs(((h - it.hdg + 540) % 360) - 180) >= 4)) { it.hdg = h; it.marker.setIcon(boatIcon(it.b.color, false, h)); } }
+      { const h = headingFrom(it.pts, p.idx, it.pts[p.idx]); if (h != null && (it.hdg == null || Math.abs(((h - it.hdg + 540) % 360) - 180) >= 4)) { it.hdg = h; it.marker.setIcon(boatIcon(it.b.color, false, h, windDeg())); } }
       const prefix = it.pts.slice(0, p.idx + 1);
       prefix.push({ lat: p.lat, lon: p.lon });
       it.trail.setLatLngs(smoothOn ? smoothTrack(prefix) : prefix.map((q) => [q.lat, q.lon]));
@@ -875,6 +920,7 @@
   const eventSelectEl = document.getElementById('event-select');
   /** Regatta-Daten uebernehmen; hat sich das Event oder die Zuordnung der Boote geaendert, die Boote neu laden. */
   function applyReg(reg) {
+    regData = reg;
     const changed = EventPick.setReg(reg);
     racesList = (reg.races || []).filter(EventPick.raceVisible);
     if (eventSelectEl) EventPick.mount(eventSelectEl, onEventChange, document.getElementById('event-wrap'));

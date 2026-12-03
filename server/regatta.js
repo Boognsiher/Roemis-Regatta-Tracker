@@ -353,6 +353,15 @@ function updateEvent(id, patch = {}) {
     ev.courseId = patch.courseId || null;
   }
   if (patch.groups !== undefined) ev.groups = normGroups(patch.groups, ev.groups);
+  // Windrichtung (Grad, woher der Wind weht; leer = unbekannt, die Karte schaetzt sie dann aus dem Kurs)
+  if (patch.windDeg !== undefined) {
+    if (patch.windDeg === null || patch.windDeg === '') ev.windDeg = null;
+    else {
+      const w = Number(patch.windDeg);
+      if (!Number.isFinite(w) || w < 0 || w > 360) throw httpError(400, 'Windrichtung muss zwischen 0 und 360 Grad liegen');
+      ev.windDeg = Math.round(w) % 360;
+    }
+  }
   if (patch.signupOpen != null) ev.signupOpen = patch.signupOpen === true || patch.signupOpen === 'true';
   if (patch.allowNoEmail != null) ev.allowNoEmail = patch.allowNoEmail === true || patch.allowNoEmail === 'true';
   if (patch.newKey) ev.signupKey = genKey();          // alter Anmelde-Link gilt danach nicht mehr
@@ -1306,7 +1315,7 @@ function publicState() {
     activeCourseId: state.activeCourseId,
     liveCourseId: state.liveCourseId || null,
     // Events oeffentlich nur mit Name (der Anmelde-Schluessel bleibt bei der Wettfahrtleitung)
-    events: state.events.map((e) => ({ id: e.id, name: e.name, startDate: e.startDate || null, endDate: e.endDate || null, createdAt: e.createdAt, courseId: e.courseId || null, groups: (e.groups || []).map((g) => ({ id: g.id, name: g.name, classIds: g.classIds || [], courseId: g.courseId || null })) })),
+    events: state.events.map((e) => ({ id: e.id, name: e.name, startDate: e.startDate || null, endDate: e.endDate || null, createdAt: e.createdAt, courseId: e.courseId || null, windDeg: e.windDeg == null ? null : e.windDeg, groups: (e.groups || []).map((g) => ({ id: g.id, name: g.name, classIds: g.classIds || [], courseId: g.courseId || null })) })),
     eventCourses: eventCourses(),
     liveCourse: (() => { const c = courseById(state.liveCourseId); return c ? liveShape(c) : null; })(),
     races: state.races.map((r) => ({
