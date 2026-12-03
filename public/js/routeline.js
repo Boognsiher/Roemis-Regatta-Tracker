@@ -22,7 +22,7 @@
     const kx = 111320 * Math.cos(o.lat * RAD);
     const ky = 110540;
     const conv = (p) => ({ x: (p.lon - o.lon) * kx, y: (p.lat - o.lat) * ky });
-    const xy = (p) => { const q = { ...conv(p), rounding: p.rounding, kind: p.kind, rf: p.rf || 1 }; if (p.ga && p.gb) { q.ga = conv(p.ga); q.gb = conv(p.gb); } return q; };
+    const xy = (p) => { const q = { ...conv(p), rounding: p.rounding, kind: p.kind, rf: p.rf || 1, mi: p.mi }; if (p.ga && p.gb) { q.ga = conv(p.ga); q.gb = conv(p.gb); } return q; };
     const back = (q) => ({ lat: o.lat + q.y / ky, lon: o.lon + q.x / kx });
     const P = nodes.map(xy);
     const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
@@ -30,6 +30,7 @@
     let cur = [back(P[0])];     // aktueller Linienzug
     const lines = [cur];
     let from = P[0];            // wo die naechste Gerade beginnt
+    const turn = {};            // Drehsinn je Boje (mi) aus der ersten Runde, fuer spaetere Runden mit Kehrtwende (Hin und zurueck an derselben Boje)
     for (let i = 1; i < P.length; i++) {
       const m = P[i];
       const prev = P[i - 1];
@@ -69,9 +70,13 @@
       const dP = dist(prev, m);
       const dN = dist(m, next);
       const cross = (m.x - prev.x) * (next.y - m.y) - (m.y - prev.y) * (next.x - m.x);   // >0: Strecke biegt nach links ab
-      const ccw = m.rounding === 'port' ? true : m.rounding === 'starboard' ? false : cross > 0;   // Backbord lassen = gegen den Uhrzeigersinn
+      const dot = (m.x - prev.x) * (next.x - m.x) + (m.y - prev.y) * (next.y - m.y);
+      const straight = Math.abs(cross) < 1e-6 * dP * dN && dot > 0;     // geradeaus durch die Boje; Kehrtwende (dot < 0) wird als Schleife um die Boje gezeichnet
+      const hairpin = Math.abs(cross) < 1e-6 * dP * dN && dot <= 0;
+      const ccw = m.rounding === 'port' ? true : m.rounding === 'starboard' ? false : hairpin ? (m.mi != null && turn[m.mi] != null ? turn[m.mi] : true) : cross > 0;   // Backbord lassen = gegen den Uhrzeigersinn
+      if (m.mi != null && !hairpin) turn[m.mi] = ccw;
       const r = Math.min(Math.max(Math.min(dP, dN) * 0.14, 12), 140) * m.rf;
-      if (dP <= r * 1.2 || dN <= r * 1.2 || Math.abs(cross) < 1e-6) { segs.push({ a: from, b: m }); cur.push(back(m)); from = m; continue; }
+      if (dP <= r * 1.2 || dN <= r * 1.2 || straight) { segs.push({ a: from, b: m }); cur.push(back(m)); from = m; continue; }
       const phiP = Math.atan2(prev.y - m.y, prev.x - m.x);
       const phiN = Math.atan2(next.y - m.y, next.x - m.x);
       const aP = Math.acos(r / dP);
@@ -109,9 +114,9 @@
     if (hasLine) nodes.push({ ...centre(line), kind: 'start' });
     const endLine = finishLine && finishLine.a && finishLine.b ? finishLine : line;
     for (let lap = 0; lap < n; lap++) {
-      (marks || []).forEach((m) => {
+      (marks || []).forEach((m, mi) => {
         const c = centre(m);
-        if (ok(c)) nodes.push({ lat: c.lat, lon: c.lon, kind: m.a && m.b ? 'gate' : 'mark', rounding: m.rounding, rf: 1 + 0.5 * lap, ga: m.a && m.b ? m.a : undefined, gb: m.a && m.b ? m.b : undefined });
+        if (ok(c)) nodes.push({ lat: c.lat, lon: c.lon, kind: m.a && m.b ? 'gate' : 'mark', rounding: m.rounding, rf: 1 + 0.5 * lap, mi, ga: m.a && m.b ? m.a : undefined, gb: m.a && m.b ? m.b : undefined });
       });
       // Nur das Ziel liegt auf der Linie; zwischen den Runden geht es direkt von der letzten zur ersten Boje (Start/Ziel-Linie gilt nur fuer Start und Ziel)
       const last = lap === n - 1;

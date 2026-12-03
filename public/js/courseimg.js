@@ -22,7 +22,7 @@
     if (line) nodes.push({ ...centre(line), kind: 'start' });
     const endLine = fin || line;
     for (let lap = 0; lap < laps; lap++) {
-      marks.forEach((m) => { const c = centre(m); nodes.push({ lat: c.lat, lon: c.lon, kind: m.a && m.b ? 'gate' : 'mark', rounding: m.rounding, rf: 1 + 0.5 * lap, ga: m.a && m.b ? m.a : undefined, gb: m.a && m.b ? m.b : undefined }); });
+      marks.forEach((m, mi) => { const c = centre(m); nodes.push({ lat: c.lat, lon: c.lon, kind: m.a && m.b ? 'gate' : 'mark', rounding: m.rounding, rf: 1 + 0.5 * lap, mi, ga: m.a && m.b ? m.a : undefined, gb: m.a && m.b ? m.b : undefined }); });
       if (lap === laps - 1 && endLine && nodes.length > 1) nodes.push({ ...centre(endLine), kind: 'end' });
     }
     const all = [];
