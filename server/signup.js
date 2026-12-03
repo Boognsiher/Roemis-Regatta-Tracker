@@ -310,4 +310,25 @@ function forgetEvent(eventId) {
 /** Verschickte Rundmails eines Events (neueste zuerst). */
 const messagesFor = (eventId) => data.messages.filter((m) => m.eventId === eventId).slice().reverse();
 
-module.exports = { info, signup, listForEvent, overview, resendLink, broadcast, messagesFor, forgetEvent, setMailer, buildMail, _data: data, _ipLog: ipLog };
+
+/**
+ * Event wechseln mit demselben Tracker (Tracker-Seite/App): Anmelde-Link oder -Schluessel des neuen Events. Das Boot (Segelnummer, Steuermann, Klasse)
+ * wird ins neue Event verschoben; der Tracker-Link bleibt gleich. Geschlossene Anmeldung und schon vergebene Segelnummer lehnen ab.
+ * key darf der ganze Link (.../anmelden.html?k=...) oder nur der Schluessel sein.
+ */
+function switchEvent(trackerId, keyOrLink) {
+  let key = String(keyOrLink || '').trim();
+  const m = key.match(/[?&]k=([^&#\s]+)/);
+  if (m) { try { key = decodeURIComponent(m[1]); } catch { key = m[1]; } }
+  const ev = eventOrThrow(key);
+  if (!ev.signupOpen) throw err(403, 'Die Anmeldung für dieses Event ist geschlossen');
+  const boat = regatta.state.boats[trackerId];
+  if (!boat) throw err(400, 'Bitte zuerst das Boot registrieren (Segelnummer und Klasse speichern)');
+  if (boat.eventId === ev.id) return { boat, event: { id: ev.id, name: ev.name }, changed: false };
+  const taken = Object.entries(regatta.state.boats).some(([tid, b]) => tid !== trackerId && b.eventId === ev.id && normSail(b.sailNo) === normSail(boat.sailNo) && store.getTracker(tid));
+  if (taken) throw err(409, `Die Segelnummer ${boat.sailNo} ist in diesem Event schon angemeldet. Bitte bei der Wettfahrtleitung melden.`);
+  const moved = regatta.registerBoat(trackerId, boat, { eventId: ev.id });
+  return { boat: moved, event: { id: ev.id, name: ev.name }, changed: true };
+}
+
+module.exports = { switchEvent, info, signup, listForEvent, overview, resendLink, broadcast, messagesFor, forgetEvent, setMailer, buildMail, _data: data, _ipLog: ipLog };

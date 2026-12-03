@@ -206,8 +206,29 @@
     qHint.textContent = ClassFilter.hint(r, q.value);
   };
   q.addEventListener('input', () => refill(reg.cls.value));
+  const evCur = document.getElementById('ev-current');
+  const showEvent = (data) => {
+    const mine = data.boats[id];
+    const ev = mine && mine.eventId ? (data.events || []).find((e) => e.id === mine.eventId) : null;
+    evCur.textContent = !mine ? 'noch kein Boot registriert' : ev ? ev.name : 'ohne Event';
+  };
+  document.getElementById('ev-btn').addEventListener('click', async () => {
+    const msg = document.getElementById('ev-msg');
+    msg.textContent = '';
+    const link = document.getElementById('ev-link').value.trim();
+    if (!link) { msg.textContent = 'Bitte den Anmelde-Link einfügen.'; return; }
+    try {
+      const res = await fetch(`/api/trackers/${id}/switch-event`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ link }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { msg.textContent = data.error || 'Fehler'; return; }
+      evCur.textContent = data.event.name;
+      document.getElementById('ev-link').value = '';
+      msg.textContent = data.changed ? `Gewechselt zu «${data.event.name}».` : 'Dieses Event ist schon eingestellt.';
+    } catch { msg.textContent = 'Keine Verbindung - bitte später nochmal versuchen.'; }
+  });
   fetch('/api/regatta', { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json()).then((data) => {
     classes = data.classes;
+    showEvent(data);
     const mine = data.boats[id];
     refill(mine ? mine.classId : '');
     if (mine) {

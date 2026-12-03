@@ -305,6 +305,15 @@ app.put('/api/trackers/:id/registration', authGuard.middleware, (req, res) => {
   res.json({ boat: regatta.registerBoat(req.params.id, req.body || {}) });
 });
 
+// Event wechseln mit demselben Tracker: Anmelde-Link (oder -Schluessel) des neuen Events (Tracker-Seite und Apps).
+app.post('/api/trackers/:id/switch-event', authGuard.middleware, (req, res, next) => {
+  const auth = req.get('authorization') || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+  if (!store.getTracker(req.params.id)) return res.status(404).json({ error: 'Tracker unbekannt' });
+  if (!store.verifyToken(req.params.id, token)) return res.status(401).json({ error: 'Ungueltiges Token' });
+  try { res.json(signup.switchEvent(req.params.id, req.body && req.body.link)); } catch (e) { if (e.status === 401) authGuard.fail(authGuard.clientIp(req)); next(e); }
+});
+
 // Oeffentlich: Klassen, Registrierungen, Linie, Wettfahrten.
 app.get('/api/regatta', requireViewer, (req, res) => res.json(regatta.publicState()));
 app.get('/api/races/:id/results', requireViewer, (req, res) => res.json(regatta.computeResults(regatta.getRace(req.params.id))));
