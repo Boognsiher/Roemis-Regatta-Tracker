@@ -337,7 +337,7 @@
         centers.push(ll(m));
       }
     });
-    if (window.RouteLine) RouteLine.draw(courseLayer, { line, finishLine: f, marks });
+    if (window.RouteLine) RouteLine.draw(courseLayer, { line, finishLine: f, marks, laps: raceMode ? raceMode.view.race.laps : live.laps, lapMode: raceMode ? raceMode.view.race.lapMode : live.lapMode });
     // Punkte des Kurses merken (fuer den Knopf "Zum Kurs zoomen"); beim ersten Laden auf den Kurs zoomen, falls noch kein Boot die Karte bestimmt hat
     courseBounds = [line && line.a, line && line.b, f && f.a, f && f.b, ...marks.flatMap((m) => (m.a ? [m.a, m.b] : [m]))].filter(Boolean).map(ll);
     if (!drawCourse.fitted && !boats.size && courseBounds.length) {
