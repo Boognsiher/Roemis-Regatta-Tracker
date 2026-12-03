@@ -22,12 +22,14 @@
     const kx = 111320 * Math.cos(o.lat * RAD);
     const ky = 110540;
     const conv = (p) => ({ x: (p.lon - o.lon) * kx, y: (p.lat - o.lat) * ky });
-    const xy = (p) => { const q = { ...conv(p), rounding: p.rounding, kind: p.kind, rf: p.rf || 1, mi: p.mi }; if (p.ga && p.gb) { q.ga = conv(p.ga); q.gb = conv(p.gb); } return q; };
+    const xy = (p) => { const q = { ...conv(p), rounding: p.rounding, kind: p.kind, rf: p.rf || 1, mi: p.mi, lap: p.lap }; if (p.ga && p.gb) { q.ga = conv(p.ga); q.gb = conv(p.gb); } return q; };
     const back = (q) => ({ lat: o.lat + q.y / ky, lon: o.lon + q.x / kx });
     const P = nodes.map(xy);
     const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
     const segs = [];            // gerade Stuecke [{a, b}] fuer die Pfeile
     let cur = [back(P[0])];     // aktueller Linienzug
+    cur.lap = 0;
+    let curLap = 0;
     const lines = [cur];
     let from = P[0];            // wo die naechste Gerade beginnt
     const turn = {};            // Drehsinn je Boje (mi) aus der ersten Runde, fuer spaetere Runden mit Kehrtwende (Hin und zurueck an derselben Boje)
@@ -35,6 +37,7 @@
       const m = P[i];
       const prev = P[i - 1];
       const next = P[i + 1];
+      if (m.lap != null && m.lap !== curLap) { const lastPt = cur[cur.length - 1]; cur = [lastPt]; cur.lap = m.lap; curLap = m.lap; lines.push(cur); }
       if (m.kind === 'gate' && m.ga && next) {
         const dP = dist(prev, m);
         const u = dP > 1e-6 ? { x: (m.x - prev.x) / dP, y: (m.y - prev.y) / dP } : { x: 0, y: -1 };   // Fahrtrichtung durch das Tor
@@ -56,12 +59,14 @@
           }
           const outer = { x: mk.x - rho * ww.x, y: mk.y - rho * ww.y };
           br.push(back(Q));
+          br.lap = m.lap || 0;
           lines.push(br);
           segs.push({ a: outer, b: Q });
         };
         branch(m.ga, 1);
         branch(m.gb, -1);
         cur = [back(Q)];
+        cur.lap = m.lap || 0;
         lines.push(cur);
         from = Q;
         continue;
@@ -134,7 +139,11 @@
     return { start: at(k), end: at(-k), ccw };
   }
 
-  function draw(layer, { line, finishLine, marks, laps, lapMode, color }) {
+  /** Aussehen einer Runde: 'color' = jede Runde eigene Farbe, 'dash' = ab Runde 2 gestrichelt, sonst alle gleich */
+  const LAP_COLORS = ['#ffffff', '#ffd23f', '#4cc9f0', '#f72585'];
+  const lapLook = (style, lap, base) => (style === 'color' ? { color: lap ? LAP_COLORS[lap % LAP_COLORS.length] : base, dash: null }
+    : style === 'dash' ? { color: base, dash: lap ? '8 7' : null } : { color: base, dash: null });
+  function draw(layer, { line, finishLine, marks, laps, lapMode, color, lapStyle }) {
     const nodes = [];
     const n = lapMode === 'distance' ? 1 : Math.max(1, Math.min(10, parseInt(laps, 10) || 1));
     const hasLine = line && line.a && line.b;
@@ -145,17 +154,17 @@
     for (let lap = 0; lap < n; lap++) {
       (marks || []).forEach((m, mi) => {
         const c = centre(m);
-        if (ok(c)) nodes.push({ lat: c.lat, lon: c.lon, kind: m.a && m.b ? 'gate' : 'mark', rounding: m.rounding || (se && lap === 0 && mi === 0 && !(m.a && m.b) ? (se.ccw ? 'port' : 'starboard') : undefined), rf: 1 + 0.5 * lap, mi, ga: m.a && m.b ? m.a : undefined, gb: m.a && m.b ? m.b : undefined });
+        if (ok(c)) nodes.push({ lat: c.lat, lon: c.lon, kind: m.a && m.b ? 'gate' : 'mark', rounding: m.rounding || (se && lap === 0 && mi === 0 && !(m.a && m.b) ? (se.ccw ? 'port' : 'starboard') : undefined), rf: 1 + 0.5 * lap, lap, mi, ga: m.a && m.b ? m.a : undefined, gb: m.a && m.b ? m.b : undefined });
       });
       // Nur das Ziel liegt auf der Linie; zwischen den Runden geht es direkt von der letzten zur ersten Boje (Start/Ziel-Linie gilt nur fuer Start und Ziel)
       const last = lap === n - 1;
-      if (last && endLine && endLine.a && endLine.b && nodes.length > 1) nodes.push({ ...(se ? se.end : centre(endLine)), kind: 'end' });
+      if (last && endLine && endLine.a && endLine.b && nodes.length > 1) nodes.push({ ...(se ? se.end : centre(endLine)), kind: 'end', lap: n - 1 });
     }
     const clean = nodes.filter(ok);
     if (clean.length < 2) return;
     const { lines, segs } = buildPath(clean);
     if (n > 1 && hasLine) L.marker([clean[0].lat, clean[0].lon], { icon: L.divIcon({ className: 'route-laps', html: `<span style="background:#17222e;color:#fff;border:1px solid #fff;border-radius:10px;padding:1px 6px;font:600 11px system-ui;white-space:nowrap">${n} Runden</span>`, iconAnchor: [-6, -6] }), interactive: false, keyboard: false }).addTo(layer);
-    lines.forEach((ln) => L.polyline(ln.map((p) => [p.lat, p.lon]), { color: color || '#ffffff', weight: 3, opacity: 0.85, interactive: false }).addTo(layer));
+    lines.forEach((ln) => { const st = lapLook(lapStyle, ln.lap || 0, color || '#ffffff'); L.polyline(ln.map((p) => [p.lat, p.lon]), { color: st.color, weight: 3, opacity: 0.9, dashArray: st.dash, interactive: false }).addTo(layer); });
     segs.forEach(({ a, b }) => {
       if (Math.abs(a.lat - b.lat) < 1e-9 && Math.abs(a.lon - b.lon) < 1e-9) return;
       const mid = { lat: (a.lat + b.lat) / 2, lon: (a.lon + b.lon) / 2 };
@@ -185,5 +194,5 @@
     m.bindTooltip(name, { permanent: !!labels, direction: 'top', offset: [0, -14] });
     return m;
   }
-  window.RouteLine = { draw, startEnd, buildPath, labelsOn, setLabels, markIcon, markMarker };
+  window.RouteLine = { draw, startEnd, lapLook, buildPath, labelsOn, setLabels, markIcon, markMarker };
 })();
