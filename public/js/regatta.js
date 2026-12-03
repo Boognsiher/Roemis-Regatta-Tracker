@@ -56,11 +56,16 @@
     `<option value=""${sel ? '' : ' selected'}>Ohne Event (bisherige Boote und Wettfahrten)</option>`].join('');
 
   function setEvent(id) {
+    if ((id || '') !== curEvent) groupDraft = null;
     curEvent = id || '';
     try { localStorage.setItem(EV_KEY, curEvent); } catch { /* nur Komfort */ }
   }
 
   async function renderEvents() {
+    // Noch nie ein Event gewaehlt (neuer Browser): das zuletzt eroeffnete, statt "ohne Event"
+    let chosen = true;
+    try { chosen = localStorage.getItem(EV_KEY) !== null; } catch { /* egal */ }
+    if (!chosen && events.length) setEvent(events.slice().sort((a, b) => b.createdAt - a.createdAt)[0].id);
     if (curEvent && !events.some((e) => e.id === curEvent)) setEvent(events.length ? events[events.length - 1].id : '');
     $('ev-sel').innerHTML = evOptions(curEvent);
     const ev = events.find((e) => e.id === curEvent);
@@ -761,12 +766,26 @@
     if (!handicapFormBound) { bindHandicap($('race-hc').closest('.row'), $('race-hc-note')); handicapFormBound = true; }
   }
 
+  function renderRaceGroups() {
+    const ev = curEv();
+    const gs = (ev && ev.groups) || [];
+    $('race-group-field').style.display = gs.length ? '' : 'none';
+    const keep = $('race-group').value;
+    $('race-group').innerHTML = `<option value="">alle Boote des Events</option>${gs.map((g) => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}`;
+    if (gs.some((g) => g.id === keep)) $('race-group').value = keep;
+  }
+  $('race-group').addEventListener('change', () => {
+    const ev = curEv();
+    const g = ev && (ev.groups || []).find((x) => x.id === $('race-group').value);
+    if (g && g.courseId) $('race-course').value = g.courseId;
+  });
   $('race-create').addEventListener('click', guard(async () => {
     const startTs = fromLocalInput($('race-start').value);
     await api('/api/admin/races', 'POST', {
       name: $('race-name').value, courseId: $('race-course').value || undefined, laps: $('race-laps').value, cutoffMinutes: $('race-cutoff').value, lapMode: $('race-mode').value, startOnExtension: $('race-ext').checked, auto: $('race-auto').checked, startTs: $('race-auto').checked ? undefined : (startTs || undefined),
       handicap: readHandicap($('race-hc').closest('.row')),
-      eventId: curEvent || null
+      eventId: curEvent || null,
+      groupId: $('race-group').value || undefined
     });
     $('race-name').value = '';
     $('race-start').value = '';
@@ -790,7 +809,7 @@
       <div class="row">
         <div style="font-weight:700;font-size:1.05rem">${esc(r.name)}</div>
         <span class="badge">${r.laps} Runden</span>
-        ${r.courseName ? `<span class="badge">${esc(r.courseName)}</span>` : ''}
+        ${r.courseName ? `<span class="badge">${esc(r.courseName)}</span>` : ''}${r.groupId && curEv() && (curEv().groups || []).find((g) => g.id === r.groupId) ? ` <span class="badge">${esc(curEv().groups.find((g) => g.id === r.groupId).name)}</span>` : ''}
         ${r.official ? '<span class="badge official">OFFIZIELL</span>' : '<span class="badge warn">vorlaeufig</span>'}
         ${r.auto ? '<span class="badge">automatischer Start</span>' : ''}
         ${r.handicap ? `<span class="badge ${r.handicap.provisional ? 'warn' : ''}" title="${esc(r.handicap.note || '')}">${esc(r.handicap.label)}</span>` : ''}
@@ -975,6 +994,7 @@
       results[r.id] = await api(`/api/races/${r.id}/results`);
     }));
     renderClasses(); renderBoats(); renderRaces(); renderCourseSelect(); renderFinishPanel(); renderLiveButton(); renderHandicapForm();
+    renderEventCourses(); renderRaceGroups();
     renderSummaries();
     await loadHistory();
     await loadDetectedMarks();
@@ -1015,6 +1035,59 @@
     drawLine();
   }
 
+  // ---------- Kurs und Startgruppen des Events ----------
+  let groupDraft = null;   // [{id, name, classIds, courseId}] solange nicht gespeichert
+  const curEv = () => events.find((e) => e.id === curEvent);
+  function renderEventCourses() {
+    const box = $('ev-courses');
+    const ev = curEv();
+    if (!ev || ev.purgedAt) { box.innerHTML = ''; return; }
+    if (document.activeElement && document.activeElement.closest('#ev-courses') && groupDraft) return;   // nichts ueberschreiben, solange getippt wird
+    if (!groupDraft) groupDraft = (ev.groups || []).map((g) => ({ ...g, classIds: [...(g.classIds || [])] }));
+    const courses = regatta.courses || [];
+    const courseOpts = (sel) => `<option value="">– kein Kurs –</option>${courses.map((c) => `<option value="${esc(c.id)}"${c.id === sel ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}`;
+    // Klassen, die in diesem Event vorkommen (Boote), sonst alle
+    const used = new Set(Object.entries(regatta.boats || {}).filter(([, b]) => (b.eventId || '') === curEvent && b.classId).map(([, b]) => b.classId));
+    const classes = (regatta.classes || []).filter((c) => used.has(c.id) || groupDraft.some((g) => g.classIds.includes(c.id)));
+    const taken = (cid, except) => groupDraft.some((g, i) => i !== except && g.classIds.includes(cid));
+    box.innerHTML = `<hr style="border:none;border-top:1px solid var(--border);margin:0.8rem 0" />
+      <h3 style="margin:0 0 0.3rem">Kurs dieses Events</h3>
+      <p class="hint" style="margin-top:0">Der Kurs, den Zuschauer auf der Live-Karte dieses Events sehen. Hat das Event mehrere Startgruppen mit eigenem Kurs, legst du sie unten an.</p>
+      <div class="row"><div class="field" style="flex:1 1 280px"><label for="evc-course">Kurs</label><select id="evc-course" style="width:100%">${courseOpts(ev.courseId)}</select></div>
+        <button id="evc-save-main" class="secondary">Kurs übernehmen</button></div>
+      <h3 style="margin:0.8rem 0 0.3rem">Startgruppen <span class="hint">(optional)</span></h3>
+      <p class="hint" style="margin-top:0">Wenn verschiedene Klassen verschiedene Kurse segeln: Gruppe anlegen, Klassen ankreuzen, Kurs wählen. Eine Wettfahrt „für eine Startgruppe“ wertet nur deren Klassen und nutzt deren Kurs.</p>
+      <div id="evc-groups">${groupDraft.map((g, i) => `<div class="course-card" data-i="${i}" style="display:block;margin-bottom:0.5rem">
+        <div class="row"><div class="field" style="flex:1 1 200px"><label>Name</label><input type="text" class="g-name" value="${esc(g.name)}" maxlength="40" /></div>
+          <div class="field" style="flex:1 1 240px"><label>Kurs</label><select class="g-course" style="width:100%">${courseOpts(g.courseId)}</select></div>
+          <button class="danger g-del">Entfernen</button></div>
+        <div class="hint" style="margin:0.2rem 0">Klassen:</div>
+        <div class="g-classes" style="display:flex;flex-wrap:wrap;gap:0.3rem 0.8rem">${classes.length ? classes.map((c) => `<label style="margin:0;display:inline-flex;gap:0.3rem;align-items:center${taken(c.id, i) ? ';opacity:0.45' : ''}"><input type="checkbox" class="g-cls" value="${esc(c.id)}"${g.classIds.includes(c.id) ? ' checked' : ''}${taken(c.id, i) ? ' disabled' : ''} /> ${esc(c.name)}</label>`).join('') : '<span class="hint">Noch keine Boote mit Klasse in diesem Event.</span>'}</div>
+      </div>`).join('') || '<p class="hint">Keine Startgruppen: alle Boote segeln den Kurs des Events.</p>'}</div>
+      <div class="row"><button id="evc-add" class="secondary"${groupDraft.length >= 8 ? ' disabled' : ''}>+ Startgruppe</button>
+        <button id="evc-save">Startgruppen speichern</button><span id="evc-msg" class="hint"></span></div>`;
+    const read = () => box.querySelectorAll('#evc-groups .course-card').forEach((card) => {
+      const g = groupDraft[Number(card.dataset.i)];
+      g.name = card.querySelector('.g-name').value;
+      g.courseId = card.querySelector('.g-course').value || null;
+      g.classIds = [...card.querySelectorAll('.g-cls:checked')].map((x) => x.value);
+    });
+    box.querySelectorAll('.g-cls').forEach((x) => x.addEventListener('change', () => { read(); renderEventCourses(); }));
+    box.querySelectorAll('.g-del').forEach((b) => b.addEventListener('click', () => { read(); groupDraft.splice(Number(b.closest('.course-card').dataset.i), 1); renderEventCourses(); }));
+    $('evc-add').addEventListener('click', () => { read(); groupDraft.push({ id: null, name: `Gruppe ${groupDraft.length + 1}`, classIds: [], courseId: ev.courseId || null }); renderEventCourses(); });
+    $('evc-save-main').addEventListener('click', guard(async () => {
+      await api(`/api/admin/events/${ev.id}`, 'PATCH', { courseId: $('evc-course').value || null });
+      await load();
+    }));
+    $('evc-save').addEventListener('click', guard(async () => {
+      read();
+      await api(`/api/admin/events/${ev.id}`, 'PATCH', { groups: groupDraft.map((g) => ({ id: g.id || undefined, name: g.name, classIds: g.classIds, courseId: g.courseId })) });
+      groupDraft = null;
+      await load();
+      $('evc-msg').textContent = 'Gespeichert.';
+    }));
+  }
+
   // ---------- Kurs-Auswahl ----------
   const activeCourse = () => (regatta.courses || []).find((c) => c.id === regatta.activeCourseId);
   // ---------- Kursbibliothek: gespeicherte Kurse mit Distanz, per Klick waehlbar ----------
@@ -1043,7 +1116,7 @@
   function renderCourseLibrary() {
     const list = (regatta.courses || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'de'));
     $('cs-library').innerHTML = list.length ? list.map((c) => `<div class="course-card${c.id === regatta.activeCourseId ? ' active' : ''}" data-id="${esc(c.id)}">
-        <div class="cc-main"><b>${esc(c.name)}</b>${c.id === regatta.liveCourseId ? ' <span class="badge official">live</span>' : ''}<div class="hint">${esc(courseInfo(c))}</div></div>
+        <div class="cc-main"><b>${esc(c.name)}</b>${(curEv() ? curEv().courseId === c.id : c.id === regatta.liveCourseId) ? ` <span class="badge official">live${curEv() ? ' in diesem Event' : ''}</span>` : ''}${(curEv() && (curEv().groups || []).some((g) => g.courseId === c.id)) ? ' <span class="badge">Startgruppe</span>' : ''}<div class="hint">${esc(courseInfo(c))}</div></div>
         ${c.id === regatta.activeCourseId ? '<span class="badge" style="white-space:nowrap">aktiv</span>' : '<button type="button" class="secondary cc-pick">Wählen</button>'}
       </div>`).join('') : '<p class="hint">Noch keine Kurse gespeichert.</p>';
     $('cs-library').querySelectorAll('.cc-pick').forEach((b) => b.addEventListener('click', guard(() => courseAction(`/api/admin/courses/${b.closest('.course-card').dataset.id}/activate`, 'POST', {}, 'Kurs gewechselt.'))));
@@ -1097,11 +1170,13 @@
   // Aufschalten: Nur der hier aufgeschaltete Kurs erscheint fuer alle auf der Live-Karte (unabhaengig davon, welchen Kurs du gerade bearbeitest)
   function renderLiveButton() {
     const c = activeCourse();
-    const live = regatta.courses.find((x) => x.id === regatta.liveCourseId);
-    const isLive = !!c && regatta.liveCourseId === c.id;
-    $('cs-live').textContent = isLive ? 'Kurs von der Live-Karte nehmen' : 'Kurs auf Live-Karte aufschalten';
+    const ev = curEv();
+    const liveId = ev ? ev.courseId : regatta.liveCourseId;
+    const live = regatta.courses.find((x) => x.id === liveId);
+    const isLive = !!c && liveId === c.id;
+    $('cs-live').textContent = ev ? (isLive ? 'Kurs von der Live-Karte dieses Events nehmen' : 'Kurs für dieses Event aufschalten') : (isLive ? 'Kurs von der Live-Karte nehmen' : 'Kurs auf Live-Karte aufschalten');
     $('cs-export').href = c ? `/api/admin/courses/${encodeURIComponent(c.id)}/export` : '#';
-    $('cs-live-msg').textContent = live ? `Auf der Live-Karte aufgeschaltet: ${live.name}` : 'Auf der Live-Karte ist kein Kurs aufgeschaltet.';
+    $('cs-live-msg').textContent = live ? `Auf der Live-Karte${ev ? ` von „${ev.name}“` : ''} aufgeschaltet: ${live.name}` : `Auf der Live-Karte${ev ? ` von „${ev.name}“` : ''} ist kein Kurs aufgeschaltet.`;
   }
   $('cs-import').addEventListener('change', guard(async (e) => {
     const file = e.target.files[0];
@@ -1117,7 +1192,9 @@
   $('cs-live').addEventListener('click', guard(async () => {
     const c = activeCourse();
     if (!c) return;
-    await api('/api/admin/live-course', 'PUT', { courseId: regatta.liveCourseId === c.id ? null : c.id });
+    const ev = curEv();
+    const liveId = ev ? ev.courseId : regatta.liveCourseId;
+    await api('/api/admin/live-course', 'PUT', { courseId: liveId === c.id ? null : c.id, eventId: ev ? ev.id : undefined });
     await load();
   }));
   $('cs-select').addEventListener('change', guard(() => courseAction(`/api/admin/courses/${$('cs-select').value}/activate`, 'POST', {}, 'Kurs gewechselt.')));

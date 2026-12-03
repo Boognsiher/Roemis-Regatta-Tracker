@@ -568,6 +568,8 @@ app.get('/api/admin/export/course.gpx', requireAdmin, (req, res) => {
 });
 
 app.put('/api/admin/live-course', requireAdmin, (req, res) => {
+  // Mit eventId: Kurs dieses Events; ohne: wie frueher global (gilt fuer Events ohne eigenen Kurs)
+  if (req.body && req.body.eventId) { regatta.setEventCourse(req.body.eventId, req.body.courseId); return res.json({ eventId: req.body.eventId, courseId: req.body.courseId || null }); }
   regatta.setLiveCourse(req.body ? req.body.courseId : null);
   res.json({ liveCourseId: regatta.publicState().liveCourseId });
 });

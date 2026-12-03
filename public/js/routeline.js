@@ -65,7 +65,7 @@
     return (Math.atan2(pb.x - pa.x, pb.y - pa.y) * 180) / Math.PI;
   }
 
-  function draw(layer, { line, finishLine, marks, laps, lapMode }) {
+  function draw(layer, { line, finishLine, marks, laps, lapMode, color }) {
     const nodes = [];
     const n = lapMode === 'distance' ? 1 : Math.max(1, Math.min(10, parseInt(laps, 10) || 1));
     const hasLine = line && line.a && line.b;
@@ -85,11 +85,11 @@
     if (clean.length < 2) return;
     const { pts, segs } = buildPath(clean);
     if (n > 1 && hasLine) L.marker([clean[0].lat, clean[0].lon], { icon: L.divIcon({ className: 'route-laps', html: `<span style="background:#17222e;color:#fff;border:1px solid #fff;border-radius:10px;padding:1px 6px;font:600 11px system-ui;white-space:nowrap">${n} Runden</span>`, iconAnchor: [-6, -6] }), interactive: false, keyboard: false }).addTo(layer);
-    L.polyline(pts.map((p) => [p.lat, p.lon]), { color: '#ffffff', weight: 3, opacity: 0.85, interactive: false }).addTo(layer);
+    L.polyline(pts.map((p) => [p.lat, p.lon]), { color: color || '#ffffff', weight: 3, opacity: 0.85, interactive: false }).addTo(layer);
     segs.forEach(({ a, b }) => {
       if (Math.abs(a.lat - b.lat) < 1e-9 && Math.abs(a.lon - b.lon) < 1e-9) return;
       const mid = { lat: (a.lat + b.lat) / 2, lon: (a.lon + b.lon) / 2 };
-      const html = `<div style="transform:rotate(${bearing(a, b).toFixed(0)}deg);width:18px;height:18px;line-height:18px;text-align:center;color:#fff;`
+      const html = `<div style="transform:rotate(${bearing(a, b).toFixed(0)}deg);width:18px;height:18px;line-height:18px;text-align:center;color:${color || '#fff'};`
         + 'text-shadow:0 0 3px #000,0 0 3px #000;font-size:18px">&#9650;</div>';
       L.marker([mid.lat, mid.lon], { icon: L.divIcon({ className: 'route-arrow', html, iconSize: [18, 18], iconAnchor: [9, 9] }), interactive: false, keyboard: false }).addTo(layer);
     });
