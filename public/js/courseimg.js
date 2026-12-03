@@ -19,11 +19,11 @@
     const laps = model.lapMode === 'distance' ? 1 : Math.max(1, parseInt(model.laps, 10) || 1);
     // Knoten wie in RouteLine.draw
     const nodes = [];
-    const se = line && !fin && marks.length ? window.RouteLine.startEnd(line, marks[0], marks[1] || line) : null;
+    const se = line && !fin && marks.length ? window.RouteLine.startEnd(line, marks) : null;
     if (line) nodes.push({ ...(se ? se.start : centre(line)), kind: 'start' });
     const endLine = fin || line;
     for (let lap = 0; lap < laps; lap++) {
-      marks.forEach((m, mi) => { const c = centre(m); nodes.push({ lat: c.lat, lon: c.lon, kind: m.a && m.b ? 'gate' : 'mark', rounding: m.rounding || (se && lap === 0 && mi === 0 && !(m.a && m.b) ? (se.ccw ? 'port' : 'starboard') : undefined), rf: 1 + 1.0 * lap, lap, mi, ga: m.a && m.b ? m.a : undefined, gb: m.a && m.b ? m.b : undefined }); });
+      marks.forEach((m, mi) => { const c = centre(m); nodes.push({ lat: c.lat, lon: c.lon, kind: m.a && m.b ? 'gate' : 'mark', rounding: m.rounding || window.RouteLine.autoRound(se, mi, marks.length, m), rf: 1 + 1.0 * lap, lap, mi, ga: m.a && m.b ? m.a : undefined, gb: m.a && m.b ? m.b : undefined }); });
       if (lap === laps - 1 && endLine && nodes.length > 1) nodes.push({ ...(se ? se.end : centre(endLine)), kind: 'end', lap: laps - 1 });
     }
     const all = [];
