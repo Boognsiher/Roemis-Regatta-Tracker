@@ -114,7 +114,7 @@
       <div class="row" style="margin-top:0.6rem">
         <div class="field"><label for="ev-wind">Windrichtung (Grad, woher der Wind weht)</label>
           <input type="number" id="ev-wind" min="0" max="360" step="1" placeholder="z. B. 225 (SW)" value="${ev.windDeg == null ? '' : ev.windDeg}" style="width:9rem" />
-          <span class="hint">Auf der Karte segeln Boote mit Spinnaker, wenn sie vor dem Wind fahren. Leer = automatisch aus dem Kurs geschätzt.</span></div>
+          <span class="hint">Auf der Karte steht das Grosssegel der Boot-Icons passend zum Wind (weit ausgefiert vor dem Wind). Leer = automatisch aus dem Kurs geschätzt.</span></div>
         <button class="secondary" id="ev-wind-save">Wind speichern</button>
       </div>
       <div class="row" style="margin-top:0.6rem">

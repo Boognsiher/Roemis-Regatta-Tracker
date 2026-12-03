@@ -82,7 +82,7 @@
 
   /**
    * Boot von oben (Jolle, Bug oben, gedreht in Fahrtrichtung): farbiger Rumpf, Grosssegel als dunkler Strich vom Mast ueber das Heck hinaus
-   * auf der Leeseite (je weiter vom Wind weg, desto weiter ausgefiert). Vor dem Wind (> 110 Grad zum Wind): zusaetzlich Spinnaker/Gennaker vor dem Bug.
+   * auf der Leeseite (je weiter vom Wind weg, desto weiter ausgefiert; ohne Windrichtung mittig).
    */
   function boatIcon(color, stale, heading, wind) {
     const rot = Number.isFinite(heading) ? Math.round(heading) : 0;
@@ -90,13 +90,11 @@
     const MX = 12, MY = 9;                                      // Mastfuss
     let s = 1;                                                  // 1 = Wind von Steuerbord (Baum geht nach Backbord = links)
     let trim = 4;
-    let kite = false;
     if (Number.isFinite(heading) && Number.isFinite(wind)) {
       const rel = (wind - heading + 360) % 360;                 // Wind von vorne = 0
       const twa = rel > 180 ? 360 - rel : rel;                  // 0 = in den Wind, 180 = vor dem Wind
       s = rel > 0 && rel < 180 ? 1 : -1;
       trim = twa <= 50 ? 5 : twa <= 90 ? 22 : twa <= 110 ? 42 : 68;
-      kite = twa > 110;
     }
     const t = (trim * Math.PI) / 180;
     const ex = MX - s * 14 * Math.sin(t);
@@ -105,16 +103,9 @@
     const cy = (MY + ey) / 2 - s * 1.8 * Math.sin(t) * 0 + 0;
     const main = `<path d="M${MX} ${MY}Q${cx.toFixed(1)} ${cy.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/>
       <path d="M${MX} ${MY}Q${cx.toFixed(1)} ${cy.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}" fill="none" stroke="#3b4752" stroke-width="1.8" stroke-linecap="round"/>`;
-    let kiteSvg = '';
-    if (kite) {
-      const off = s * 2;                                        // leicht zur Luvseite
-      kiteSvg = `<path d="M${MX - 3} 4C${(-8 + off).toFixed(1)} -16 ${(32 + off).toFixed(1)} -16 ${MX + 3} 4Z" fill="#fff" fill-opacity="0.96" stroke="${color}" stroke-width="1.4" stroke-linejoin="round"/>
-        <path d="M${MX} 4Q${(12 + off * 2).toFixed(1)} -4 ${MX} -9M${MX} 4C${(5 + off).toFixed(1)} -4 ${(6 + off).toFixed(1)} -8 ${MX} -9M${MX} 4C${(19 + off).toFixed(1)} -4 ${(18 + off).toFixed(1)} -8 ${MX} -9" fill="none" stroke="${color}" stroke-width="1.2" stroke-linecap="round"/>`;
-    }
     return L.divIcon({
       className: '',
       html: `<svg width="72" height="90" viewBox="-4 -12 32 40" style="transform:rotate(${rot}deg);opacity:${stale ? 0.55 : 1};filter:drop-shadow(0 0 1.5px rgba(0,0,0,0.55));overflow:visible">
-        ${kiteSvg}
         <path d="M12 2C16 6 18 11 18 17Q18 21.5 16 22.5H8Q6 21.5 6 17C6 11 8 6 12 2Z" fill="${color}" stroke="${edge}" stroke-width="1.5" stroke-linejoin="round"/>
         ${main}
       </svg>`,
