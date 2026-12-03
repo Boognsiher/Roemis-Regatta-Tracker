@@ -23,7 +23,7 @@
     const endLine = fin || line;
     for (let lap = 0; lap < laps; lap++) {
       marks.forEach((m) => { const c = centre(m); nodes.push({ lat: c.lat, lon: c.lon, kind: m.a && m.b ? 'gate' : 'mark', rounding: m.rounding, rf: 1 + 0.5 * lap }); });
-      if (endLine && nodes.length > 1) nodes.push({ ...centre(endLine), kind: lap === laps - 1 ? 'end' : 'gate' });
+      if (lap === laps - 1 && endLine && nodes.length > 1) nodes.push({ ...centre(endLine), kind: 'end' });
     }
     const all = [];
     [line && line.a, line && line.b, fin && fin.a, fin && fin.b].forEach((p) => p && all.push(p));

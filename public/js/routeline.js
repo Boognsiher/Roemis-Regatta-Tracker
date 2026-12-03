@@ -76,10 +76,9 @@
         const c = centre(m);
         if (ok(c)) nodes.push({ lat: c.lat, lon: c.lon, kind: m.a && m.b ? 'gate' : 'mark', rounding: m.rounding, rf: 1 + 0.5 * lap });
       });
-      // Rundenende: wieder durch die Linie (kein Bogen); nach der letzten Runde Ziel
+      // Nur das Ziel liegt auf der Linie; zwischen den Runden geht es direkt von der letzten zur ersten Boje (Start/Ziel-Linie gilt nur fuer Start und Ziel)
       const last = lap === n - 1;
-      const l = last ? endLine : line;
-      if (l && l.a && l.b && nodes.length > 1) nodes.push({ ...centre(l), kind: last ? 'end' : 'gate' });
+      if (last && endLine && endLine.a && endLine.b && nodes.length > 1) nodes.push({ ...centre(endLine), kind: 'end' });
     }
     const clean = nodes.filter(ok);
     if (clean.length < 2) return;
