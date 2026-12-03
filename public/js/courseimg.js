@@ -19,11 +19,12 @@
     const laps = model.lapMode === 'distance' ? 1 : Math.max(1, parseInt(model.laps, 10) || 1);
     // Knoten wie in RouteLine.draw
     const nodes = [];
-    if (line) nodes.push({ ...centre(line), kind: 'start' });
+    const se = line && !fin && marks.length ? window.RouteLine.startEnd(line, marks[0]) : null;
+    if (line) nodes.push({ ...(se ? se.start : centre(line)), kind: 'start' });
     const endLine = fin || line;
     for (let lap = 0; lap < laps; lap++) {
       marks.forEach((m, mi) => { const c = centre(m); nodes.push({ lat: c.lat, lon: c.lon, kind: m.a && m.b ? 'gate' : 'mark', rounding: m.rounding, rf: 1 + 0.5 * lap, mi, ga: m.a && m.b ? m.a : undefined, gb: m.a && m.b ? m.b : undefined }); });
-      if (lap === laps - 1 && endLine && nodes.length > 1) nodes.push({ ...centre(endLine), kind: 'end' });
+      if (lap === laps - 1 && endLine && nodes.length > 1) nodes.push({ ...(se ? se.end : centre(endLine)), kind: 'end' });
     }
     const all = [];
     [line && line.a, line && line.b, fin && fin.a, fin && fin.b].forEach((p) => p && all.push(p));

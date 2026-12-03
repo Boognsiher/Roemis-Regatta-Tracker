@@ -40,16 +40,16 @@
         const u = dP > 1e-6 ? { x: (m.x - prev.x) / dP, y: (m.y - prev.y) / dP } : { x: 0, y: -1 };   // Fahrtrichtung durch das Tor
         const h = dist(m.ga, m.gb) / 2;
         const w = h > 1e-6 ? { x: (m.gb.x - m.ga.x) / (2 * h), y: (m.gb.y - m.ga.y) / (2 * h) } : { x: 1, y: 0 };   // von Marke A nach B
-        const rho = Math.min(Math.max(h * 0.6, 8), 90);
+        const rho = Math.max(h, 8);             // Kreis um die Marke durch die Tor-Mitte: glatter Uebergang von der Anfahrt
         const dN = dist(m, next);
-        const qd = Math.min(dN * 0.7, Math.max(h * 3, 40));
+        const qd = Math.min(dN * 0.7, Math.max(h * 5, 60));
         const Q = { x: m.x + ((next.x - m.x) / dN) * qd, y: m.y + ((next.y - m.y) / dN) * qd };
         segs.push({ a: from, b: m });
         cur.push(back(m));                               // durch das Tor bis zur Mitte
         const branch = (mk, sgn) => {                    // sgn: +1 fuer Marke A (innen = Richtung B), -1 fuer Marke B
           const ww = { x: w.x * sgn, y: w.y * sgn };
-          const br = [back(m)];
-          const steps = 14;
+          const br = [];
+          const steps = 24;
           for (let k = 0; k <= steps; k++) {
             const t = (Math.PI * k) / steps;
             br.push(back({ x: mk.x + rho * (Math.cos(t) * ww.x + Math.sin(t) * u.x), y: mk.y + rho * (Math.cos(t) * ww.y + Math.sin(t) * u.y) }));
@@ -107,12 +107,34 @@
     return (Math.atan2(pb.x - pa.x, pb.y - pa.y) * 180) / Math.PI;
   }
 
+  /**
+   * Start- und Zielpunkt auf einer gemeinsamen Linie: der Start liegt rechts von der Fahrtrichtung zur ersten Boje, das Ziel links davon,
+   * damit sich Anfahrt und Zieleinlauf nicht ueberschneiden. Mit eigener Ziellinie (oder ohne Boje) gilt die Mitte.
+   */
+  function startEnd(line, firstMark) {
+    const c = centre(line);
+    const f = firstMark ? centre(firstMark) : null;
+    if (!(line && line.a && line.b) || !ok(f)) return { start: c, end: c };
+    const kx = 111320 * Math.cos(c.lat * RAD);
+    const ky = 110540;
+    const dx = (f.lon - c.lon) * kx;
+    const dy = (f.lat - c.lat) * ky;
+    const hx = ((line.b.lon - line.a.lon) / 2) * kx;
+    const hy = ((line.b.lat - line.a.lat) / 2) * ky;
+    const sign = hx * dy - hy * dx < 0 ? 1 : -1;      // Ende der Linie, das rechts der Fahrtrichtung liegt
+    const k = 0.4 * sign;
+    const at = (t) => ({ lat: c.lat + (t * hy) / ky, lon: c.lon + (t * hx) / kx });
+    return { start: at(k), end: at(-k) };
+  }
+
   function draw(layer, { line, finishLine, marks, laps, lapMode, color }) {
     const nodes = [];
     const n = lapMode === 'distance' ? 1 : Math.max(1, Math.min(10, parseInt(laps, 10) || 1));
     const hasLine = line && line.a && line.b;
-    if (hasLine) nodes.push({ ...centre(line), kind: 'start' });
-    const endLine = finishLine && finishLine.a && finishLine.b ? finishLine : line;
+    const sep = finishLine && finishLine.a && finishLine.b;
+    const se = hasLine && !sep && (marks || []).length ? startEnd(line, marks[0]) : null;
+    if (hasLine) nodes.push({ ...(se ? se.start : centre(line)), kind: 'start' });
+    const endLine = sep ? finishLine : line;
     for (let lap = 0; lap < n; lap++) {
       (marks || []).forEach((m, mi) => {
         const c = centre(m);
@@ -120,7 +142,7 @@
       });
       // Nur das Ziel liegt auf der Linie; zwischen den Runden geht es direkt von der letzten zur ersten Boje (Start/Ziel-Linie gilt nur fuer Start und Ziel)
       const last = lap === n - 1;
-      if (last && endLine && endLine.a && endLine.b && nodes.length > 1) nodes.push({ ...centre(endLine), kind: 'end' });
+      if (last && endLine && endLine.a && endLine.b && nodes.length > 1) nodes.push({ ...(se ? se.end : centre(endLine)), kind: 'end' });
     }
     const clean = nodes.filter(ok);
     if (clean.length < 2) return;
@@ -156,5 +178,5 @@
     m.bindTooltip(name, { permanent: !!labels, direction: 'top', offset: [0, -14] });
     return m;
   }
-  window.RouteLine = { draw, buildPath, labelsOn, setLabels, markIcon, markMarker };
+  window.RouteLine = { draw, startEnd, buildPath, labelsOn, setLabels, markIcon, markMarker };
 })();
