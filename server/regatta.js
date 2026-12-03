@@ -26,7 +26,7 @@ const STATUS_CODES = ['DNS', 'DNF', 'DSQ', 'OCS', 'RET', 'DNC'];
 
 /** @type {{classes: object[], boats: Record<string, object>, line: object|null, races: object[]}} */
 const state = Object.assign(
-  { classes: [], boats: {}, events: [], line: null, finishLine: null, course: null, courses: [], activeCourseId: null, liveCourseId: null, races: [] },
+  { classes: [], boats: {}, events: [], line: null, finishLine: null, course: null, courses: [], customRegions: [], activeCourseId: null, liveCourseId: null, races: [] },
   store.loadJson(FILE, {})
 );
 
@@ -503,11 +503,63 @@ function eventByKey(key) {
   return state.events.find((e) => crypto.timingSafeEqual(h(e.signupKey), h(key))) || null;
 }
 
+// ---------- Regionen (feste Tags) ----------
+const REG = require('./regions');
+function allRegions() {
+  const custom = (state.customRegions || []).map((r) => ({ ...r, custom: true }));
+  return [...REG.REGIONS, ...custom];
+}
+function regionIdOrEmpty(id) {
+  if (!id) return '';
+  return allRegions().some((r) => r.id === id) ? String(id) : '';
+}
+/** Eigenes Tag ergaenzen (nur Wettfahrtleitung). Gleiche Schreibweise (ohne Gross-/Kleinschreibung) wird nicht doppelt angelegt. */
+function addRegion({ name, country }) {
+  const n = String(name || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+  if (n.length < 2) throw httpError(400, 'Name der Region fehlt');
+  const dup = allRegions().find((r) => r.name.toLowerCase() === n.toLowerCase());
+  if (dup) return dup;
+  let id = n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || genId();
+  while (allRegions().some((r) => r.id === id)) id += '-' + genId().slice(0, 3);
+  if (!Array.isArray(state.customRegions)) state.customRegions = [];
+  const r = { id, name: n, country: String(country || '').trim().slice(0, 12) };
+  state.customRegions.push(r);
+  save();
+  return r;
+}
+
+/** Laenge einer Runde in Metern (Linie -> Bojen -> Linie); Langstrecke: Start -> Bojen -> Ziel */
+function courseLengthM(c) {
+  const pts = [];
+  const mid = (m) => (m && m.a && m.b ? { lat: (m.a.lat + m.b.lat) / 2, lon: (m.a.lon + m.b.lon) / 2 } : m);
+  const l = c.line && c.line.a ? mid(c.line) : null;
+  const marks = ((c.course && c.course.marks) || []).map(mid);
+  if (l) pts.push(l);
+  pts.push(...marks);
+  const e = c.lapMode === 'distance' && c.finishLine && c.finishLine.a ? mid(c.finishLine) : l;
+  if (e && pts.length) pts.push(e);
+  let d = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const dy = (pts[i].lat - pts[i - 1].lat) * 111320;
+    const dx = (pts[i].lon - pts[i - 1].lon) * 111320 * Math.cos((pts[i].lat * Math.PI) / 180);
+    d += Math.hypot(dx, dy);
+  }
+  return Math.round(d);
+}
+
+/** Kurzfassung fuer die oeffentliche Bibliothek (ohne Geometrie ausser Anzahl) */
+function courseSummary(c) {
+  const reg = allRegions().find((r) => r.id === c.region);
+  return { id: c.id, name: c.name, description: c.description || '', region: c.region || '', regionName: reg ? reg.name : '', lapMode: c.lapMode, laps: c.laps,
+    marks: ((c.course && c.course.marks) || []).length, lengthM: courseLengthM(c), hasLine: !!c.line };
+}
+
 function newCourse(o = {}) {
   return {
     id: genId(),
     name: String(o.name || DEFAULT_COURSE.name).trim().slice(0, 80),
     description: String(o.description || '').slice(0, 400),
+    region: regionIdOrEmpty(o.region),
     lapMode: normLapMode(o.lapMode),
     startOnExtension: o.startOnExtension === true,
     laps: normLapMode(o.lapMode) === 'distance' ? 1 : Math.max(1, Math.min(10, parseInt(o.laps, 10) || 2)),
@@ -564,12 +616,12 @@ function createCourse({ name, kind, copyFrom }) {
 function exportCourse(id) {
   const c = courseById(id);
   if (!c) throw httpError(404, 'Kurs unbekannt');
-  const { name, description, lapMode, laps, minLapSeconds, cutoffMinutes, startOnExtension, line, finishLine, course } = c;
-  return { format: 'regattazeit-kurs', version: 1, exportedAt: new Date().toISOString(), course: { name, description, lapMode, laps, minLapSeconds, cutoffMinutes, startOnExtension, line, finishLine, course } };
+  const { name, description, region, lapMode, laps, minLapSeconds, cutoffMinutes, startOnExtension, line, finishLine, course } = c;
+  return { format: 'regattazeit-kurs', version: 1, exportedAt: new Date().toISOString(), course: { name, description, region, lapMode, laps, minLapSeconds, cutoffMinutes, startOnExtension, line, finishLine, course } };
 }
 
 /** Kurs aus einer Export-Datei als NEUEN Kurs anlegen (wird aktiv). Geometrie wird wie bei der Eingabe geprueft. */
-function importCourse(data) {
+function importCourse(data, replaceId) {
   const isGate = (m) => m && isPoint(m.a) && isPoint(m.b);
   const withRounding = (m) => (m.rounding === 'port' || m.rounding === 'starboard' ? { ...point(m), rounding: m.rounding } : point(m));
   const src = data && data.format === 'regattazeit-kurs' && data.course;
@@ -583,6 +635,14 @@ function importCourse(data) {
     if (marks.some((m) => !(isGate(m) || isPoint(m)))) throw httpError(400, 'Bojen in der Datei ungueltig');
     c.course = { marks: marks.map((m) => (isGate(m) ? { a: point(m.a), b: point(m.b) } : withRounding(m))), radiusM: Number(c.course.radiusM) || 250, exact: !!c.course.exact };
   }
+  if (replaceId) {
+    const old = courseById(replaceId);
+    if (!old) throw httpError(404, 'Kurs unbekannt');
+    c.id = old.id;
+    state.courses[state.courses.indexOf(old)] = c;
+    if (state.activeCourseId === c.id) activateCourse(c.id); else save();
+    return c;
+  }
   state.courses.push(c);
   activateCourse(c.id);
   return c;
@@ -593,6 +653,7 @@ function updateCourse(id, patch) {
   if (!c) throw httpError(404, 'Kurs unbekannt');
   if (patch.name != null) c.name = String(patch.name).trim().slice(0, 80) || c.name;
   if (patch.description != null) c.description = String(patch.description).slice(0, 400);
+  if (patch.region != null) c.region = regionIdOrEmpty(patch.region);
   if (patch.lapMode != null) { c.lapMode = normLapMode(patch.lapMode); if (c.lapMode === 'distance') c.laps = 1; }
   if (patch.startOnExtension != null) c.startOnExtension = patch.startOnExtension === true || patch.startOnExtension === 'true';
   if (patch.laps != null && c.lapMode !== 'distance') c.laps = Math.max(1, Math.min(10, parseInt(patch.laps, 10) || c.laps));
@@ -1241,6 +1302,7 @@ function publicState() {
     finishLine: state.finishLine,
     course: state.course,
     courses: state.courses,
+    regions: allRegions().filter((r) => state.courses.some((c) => c.region === r.id)),
     activeCourseId: state.activeCourseId,
     liveCourseId: state.liveCourseId || null,
     // Events oeffentlich nur mit Name (der Anmelde-Schluessel bleibt bei der Wettfahrtleitung)
@@ -1538,7 +1600,7 @@ function exportSelection({ race, from, to, trackers }) {
 migrateCourses();
 
 module.exports = {
-  listCourses, createCourse, exportCourse, importCourse, updateCourse, activateCourse, deleteCourse, courseById, activeCourse,
+  listCourses, courseSummary, allRegions, addRegion, courseLengthM, createCourse, exportCourse, importCourse, updateCourse, activateCourse, deleteCourse, courseById, activeCourse,
   exportSelection, computeLive, getLive, getLiveAt, raceView, raceStats, isRunning, runningRaces,
   flush, state, STATUS_CODES, httpError, publicState,
   createEvent, updateEvent, deleteEvent, eventById, eventByKey, trackerStop, purgeEvent, removeName, purgeAt, RETENTION_DAYS,

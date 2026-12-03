@@ -13,6 +13,7 @@
     { href: '/index.html', label: 'Karte' },
     { href: '/live.html', label: 'Rangliste' },
     { href: '/results.html', label: 'Ergebnisse' },
+    { href: '/kurse.html', label: 'Kurse', noEvent: true },
     { href: '/regatta.html', label: 'Wettfahrtleitung' },
     { href: '/admin.html', label: 'Admin', noEvent: true }
   ];

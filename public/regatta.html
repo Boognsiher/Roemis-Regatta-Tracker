@@ -78,10 +78,16 @@
       </details>
 
       <details class="card sect" open>
-        <summary>3. Kurs, Start-/Ziellinie und Bahnmarken <span class="sect-sum" id="cs-sum"></span></summary>
+        <summary>3. Kurs wählen <span class="sect-sum" id="cs-sum"></span></summary>
         <div class="sect-body">
-        <h3 style="margin:0 0 0.4rem">Gespeicherte Kurse</h3>
+        <p class="hint">Kurse zeichnest und speicherst du im <a href="kurse.html">Kurs-Editor</a> (öffentlich ansehbar, mit Bild-Export für die Ausschreibung).
+          Hier suchst du einen gespeicherten Kurs nach Name oder Region und wählst ihn aus.</p>
+        <div class="row">
+          <div class="field" style="flex:1 1 200px"><label for="cs-q">Suchen</label><input type="search" id="cs-q" placeholder="Name oder Gewässer" style="width:100%" /></div>
+          <div class="field" style="flex:1 1 200px"><label for="cs-region">Region</label><select id="cs-region" style="width:100%"></select></div>
+        </div>
         <div id="cs-library" class="course-lib"></div>
+        <details id="cs-expert" class="expert"><summary class="hint" style="cursor:pointer;margin:0.8rem 0">Erweitert: Kurs im Detail bearbeiten (Bojen, Linie, Regeln)</summary>
         <div class="row">
           <div class="field" style="flex:1;min-width:240px"><label for="cs-select">Kurs (waehlt Geometrie und Zaehllogik)</label>
             <select id="cs-select"></select></div>
@@ -169,6 +175,7 @@
           <label style="margin:0"><input type="checkbox" id="course-trim" checked /> Start und Ende der Strecke liegen an der Linie (erster/letzter Punkt weglassen)</label>
         </div>
         <div class="row"><button id="course-save">Kurs speichern</button><span id="course-msg" class="hint"></span></div>
+        </details>
         </div>
       </details>
 

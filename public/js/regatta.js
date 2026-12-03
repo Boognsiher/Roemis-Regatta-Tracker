@@ -1045,7 +1045,7 @@
     if (document.activeElement && document.activeElement.closest('#ev-courses') && groupDraft) return;   // nichts ueberschreiben, solange getippt wird
     if (!groupDraft) groupDraft = (ev.groups || []).map((g) => ({ ...g, classIds: [...(g.classIds || [])] }));
     const courses = regatta.courses || [];
-    const courseOpts = (sel) => `<option value="">– kein Kurs –</option>${courses.map((c) => `<option value="${esc(c.id)}"${c.id === sel ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}`;
+    const courseOpts = (sel) => `<option value="">– kein Kurs –</option>${courses.map((c) => `<option value="${esc(c.id)}"${c.id === sel ? ' selected' : ''}>${esc(courseLabel(c))}</option>`).join('')}`;
     // Klassen, die in diesem Event vorkommen (Boote), sonst alle
     const used = new Set(Object.entries(regatta.boats || {}).filter(([, b]) => (b.eventId || '') === curEvent && b.classId).map(([, b]) => b.classId));
     const classes = (regatta.classes || []).filter((c) => used.has(c.id) || groupDraft.some((g) => g.classIds.includes(c.id)));
@@ -1113,21 +1113,37 @@
     const laps = c.lapMode === 'distance' ? '' : `, ${c.laps} Runde${c.laps === 1 ? '' : 'n'}`;
     return `${MODE_LABEL[c.lapMode] || c.lapMode}${laps} · ${n} Boje${n === 1 ? '' : 'n'} · ${fmtKm(len)}${c.lapMode === 'distance' ? '' : ' je Runde'}`;
   }
+  const regionName = (c) => { const r = (regatta.regions || []).find((x) => x.id === c.region); return r ? r.name : ''; };
+  const courseLabel = (c) => `${regionName(c) ? `${regionName(c)} · ` : ''}${c.name} – ${fmtKm(courseLenM(c))}`;
+  let libFilterInit = false;
   function renderCourseLibrary() {
-    const list = (regatta.courses || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'de'));
-    $('cs-library').innerHTML = list.length ? list.map((c) => `<div class="course-card${c.id === regatta.activeCourseId ? ' active' : ''}" data-id="${esc(c.id)}">
+    const regs = (regatta.regions || []).filter((r) => (regatta.courses || []).some((c) => c.region === r.id)).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    const sel = $('cs-region').value;
+    $('cs-region').innerHTML = `<option value="">Alle Regionen</option>${regs.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('')}`;
+    $('cs-region').value = regs.some((r) => r.id === sel) ? sel : '';
+    if (!libFilterInit) { libFilterInit = true; $('cs-q').addEventListener('input', renderCourseLibrary); $('cs-region').addEventListener('change', renderCourseLibrary); }
+    const q = $('cs-q').value.trim().toLowerCase();
+    const reg = $('cs-region').value;
+    const list = (regatta.courses || []).filter((c) => (!reg || c.region === reg) && (!q || `${c.name} ${regionName(c)} ${c.description || ''}`.toLowerCase().includes(q)))
+      .sort((a, b) => (regionName(a) || '~').localeCompare(regionName(b) || '~', 'de') || String(a.name).localeCompare(String(b.name), 'de'));
+    let last = null;
+    $('cs-library').innerHTML = list.length ? list.map((c) => {
+      const head = regionName(c) !== last ? `<h4 class="lib-region">${esc(regionName(c) || 'Ohne Region')}</h4>` : '';
+      last = regionName(c);
+      return `${head}<div class="course-card${c.id === regatta.activeCourseId ? ' active' : ''}" data-id="${esc(c.id)}">
         <div class="cc-main"><b>${esc(c.name)}</b>${(curEv() ? curEv().courseId === c.id : c.id === regatta.liveCourseId) ? ` <span class="badge official">live${curEv() ? ' in diesem Event' : ''}</span>` : ''}${(curEv() && (curEv().groups || []).some((g) => g.courseId === c.id)) ? ' <span class="badge">Startgruppe</span>' : ''}<div class="hint">${esc(courseInfo(c))}</div></div>
-        ${c.id === regatta.activeCourseId ? '<span class="badge" style="white-space:nowrap">aktiv</span>' : '<button type="button" class="secondary cc-pick">Wählen</button>'}
-      </div>`).join('') : '<p class="hint">Noch keine Kurse gespeichert.</p>';
+        ${c.id === regatta.activeCourseId ? '<span class="badge" style="white-space:nowrap">gewählt</span>' : '<button type="button" class="secondary cc-pick">Wählen</button>'}
+      </div>`;
+    }).join('') : '<p class="hint">Keine Kurse gefunden. Im Kurs-Editor einen Kurs zeichnen und speichern.</p>';
     $('cs-library').querySelectorAll('.cc-pick').forEach((b) => b.addEventListener('click', guard(() => courseAction(`/api/admin/courses/${b.closest('.course-card').dataset.id}/activate`, 'POST', {}, 'Kurs gewechselt.'))));
   }
   function renderCourseSelect() {
     const list = regatta.courses || [];
     renderCourseLibrary();
     $('cs-sum').textContent = activeCourse() ? `${activeCourse().name} · ${courseInfo(activeCourse())}` : '';
-    $('cs-select').innerHTML = list.map((c) => `<option value="${esc(c.id)}"${c.id === regatta.activeCourseId ? ' selected' : ''}>${esc(c.name)} – ${esc(fmtKm(courseLenM(c)))}</option>`).join('');
+    $('cs-select').innerHTML = list.map((c) => `<option value="${esc(c.id)}"${c.id === regatta.activeCourseId ? ' selected' : ''}>${esc(courseLabel(c))}</option>`).join('');
     const keep = $('race-course').value;
-    $('race-course').innerHTML = list.map((c) => `<option value="${esc(c.id)}">${esc(c.name)} – ${esc(fmtKm(courseLenM(c)))}</option>`).join('');
+    $('race-course').innerHTML = list.map((c) => `<option value="${esc(c.id)}">${esc(courseLabel(c))}</option>`).join('');
     $('race-course').value = list.some((c) => c.id === keep) ? keep : regatta.activeCourseId;
     const c = activeCourse();
     if (!c || document.activeElement.closest('#cs-name,#cs-desc,#cs-laps,#cs-minlap,#cs-cutoff')) return;
