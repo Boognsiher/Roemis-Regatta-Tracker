@@ -6,6 +6,7 @@ import ch.regattazeit.tracker.PostReply
 import ch.regattazeit.tracker.Poster
 import ch.regattazeit.tracker.Registration
 import ch.regattazeit.tracker.TrackerLink
+import ch.regattazeit.tracker.jsonString
 import ch.regattazeit.tracker.signupJson
 import org.json.JSONArray
 import org.json.JSONObject
@@ -35,8 +36,8 @@ object Net {
         }
     }
 
-    /** Klassen der Regatta und die Registrierung dieses Trackers (mine = null: noch nicht registriert). */
-    class RegattaInfo(val classes: List<BoatClass>, val mine: Registration?)
+    /** Klassen der Regatta, die Registrierung dieses Trackers (mine = null: noch nicht registriert) und das Event, dem er zugeordnet ist (eventName = null: keinem Event zugeordnet). */
+    class RegattaInfo(val classes: List<BoatClass>, val mine: Registration?, val eventName: String?)
 
     /** Fehler mit einer Meldung, die man dem Nutzer direkt zeigen kann. */
     /** code = HTTP-Status (0 = keine Verbindung). 401/403/404 heisst: der Link gilt nicht mehr - anders als "nur offline". */
@@ -70,10 +71,12 @@ object Net {
             if (code != 200) throw NetError(errorText(code, body), code)
             val json = JSONObject(body)
             val classes = parseClasses(json.optJSONArray("classes"))
-            val mine = json.optJSONObject("boats")?.optJSONObject(link.trackerId)?.let {
-                Registration(it.optString("sailNo"), it.optString("helm"), it.optString("classId"))
-            }
-            return RegattaInfo(classes, mine)
+            val boatJson = json.optJSONObject("boats")?.optJSONObject(link.trackerId)
+            val mine = boatJson?.let { Registration(it.optString("sailNo"), it.optString("helm"), it.optString("classId")) }
+            val eventId = boatJson?.optString("eventId")?.ifBlank { null }
+            val events = json.optJSONArray("events")
+            val eventName = eventId?.let { id -> (0 until (events?.length() ?: 0)).asSequence().mapNotNull { events!!.optJSONObject(it) }.firstOrNull { it.optString("id") == id }?.optString("name") }
+            return RegattaInfo(classes, mine, eventName)
         } finally {
             c.disconnect()
         }
@@ -131,6 +134,41 @@ object Net {
             if (code !in 200..299) throw NetError(errorTextSignup(code, body), code)
             val json = JSONObject(body)
             return SignupResult(json.optString("link").ifBlank { null }, json.optString("email").ifBlank { null }.takeIf { !json.isNull("email") })
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    // ---- (03.12.2026) Event wechseln: ein bereits eingerichteter und registrierter Tracker nimmt an einem anderen Event teil ----
+
+    /** Ergebnis des Wechsels: Name des Events (neu oder unveraendert) und ob tatsaechlich gewechselt wurde. */
+    class SwitchResult(val eventName: String, val changed: Boolean)
+
+    private fun errorTextSwitch(code: Int, body: String): String = when (code) {
+        400 -> "Bitte zuerst das Boot registrieren (Segelnummer und Klasse speichern)"
+        401 -> "Der Link ist ungültig (Zugang abgelehnt) - bitte den Link der Wettfahrtleitung neu einlesen"
+        403 -> "Die Anmeldung für dieses Event ist geschlossen"
+        404 -> "Dieser Anmelde-Link oder Schlüssel ist unbekannt - bitte den aktuellen QR-Code der Wettfahrtleitung scannen"
+        else -> (try { JSONObject(body).optString("error") } catch (e: Exception) { "" }).ifBlank { "Fehler vom Server ($code)" }
+    }
+
+    /**
+     * Wechselt das Event dieses Trackers (POST /api/trackers/:id/switch-event, Body {"link": "&lt;Anmelde-Link oder Schluessel&gt;"}).
+     * Der Tracker-Link bleibt gleich, nur das Boot wandert ins neue Event. Wirft NetError mit lesbarer Meldung.
+     */
+    fun switchEvent(link: TrackerLink, eventKey: String): SwitchResult {
+        val c = try { open(link.switchEventUrl, link.token, "POST") } catch (e: Exception) { throw NetError("Server nicht erreichbar") }
+        try {
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            val json = """{"link":${jsonString(eventKey)}}"""
+            try { c.outputStream.use { it.write(json.toByteArray(Charsets.UTF_8)) } } catch (e: Exception) { throw NetError("Server nicht erreichbar - Internet prüfen") }
+            val code = try { c.responseCode } catch (e: Exception) { throw NetError("Server nicht erreichbar - Internet prüfen") }
+            val body = c.body()
+            if (code !in 200..299) throw NetError(errorTextSwitch(code, body), code)
+            val j = JSONObject(body)
+            val ev = j.optJSONObject("event") ?: throw NetError("Unerwartete Antwort vom Server")
+            return SwitchResult(ev.optString("name"), j.optBoolean("changed"))
         } finally {
             c.disconnect()
         }
