@@ -35,18 +35,82 @@
     return `${(mps * 1.94384).toFixed(1)} kn`;
   }
 
-  function boatIcon(color, stale) {
+  /** Kurs (0-360°) von Punkt a nach b; null, wenn sie kaum auseinander liegen (< 3 m). */
+  function bearingDeg(a, b) {
+    const dy = (b.lat - a.lat) * 110574;
+    const dx = (b.lon - a.lon) * 111320 * Math.cos((a.lat * Math.PI) / 180);
+    if (Math.hypot(dx, dy) < 3) return null;
+    return (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360;
+  }
+
+  /** Fahrtrichtung: GPS-Kurs, wenn das Boot faehrt; sonst aus den letzten Punkten der Spur (pts, bis idx). */
+  function headingFrom(pts, idx, last) {
+    if (last && Number.isFinite(last.heading) && Number.isFinite(last.speed) && last.speed > 0.7) return last.heading;
+    for (let i = idx - 1; i >= 0 && i >= idx - 15; i--) {
+      const h = bearingDeg(pts[i], pts[idx]);
+      if (h != null) return h;
+    }
+    return null;
+  }
+
+  let regData = null;   // letzte /api/regatta-Antwort (Event-Wind, Kurse)
+
+  /**
+   * Windrichtung (Grad, woher der Wind weht) fuer die Icons: Eingabe der Wettfahrtleitung (Event), sonst geschaetzt aus dem Kurs
+   * (vom Start zur ersten Boje = Luv). Ohne beides null (Icons zeigen dann immer das Grosssegel).
+   */
+  function windDeg() {
+    if (!regData) return null;
+    let evId = EventPick.current();
+    let course = null;
+    if (raceMode) {
+      const r = (regData.races || []).find((x) => x.id === raceMode.id);
+      if (r) evId = r.eventId || '';
+      course = raceMode.view && raceMode.view.course;
+    } else {
+      const list = (regData.eventCourses || {})[evId] || [];
+      course = list.length ? list[0].course : (regData.liveCourse || null);
+    }
+    const ev = (regData.events || []).find((e) => e.id === evId);
+    if (ev && Number.isFinite(ev.windDeg)) return ev.windDeg;
+    const mark = course && course.marks && course.marks[0];
+    const m1 = mark && (mark.a || mark);
+    const ln = course && course.line;
+    if (!m1 || !ln || !ln.a || !ln.b || (course.lapMode || '') === 'distance') return null;
+    return bearingDeg({ lat: (ln.a.lat + ln.b.lat) / 2, lon: (ln.a.lon + ln.b.lon) / 2 }, m1);
+  }
+
+  /**
+   * Boot von oben (Jolle, Bug oben, gedreht in Fahrtrichtung): farbiger Rumpf, Grosssegel als dunkler Strich vom Mast ueber das Heck hinaus
+   * auf der Leeseite (je weiter vom Wind weg, desto weiter ausgefiert; ohne Windrichtung mittig).
+   */
+  function boatIcon(color, stale, heading, wind) {
+    const rot = Number.isFinite(heading) ? Math.round(heading) : 0;
+    const edge = stale ? '#888' : '#fff';
+    const MX = 12, MY = 9;                                      // Mastfuss
+    let s = 1;                                                  // 1 = Wind von Steuerbord (Baum geht nach Backbord = links)
+    let trim = 4;
+    if (Number.isFinite(heading) && Number.isFinite(wind)) {
+      const rel = (wind - heading + 360) % 360;                 // Wind von vorne = 0
+      const twa = rel > 180 ? 360 - rel : rel;                  // 0 = in den Wind, 180 = vor dem Wind
+      s = rel > 0 && rel < 180 ? 1 : -1;
+      trim = twa <= 50 ? 5 : twa <= 90 ? 22 : twa <= 110 ? 42 : 68;
+    }
+    const t = (trim * Math.PI) / 180;
+    const ex = MX - s * 14 * Math.sin(t);
+    const ey = MY + 14 * Math.cos(t);
+    const cx = (MX + ex) / 2 - s * 1.8 * Math.cos(t);            // Segel bauchig nach Lee
+    const cy = (MY + ey) / 2 - s * 1.8 * Math.sin(t) * 0 + 0;
+    const main = `<path d="M${MX} ${MY}Q${cx.toFixed(1)} ${cy.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/>
+      <path d="M${MX} ${MY}Q${cx.toFixed(1)} ${cy.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}" fill="none" stroke="#3b4752" stroke-width="1.8" stroke-linecap="round"/>`;
     return L.divIcon({
       className: '',
-      html: `<div style="
-        width:16px;height:16px;border-radius:50%;
-        background:${color};
-        border:2px solid ${stale ? '#888' : '#fff'};
-        opacity:${stale ? 0.55 : 1};
-        box-shadow:0 0 0 2px rgba(0,0,0,0.35);
-      "></div>`,
-      iconSize: [16, 16],
-      iconAnchor: [8, 8]
+      html: `<svg width="72" height="90" viewBox="-4 -12 32 40" style="transform:rotate(${rot}deg);opacity:${stale ? 0.55 : 1};filter:drop-shadow(0 0 1.5px rgba(0,0,0,0.55));overflow:visible">
+        <path d="M12 2C16 6 18 11 18 17Q18 21.5 16 22.5H8Q6 21.5 6 17C6 11 8 6 12 2Z" fill="${color}" stroke="${edge}" stroke-width="1.5" stroke-linejoin="round"/>
+        ${main}
+      </svg>`,
+      iconSize: [72, 90],
+      iconAnchor: [36, 56]
     });
   }
 
@@ -70,13 +134,15 @@
     const latlng = [latest.lat, latest.lon];
 
     if (!entry.marker) {
-      entry.marker = L.marker(latlng, { icon: boatIcon(t.color, t.stale) })
-        .bindTooltip(t.name, { permanent: true, direction: 'right', offset: [10, 0], className: 'boat-label' });
+      entry.hdg = headingFrom(t.trail || entry.trail, (t.trail || entry.trail).length - 1, latest) ?? entry.hdg;
+      entry.marker = L.marker(latlng, { icon: boatIcon(t.color, t.stale, entry.hdg, windDeg()) })
+        .bindTooltip(t.name, { permanent: true, direction: 'right', offset: [26, 0], className: 'boat-label' });
       entry.line = L.polyline([], { color: t.color, weight: 3, opacity: 0.7 });
       if (!raceMode) { entry.marker.addTo(map); entry.line.addTo(map); }
     } else {
       entry.marker.setLatLng(latlng);
-      entry.marker.setIcon(boatIcon(t.color, t.stale));
+      { const tr = Array.isArray(t.trail) ? t.trail : entry.trail; entry.hdg = headingFrom(tr, tr.length - 1, latest) ?? entry.hdg; }
+      entry.marker.setIcon(boatIcon(t.color, t.stale, entry.hdg, windDeg()));
       entry.marker.setTooltipContent(t.name);
     }
 
@@ -272,7 +338,7 @@
       const entry = boats.get(id);
       if (!entry || entry.data.stale === stale) continue;
       entry.data.stale = stale;
-      if (entry.marker && entry.data.latest) entry.marker.setIcon(boatIcon(entry.data.color, stale));
+      if (entry.marker && entry.data.latest) entry.marker.setIcon(boatIcon(entry.data.color, stale, entry.hdg, windDeg()));
     }
     renderList();
   }
@@ -308,6 +374,7 @@
       const res = await fetch('/api/regatta');
       if (res.status === 401) return;
       reg = await res.json();
+      regData = reg;
     } catch (err) { return; }
     courseBounds = [];
     // Wettfahrt gewaehlt: der Kurs-Stand dieser Wettfahrt. Sonst die Kurse des gewaehlten Events: ein Kurs des Events und je Startgruppe ein eigener
@@ -580,6 +647,7 @@
       if (!p) { if (it.marker && raceMode.layer.hasLayer(it.marker)) raceMode.layer.removeLayer(it.marker); it.trail.setLatLngs([]); continue; }
       if (!raceMode.layer.hasLayer(it.marker)) it.marker.addTo(raceMode.layer);
       it.marker.setLatLng([p.lat, p.lon]);
+      { const h = headingFrom(it.pts, p.idx, it.pts[p.idx]); if (h != null && (it.hdg == null || Math.abs(((h - it.hdg + 540) % 360) - 180) >= 4)) { it.hdg = h; it.marker.setIcon(boatIcon(it.b.color, false, h, windDeg())); } }
       const prefix = it.pts.slice(0, p.idx + 1);
       prefix.push({ lat: p.lat, lon: p.lon });
       it.trail.setLatLngs(smoothOn ? smoothTrack(prefix) : prefix.map((q) => [q.lat, q.lon]));
@@ -660,7 +728,7 @@
       const full = L.polyline(smoothOn ? smoothTrack(b.points) : b.points.map((q) => [q.lat, q.lon]), { color: b.color, weight: 2, opacity: 0.3 }).addTo(layer);
       const trail = L.polyline([], { color: b.color, weight: 4, opacity: 0.9 }).addTo(layer);
       const marker = L.marker([b.points[0].lat, b.points[0].lon], { icon: boatIcon(b.color, false) })
-        .bindTooltip(escHtml([b.sailNo, b.name].filter(Boolean).join(' ')), { permanent: true, direction: 'right', offset: [10, 0], className: 'boat-label' });
+        .bindTooltip(escHtml([b.sailNo, b.name].filter(Boolean).join(' ')), { permanent: true, direction: 'right', offset: [26, 0], className: 'boat-label' });
       return { b, pts: b.points, full, trail, marker };
     });
     const all = view.boats.flatMap((b) => b.points.map((p) => p.ts));
@@ -853,6 +921,7 @@
   const eventSelectEl = document.getElementById('event-select');
   /** Regatta-Daten uebernehmen; hat sich das Event oder die Zuordnung der Boote geaendert, die Boote neu laden. */
   function applyReg(reg) {
+    regData = reg;
     const changed = EventPick.setReg(reg);
     racesList = (reg.races || []).filter(EventPick.raceVisible);
     if (eventSelectEl) EventPick.mount(eventSelectEl, onEventChange, document.getElementById('event-wrap'));
