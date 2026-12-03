@@ -64,6 +64,11 @@
     }
     // Pfad
     const LC = ['#1d3557', '#e07a00', '#2a9d8f', '#9b2fae'];
+    if (!model.lapStyle) model.lapStyle = 'color';
+    if (model.lapStyle === 'color' && laps > 1) {
+      let lx = 40;
+      for (let k = 0; k < laps; k++) { out.push(`<rect x="${lx}" y="122" width="26" height="6" fill="${LC[k % LC.length]}"/><text x="${lx + 34}" y="130" font-size="18" fill="#333">Runde ${k + 1}</text>`); lx += 140; }
+    }
     lines.forEach((ln) => out.push(`<polyline fill="none" stroke="${model.lapStyle === 'color' ? LC[(ln.lap || 0) % LC.length] : '#1d3557'}" ${model.lapStyle === 'dash' && ln.lap ? 'stroke-dasharray="14 10" ' : ''}stroke-width="4" stroke-linejoin="round" points="${ln.map((p) => `${X(p)},${Y(p)}`).join(' ')}"/>`));
     segs.forEach(({ a, b }) => {
       const dx = b.x - a.x; const dy = b.y - a.y;

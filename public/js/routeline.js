@@ -164,7 +164,7 @@
     if (clean.length < 2) return;
     const { lines, segs } = buildPath(clean);
     if (n > 1 && hasLine) L.marker([clean[0].lat, clean[0].lon], { icon: L.divIcon({ className: 'route-laps', html: `<span style="background:#17222e;color:#fff;border:1px solid #fff;border-radius:10px;padding:1px 6px;font:600 11px system-ui;white-space:nowrap">${n} Runden</span>`, iconAnchor: [-6, -6] }), interactive: false, keyboard: false }).addTo(layer);
-    lines.forEach((ln) => { const st = lapLook(lapStyle, ln.lap || 0, color || '#ffffff'); L.polyline(ln.map((p) => [p.lat, p.lon]), { color: st.color, weight: 3, opacity: 0.9, dashArray: st.dash, interactive: false }).addTo(layer); });
+    lines.forEach((ln) => { const st = lapLook(lapStyle || 'color', ln.lap || 0, color || '#ffffff'); L.polyline(ln.map((p) => [p.lat, p.lon]), { color: st.color, weight: 3, opacity: 0.9, dashArray: st.dash, interactive: false }).addTo(layer); });
     segs.forEach(({ a, b }) => {
       if (Math.abs(a.lat - b.lat) < 1e-9 && Math.abs(a.lon - b.lon) < 1e-9) return;
       const mid = { lat: (a.lat + b.lat) / 2, lon: (a.lon + b.lon) / 2 };
