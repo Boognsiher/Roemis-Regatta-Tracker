@@ -307,3 +307,79 @@ table.results td.num { font-variant-numeric: tabular-nums; white-space: nowrap; 
 #track-controls.in-race #full-track, #track-controls.in-race label:has(#full-track), #track-controls.in-race #track-range { display: none; }
 @media (max-width: 760px), (pointer: coarse) and (orientation: portrait) { #timeline { left: 6px; right: 6px; bottom: 22px; gap: 0.3rem; padding: 0.3rem 0.4rem; } #timeline .tl-label { font-size: 0.75rem; } }
 #track-controls.in-race #track-info { display: none; }
+
+/* ---- Gemeinsame Navigation (js/nav.js): alle Eintraege sehen gleich aus, die aktuelle Seite ist markiert ---- */
+.mainnav { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0 0 0.8rem; }
+.nav-btn {
+  display: inline-block; min-height: 40px; line-height: 24px; padding: 0.4rem 0.8rem; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--panel-2); color: var(--text); text-decoration: none; font-size: 0.9rem; font-weight: 600;
+}
+a.nav-btn:hover { border-color: var(--accent); }
+.nav-btn.current { background: transparent; color: var(--muted); border-style: dashed; cursor: default; box-shadow: inset 0 -3px 0 var(--accent); }
+.topbar .mainnav { margin: 0; }
+.topbar .nav-btn { min-height: 34px; line-height: 20px; padding: 0.25rem 0.55rem; font-size: 0.82rem; }
+.mainnav-sep { flex: 1; }
+
+/* ---- Einklappbare Abschnitte (Wettfahrtleitung) ---- */
+details.sect { padding: 0; }
+details.sect > summary {
+  list-style: none; cursor: pointer; padding: 0.8rem 1rem; display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;
+  font-size: 1.15rem; font-weight: 700; min-height: 48px;
+}
+details.sect > summary::-webkit-details-marker { display: none; }
+details.sect > summary::before { content: '\25B8'; color: var(--muted); transition: transform 0.15s; }
+details.sect[open] > summary::before { transform: rotate(90deg); }
+details.sect > summary .sect-sum { font-size: 0.8rem; font-weight: 400; color: var(--muted); }
+details.sect > .sect-body { padding: 0 1rem 1rem; }
+.card.new-event { border-style: dashed; background: var(--panel-2); }
+
+/* ---- Nichts darf ueber den Rand ragen (Handy): Felder und Knoepfe umbrechen, Auswahlfelder begrenzt ---- */
+.wide-wrap, .admin-wrap { overflow-x: hidden; }
+select, input[type=text], input[type=search], input[type=number], input[type=date], input[type=datetime-local], textarea { max-width: 100%; min-width: 0; }
+select { text-overflow: ellipsis; }
+.row > * { min-width: 0; }
+.row .field { max-width: 100%; }
+.card { overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .wide-wrap { padding: 0.75rem; }
+  .row { align-items: stretch; }
+  .row .field { flex: 1 1 100%; }
+  .row .field select, .row .field input[type=text], .row .field input[type=search], .row .field input[type=number],
+  .row .field input[type=date], .row .field input[type=datetime-local] { width: 100% !important; }
+  .row > button, .row > a.badge { flex: 1 1 auto; text-align: center; min-height: 40px; }
+  .row > select { width: 100% !important; }
+  .row .field > button { width: 100%; margin-top: 0.3rem; }
+  .card { padding: 0.75rem; }
+  details.sect { padding: 0; }
+  .nav-btn { flex: 1 1 auto; text-align: center; }
+}
+
+/* ---- Kursbibliothek ---- */
+.course-lib { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0.5rem; margin-bottom: 0.8rem; }
+.course-card { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.6rem 0.75rem; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }
+.course-card.active { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.course-card .cc-main { min-width: 0; }
+.course-card .hint { margin: 0.15rem 0 0; }
+.course-card button { flex-shrink: 0; min-height: 40px; }
+
+/* ---- Boote/Tracker und Bojen als Karten (Handy: nichts ragt ueber den Rand) ---- */
+#boats > .row, #course-list > .row { padding: 0.6rem 0.7rem; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }
+@media (max-width: 760px) {
+  #boats > .row > *, #course-list > .row > * { flex: 1 1 100%; }
+  #boats > .row > button, #course-list > .row > button { flex: 1 1 30%; min-height: 42px; }
+  #course-list > .row input.coord, #course-list > .row select { min-width: 0 !important; width: 100% !important; }
+  #boats > .row input, #boats > .row select { min-width: 0 !important; width: 100% !important; }
+  #boats > .row .field { flex: 1 1 100%; }
+  #boats > .row .field select, #boats > .row .field input { width: 100% !important; }
+  .row > label { flex: 1 1 100%; }
+}
+input[type=search], input[type=date] { padding: 0.5rem 0.6rem; border-radius: 6px; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); font-size: 0.95rem; }
+
+/* Kopfzeile der Karte: Navigation einzeilig (seitlich wischbar), damit die Karte Platz behaelt */
+.topbar .mainnav { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+.topbar .mainnav::-webkit-scrollbar { display: none; }
+.topbar .nav-btn { flex: 0 0 auto; }
+@media (max-width: 760px) { .topbar .mainnav { width: 100%; order: 3; } }
+a.badge, label.badge { color: var(--text); text-decoration: none; }
+@media (max-width: 760px) { .row > a.badge, .row > label.badge { flex: 1 1 100%; text-align: center; padding: 0.6rem 0.9rem !important; min-height: 42px; } }
+.start .big-links { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }

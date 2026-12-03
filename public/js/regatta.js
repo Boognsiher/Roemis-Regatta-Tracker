@@ -948,6 +948,18 @@
     });
   }
 
+  /** Kurzinfo in der Titelzeile der einklappbaren Abschnitte (sichtbar auch zugeklappt) */
+  function renderSummaries() {
+    const ev = events.find((e) => e.id === curEvent);
+    $('ev-sum').textContent = ev ? ev.name : 'ohne Event';
+    const withNum = (regatta.classes || []).length;
+    $('ys-sum').textContent = `${withNum} Klasse${withNum === 1 ? "" : "n"}`;
+    const shown = trackers.filter((t) => inCur(boatEvent(t.id)));
+    const reg = shown.filter((t) => (regatta.boats[t.id] || {}).classId).length;
+    $('boats-sum').textContent = `${reg} von ${shown.length} angemeldet`;
+    const races = (regatta.races || []).filter((r) => inCur(r.eventId));
+    $('races-sum').textContent = `${races.length} Wettfahrt${races.length === 1 ? '' : 'en'}`;
+  }
   async function load() {
     const [tr, rg, ev] = await Promise.all([api('/api/trackers'), api('/api/regatta'), api('/api/admin/events')]);
     trackers = tr.trackers;
@@ -961,6 +973,7 @@
       results[r.id] = await api(`/api/races/${r.id}/results`);
     }));
     renderClasses(); renderBoats(); renderRaces(); renderCourseSelect(); renderFinishPanel(); renderLiveButton(); renderHandicapForm();
+    renderSummaries();
     await loadHistory();
     await loadDetectedMarks();
   }
@@ -1002,11 +1015,44 @@
 
   // ---------- Kurs-Auswahl ----------
   const activeCourse = () => (regatta.courses || []).find((c) => c.id === regatta.activeCourseId);
+  // ---------- Kursbibliothek: gespeicherte Kurse mit Distanz, per Klick waehlbar ----------
+  const mDist = (a, b) => { const k = Math.PI / 180; const x = (b.lon - a.lon) * k * Math.cos(((a.lat + b.lat) / 2) * k); const y = (b.lat - a.lat) * k; return Math.hypot(x, y) * 6371000; };
+  const mid = (l) => ({ lat: (l.a.lat + l.b.lat) / 2, lon: (l.a.lon + l.b.lon) / 2 });
+  const pointOf = (m) => (m.a && m.b ? mid(m) : m);
+  /** Strecke einer Runde in Metern (Linie -> Bojen -> Linie bzw. Ziellinie); null, wenn Linie oder Bojen fehlen. */
+  function courseLenM(c) {
+    const marks = ((c.course && c.course.marks) || []).map(pointOf).filter((p) => p && Number.isFinite(p.lat));
+    if (!c.line || !c.line.a || !marks.length) return null;
+    const start = mid(c.line);
+    const end = c.lapMode === 'distance' && c.finishLine && c.finishLine.a ? mid(c.finishLine) : start;
+    const pts = [start, ...marks, end];
+    let m = 0;
+    for (let i = 1; i < pts.length; i++) m += mDist(pts[i - 1], pts[i]);
+    return m;
+  }
+  const fmtKm = (m) => (m == null ? 'Distanz offen' : `${(m / 1000).toFixed(1)} km (${(m / 1852).toFixed(1)} sm)`);
+  const MODE_LABEL = { loop: 'Rundkurs', bounce: 'hin und zurück', distance: 'Langstrecke' };
+  function courseInfo(c) {
+    const n = ((c.course && c.course.marks) || []).length;
+    const len = courseLenM(c);
+    const laps = c.lapMode === 'distance' ? '' : `, ${c.laps} Runde${c.laps === 1 ? '' : 'n'}`;
+    return `${MODE_LABEL[c.lapMode] || c.lapMode}${laps} · ${n} Boje${n === 1 ? '' : 'n'} · ${fmtKm(len)}${c.lapMode === 'distance' ? '' : ' je Runde'}`;
+  }
+  function renderCourseLibrary() {
+    const list = (regatta.courses || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'de'));
+    $('cs-library').innerHTML = list.length ? list.map((c) => `<div class="course-card${c.id === regatta.activeCourseId ? ' active' : ''}" data-id="${esc(c.id)}">
+        <div class="cc-main"><b>${esc(c.name)}</b>${c.id === regatta.liveCourseId ? ' <span class="badge official">live</span>' : ''}<div class="hint">${esc(courseInfo(c))}</div></div>
+        ${c.id === regatta.activeCourseId ? '<span class="badge" style="white-space:nowrap">aktiv</span>' : '<button type="button" class="secondary cc-pick">Wählen</button>'}
+      </div>`).join('') : '<p class="hint">Noch keine Kurse gespeichert.</p>';
+    $('cs-library').querySelectorAll('.cc-pick').forEach((b) => b.addEventListener('click', guard(() => courseAction(`/api/admin/courses/${b.closest('.course-card').dataset.id}/activate`, 'POST', {}, 'Kurs gewechselt.'))));
+  }
   function renderCourseSelect() {
     const list = regatta.courses || [];
-    $('cs-select').innerHTML = list.map((c) => `<option value="${esc(c.id)}"${c.id === regatta.activeCourseId ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
+    renderCourseLibrary();
+    $('cs-sum').textContent = activeCourse() ? `${activeCourse().name} · ${courseInfo(activeCourse())}` : '';
+    $('cs-select').innerHTML = list.map((c) => `<option value="${esc(c.id)}"${c.id === regatta.activeCourseId ? ' selected' : ''}>${esc(c.name)} – ${esc(fmtKm(courseLenM(c)))}</option>`).join('');
     const keep = $('race-course').value;
-    $('race-course').innerHTML = list.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+    $('race-course').innerHTML = list.map((c) => `<option value="${esc(c.id)}">${esc(c.name)} – ${esc(fmtKm(courseLenM(c)))}</option>`).join('');
     $('race-course').value = list.some((c) => c.id === keep) ? keep : regatta.activeCourseId;
     const c = activeCourse();
     if (!c || document.activeElement.closest('#cs-name,#cs-desc,#cs-laps,#cs-minlap,#cs-cutoff')) return;
