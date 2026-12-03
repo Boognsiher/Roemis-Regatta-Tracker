@@ -536,7 +536,7 @@ function courseLengthM(c) {
   const marks = ((c.course && c.course.marks) || []).map(mid);
   if (l) pts.push(l);
   pts.push(...marks);
-  const e = c.lapMode === 'distance' && c.finishLine && c.finishLine.a ? mid(c.finishLine) : l;
+  const e = c.finishLine && c.finishLine.a ? mid(c.finishLine) : l;
   if (e && pts.length) pts.push(e);
   let d = 0;
   for (let i = 1; i < pts.length; i++) {

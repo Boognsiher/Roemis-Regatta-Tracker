@@ -20,14 +20,14 @@
   const mid = (m) => (m.a && m.b ? { lat: (m.a.lat + m.b.lat) / 2, lon: (m.a.lon + m.b.lon) / 2 } : m);
   const model = () => ({
     name: $('k-name').value.trim() || 'Kurs', regionName: (regions.find((r) => r.id === $('k-region').value) || {}).name || '',
-    lapMode: $('k-mode').value, laps: parseInt($('k-laps').value, 10) || 1, line: K.line, finishLine: $('k-mode').value === 'distance' ? K.finishLine : null,
+    lapMode: $('k-mode').value, laps: parseInt($('k-laps').value, 10) || 1, line: K.line, finishLine: K.finishLine,
     marks: K.marks, wind: $('k-wind').value === '' ? NaN : Number($('k-wind').value), lengthM: lengthM()
   });
   function lengthM() {
     const pts = [];
     if (K.line) pts.push(mid(K.line));
     K.marks.forEach((m) => pts.push(mid(m)));
-    const e = $('k-mode').value === 'distance' && K.finishLine ? mid(K.finishLine) : K.line && mid(K.line);
+    const e = K.finishLine ? mid(K.finishLine) : K.line && mid(K.line);
     if (e && pts.length) pts.push(e);
     let d = 0;
     for (let i = 1; i < pts.length; i++) d += Math.hypot((pts[i].lon - pts[i - 1].lon) * 111320 * Math.cos(pts[i].lat * Math.PI / 180), (pts[i].lat - pts[i - 1].lat) * 111320);
@@ -48,13 +48,13 @@
     layer.clearLayers();
     const mode = $('k-mode').value;
     const lineForRoute = K.line && K.line.a && K.line.b ? K.line : null;
-    RL.draw(layer, { line: lineForRoute, finishLine: mode === 'distance' ? K.finishLine : null, marks: K.marks, laps: $('k-laps').value, lapMode: mode, color: '#ffffff' });
+    RL.draw(layer, { line: lineForRoute, finishLine: K.finishLine, marks: K.marks, laps: $('k-laps').value, lapMode: mode, color: '#ffffff' });
     if (K.line) {
       L.polyline([[K.line.a.lat, K.line.a.lon], [K.line.b.lat, K.line.b.lon]], { color: '#e63946', weight: 6 }).addTo(layer);
       handle([K.line.a.lat, K.line.a.lon], '#e63946', (p) => { K.line.a = p; });
       handle([K.line.b.lat, K.line.b.lon], '#e63946', (p) => { K.line.b = p; });
     }
-    if (K.finishLine && mode === 'distance') {
+    if (K.finishLine) {
       L.polyline([[K.finishLine.a.lat, K.finishLine.a.lon], [K.finishLine.b.lat, K.finishLine.b.lon]], { color: '#2a9d8f', weight: 6 }).addTo(layer);
       handle([K.finishLine.a.lat, K.finishLine.a.lon], '#2a9d8f', (p) => { K.finishLine.a = p; });
       handle([K.finishLine.b.lat, K.finishLine.b.lon], '#2a9d8f', (p) => { K.finishLine.b = p; });
@@ -77,7 +77,7 @@
     line: 'Startlinie: zwei Punkte auf die Karte tippen (Startschiff, Pin). Start und Ziel sind bei Rundkursen dieselbe Linie.',
     mark: 'Boje: auf die Karte tippen. Die Reihenfolge ist die Fahrtreihenfolge. Punkte sind ziehbar.',
     gate: 'Tor: zwei Punkte auf die Karte tippen (beide Marken des Tores).',
-    finish: 'Ziellinie (nur Langstrecke): zwei Punkte auf die Karte tippen.',
+    finish: 'Ziellinie: zwei Punkte auf die Karte tippen. Ohne eigene Ziellinie ist das Ziel die Startlinie. Hinweis: Die automatische Wertung nutzt eine getrennte Ziellinie bisher nur bei Langstrecke; bei Rundkursen zeigt sie die Zeichnung (Ausschreibung), gezählt wird an der Startlinie.',
     '': 'Verschieben: Punkte der Linie, Bojen und Tore mit dem Finger oder der Maus ziehen. Karte verschieben wie gewohnt.'
   };
   function setTool(t) {
@@ -109,7 +109,7 @@
         ${gate ? '' : `<select class="k-round" data-i="${i}"><option value="">Seite offen</option><option value="port"${m.rounding === 'port' ? ' selected' : ''}>Backbord lassen ↺</option><option value="starboard"${m.rounding === 'starboard' ? ' selected' : ''}>Steuerbord lassen ↻</option></select>`}
         <span class="k-acts"><button class="secondary k-up" data-i="${i}" ${i === 0 ? 'disabled' : ''}>↑</button><button class="secondary k-dn" data-i="${i}" ${i === K.marks.length - 1 ? 'disabled' : ''}>↓</button><button class="secondary k-del" data-k="mark" data-i="${i}">Entfernen</button></span></div>`);
     });
-    if ($('k-mode').value === 'distance' && K.finishLine) rows.push('<div class="mark-card"><b>Ziel</b> – Linie gesetzt <button class="secondary k-del" data-k="finish">Entfernen</button></div>');
+    if (K.finishLine) rows.push('<div class="mark-card"><b>Ziel</b> – Linie gesetzt <button class="secondary k-del" data-k="finish">Entfernen</button></div>');
     $('k-list').innerHTML = rows.join('') || '<p class="hint">Noch nichts gezeichnet.</p>';
   }
   $('k-list').addEventListener('change', (e) => {
@@ -204,7 +204,6 @@
   }
   function onMode() {
     const d = $('k-mode').value === 'distance';
-    $('tool-finish').style.display = d ? '' : 'none';
     $('k-laps-f').style.display = d ? 'none' : '';
   }
   ['k-mode', 'k-laps', 'k-name', 'k-wind'].forEach((id) => $(id).addEventListener('input', () => { onMode(); redraw(); }));
@@ -220,7 +219,7 @@
       name: $('k-name').value.trim(), description: $('k-desc').value.trim(), region: $('k-region').value === '__new' ? '' : $('k-region').value,
       lapMode: mode, laps: mode === 'distance' ? 1 : (parseInt($('k-laps').value, 10) || 1),
       line: { a: K.line.a, b: K.line.b, mark: { lat: first.lat, lon: first.lon } },
-      finishLine: mode === 'distance' && K.finishLine ? K.finishLine : null,
+      finishLine: K.finishLine || null,
       course: { marks: K.marks, radiusM: 100, exact: true } } };
   }
   async function save(asNew) {
