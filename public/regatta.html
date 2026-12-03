@@ -9,32 +9,42 @@
 </head>
 <body>
   <div class="wide-wrap">
-    <p><a href="index.html" style="color:var(--muted)">← Live-Karte</a> ·
-       <a href="admin.html" style="color:var(--muted)">Tracker-Admin</a> ·
-       <a href="results.html" style="color:var(--muted)">Oeffentliche Ergebnisse</a></p>
+    <nav id="mainnav" class="mainnav"></nav>
     <h1>Wettfahrtleitung</h1>
     <p id="no-login" class="error-msg" style="display:none">Nicht angemeldet - bitte zuerst im
       <a href="admin.html">Admin-Bereich</a> anmelden.</p>
 
     <div id="main" style="display:none">
-      <div class="card">
-        <h2 style="margin-top:0">Event</h2>
+      <details class="card sect" open>
+        <summary>Event <span class="sect-sum" id="ev-sum"></span></summary>
+        <div class="sect-body">
         <p class="hint">Ein Event (z. B. eine Regatta oder Trainingswoche) bündelt Boote und Wettfahrten: Eine Wettfahrt wertet nur die Boote
           ihres Events, Zuschauer wählen das Event auf Karte und Ergebnisseite. Die Boote-Liste und die Wettfahrten unten zeigen das hier
           gewählte Event, neue Wettfahrten kommen in dieses Event. Skipper melden sich über den Anmelde-Link selbst an und bekommen
           ihren Tracker-Link per Mail.</p>
         <div class="row">
-          <div class="field"><label for="ev-sel">Gewähltes Event</label><select id="ev-sel" style="width:auto"></select></div>
-          <div class="field"><label for="ev-name">Neues Event</label><input type="text" id="ev-name" placeholder="z. B. Herbstregatta 2026" /></div>
-          <div class="field"><label for="ev-start">Von</label><input type="date" id="ev-start" /></div>
-          <div class="field"><label for="ev-end">Bis</label><input type="date" id="ev-end" /></div>
-          <button id="ev-create">Event eröffnen</button>
+          <div class="field" style="flex:1 1 260px"><label for="ev-sel">Gewähltes Event</label><select id="ev-sel" style="width:100%"></select></div>
         </div>
         <div id="ev-detail"></div>
-      </div>
+        </div>
+      </details>
 
-      <div class="card">
-        <h2 style="margin-top:0">1. Yardstick-Liste</h2>
+      <details class="card sect new-event">
+        <summary>＋ Neues Event eröffnen <span class="sect-sum">getrennt vom gewählten Event</span></summary>
+        <div class="sect-body">
+          <p class="hint" style="margin-top:0">Legt ein weiteres Event an. Das gewählte Event oben bleibt unverändert; danach wird das neue Event ausgewählt.</p>
+          <div class="row">
+            <div class="field" style="flex:1 1 240px"><label for="ev-name">Name</label><input type="text" id="ev-name" placeholder="z. B. Herbstregatta 2026" /></div>
+            <div class="field"><label for="ev-start">Von</label><input type="date" id="ev-start" /></div>
+            <div class="field"><label for="ev-end">Bis</label><input type="date" id="ev-end" /></div>
+            <button id="ev-create">Event eröffnen</button>
+          </div>
+        </div>
+      </details>
+
+      <details class="card sect">
+        <summary>1. Yardstick-Liste <span class="sect-sum" id="ys-sum"></span></summary>
+        <div class="sect-body">
         <p class="hint">Liste einfuegen (eine Klasse pro Zeile: <span class="mono">Name;Zahl</span>, auch
           Komma oder Tab, z.B. aus Excel kopiert) oder einzelne Klasse hinzufuegen. Jede Klasse kann eine Zahl je Liste haben
           (DSV, Oesterreich, Schweiz); welche Liste gilt, waehlst du pro Wettfahrt. Eintraege mit gleichem Namen werden ergaenzt.
@@ -55,16 +65,22 @@
         <div class="row"><div class="field"><label for="ys-filter">Klassen-Tabelle durchsuchen</label><input type="search" id="ys-filter" placeholder="z. B. ilca, optimist" autocomplete="off" /></div><span id="ys-count" class="hint"></span></div>
         <div id="ys-merge"></div>
         <div id="ys-list" class="hint"></div>
-      </div>
+        </div>
+      </details>
 
-      <div class="card">
-        <h2 style="margin-top:0">2. Boote registrieren</h2>
+      <details class="card sect" open>
+        <summary>2. Boote und Tracker <span class="sect-sum" id="boats-sum"></span></summary>
+        <div class="sect-body">
         <p class="hint">Nur Boote des oben gewählten Events. Skipper koennen das auch selbst auf ihrer Tracker-Seite tun; über „Event“ verschiebst du ein Boot in ein anderes Event.</p>
         <div id="boats"></div>
-      </div>
+        </div>
+      </details>
 
-      <div class="card">
-        <h2 style="margin-top:0">3. Kurs, Start-/Ziellinie und Bahnmarken</h2>
+      <details class="card sect" open>
+        <summary>3. Kurs, Start-/Ziellinie und Bahnmarken <span class="sect-sum" id="cs-sum"></span></summary>
+        <div class="sect-body">
+        <h3 style="margin:0 0 0.4rem">Gespeicherte Kurse</h3>
+        <div id="cs-library" class="course-lib"></div>
         <div class="row">
           <div class="field" style="flex:1;min-width:240px"><label for="cs-select">Kurs (waehlt Geometrie und Zaehllogik)</label>
             <select id="cs-select"></select></div>
@@ -151,10 +167,12 @@
           <label style="margin:0"><input type="checkbox" id="course-trim" checked /> Start und Ende der Strecke liegen an der Linie (erster/letzter Punkt weglassen)</label>
         </div>
         <div class="row"><button id="course-save">Kurs speichern</button><span id="course-msg" class="hint"></span></div>
-      </div>
+        </div>
+      </details>
 
-      <div class="card">
-        <h2 style="margin-top:0">4. Wettfahrten</h2>
+      <details class="card sect" open>
+        <summary>4. Wettfahrten <span class="sect-sum" id="races-sum"></span></summary>
+        <div class="sect-body">
         <p class="hint">Neue Wettfahrt anlegen. <b>Nachtraeglich:</b> Startzeit eintragen - dann wird die Wettfahrt sofort aus den
           vorhandenen Aufzeichnungen ausgewertet (Linie und Kurs gelten wie aktuell gespeichert). Ohne Startzeit startest du sie spaeter
           per Startsignal.</p>
@@ -180,10 +198,12 @@
         <p id="race-hc-note" class="warn-text" style="display:none"></p>
         <p id="race-error" class="error-msg" style="display:none"></p>
         <div id="races"></div>
-      </div>
+        </div>
+      </details>
 
-      <div class="card">
-        <h2 style="margin-top:0">5. Aufzeichnungen und Export</h2>
+      <details class="card sect">
+        <summary>5. Aufzeichnungen und Export <span class="sect-sum" id="hist-sum"></span></summary>
+        <div class="sect-body">
         <p class="hint">Alle empfangenen Positionen werden dauerhaft gespeichert. Hier siehst du, welche Zeitraeume vorhanden sind, und
           kannst sie als CSV (Excel) oder GPX (Karten-Apps) herunterladen. Fuer eine einzelne Wettfahrt gibt es die Links in der
           Wettfahrt-Karte.</p>
@@ -196,10 +216,12 @@
           <a id="ex-course" class="badge" href="#" style="padding:0.5rem 0.9rem" title="Nur Start-/Ziellinie, Bojen, Tore und Route">GPX: nur Kurs</a>
         </div>
         <p class="hint">Ohne Von/Bis wird alles exportiert.</p>
-      </div>
+        </div>
+      </details>
 
-      <div class="card">
-        <h2 style="margin-top:0">6. Logs importieren</h2>
+      <details class="card sect">
+        <summary>6. Logs importieren</summary>
+        <div class="sect-body">
         <p class="hint">Getrackte Logs nachtraeglich in die Aufzeichnung einfuegen, zum Beispiel wenn Pakete fehlten oder ein Tracker nur im Flash mitgeschrieben hat.
           Erkannt werden: <b>Flash-Log eines Trackers</b> (CSV aus dem Befehl <span class="mono">d</span>), <b>Server-Export</b> (positionen-*.csv),
           <b>Segeluhr-Logs</b> (trackerlog_*.csv, diagnose_*.csv) und <b>GPX</b>. Du ordnest jede erkannte Strecke einem Tracker (Boot) zu. Zeitstempel, die schon vorhanden
@@ -209,9 +231,11 @@
           <input type="file" id="imp-files" multiple accept=".csv,.gpx,.txt,text/csv,application/gpx+xml" /></div></div>
         <div id="imp-list"></div>
         <div class="row"><button id="imp-run" style="display:none">Importieren</button><span id="imp-msg" class="hint"></span></div>
-      </div>
+        </div>
+      </details>
     </div>
   </div>
+<script src="js/nav.js"></script>
 <script src="vendor/leaflet-1.9.4/leaflet.js"></script>
 <script src="js/classfilter.js"></script>
 <script src="js/importlog.js"></script>

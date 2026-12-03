@@ -13,8 +13,10 @@
   .start .big-links a { display: block; text-align: center; padding: 0.9rem 0.6rem; border-radius: 8px; background: var(--accent); color: #06131f; font-weight: 700; text-decoration: none; }
   .start .big-links a.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
   .start ol { padding-left: 1.2rem; line-height: 1.6; }
-  .start .ev { display: flex; justify-content: space-between; gap: 0.6rem; align-items: center; padding: 0.5rem 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
-  .start .ev a { color: var(--accent); }
+  .start .event-buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.6rem; }
+  .start .event-buttons a.ev { display: block; padding: 0.9rem 1rem; border-radius: 10px; background: var(--accent); color: #06131f; text-decoration: none; min-height: 56px; }
+  .start .event-buttons a.ev b { display: block; font-size: 1.05rem; }
+  .start .event-buttons a.ev span { font-size: 0.8rem; opacity: 0.85; }
   .start .card a, .start .hint a { color: var(--accent); }
   .start footer { margin: 1.5rem 0 0.5rem; color: var(--muted); font-size: 0.85rem; }
   .start footer a { color: var(--muted); }
@@ -26,15 +28,16 @@
     <p class="lead">Live-Tracking und Zeitmessung für Segelregatten. Die Boote senden ihre Position per Handy, Zuschauer verfolgen
       die Wettfahrt live auf der Karte, und die Rangliste rechnet die Zeiten nach Yardstick um.</p>
 
-    <div class="big-links">
-      <a href="/index.html">Live-Karte</a>
-      <a href="/live.html" class="secondary">Live-Rangliste</a>
-      <a href="/results.html" class="secondary">Ergebnisse</a>
+    <div class="card" id="events-card" style="display:none">
+      <h2 style="margin-top:0">Event wählen</h2>
+      <p class="hint" style="margin-top:0">Antippen öffnet die Karte dieses Events. Danach bleiben Karte, Rangliste und Ergebnisse in diesem Event.</p>
+      <div id="events" class="event-buttons"></div>
     </div>
 
-    <div class="card" id="events-card" style="display:none">
-      <h2 style="margin-top:0">Events</h2>
-      <div id="events"></div>
+    <div class="big-links">
+      <a href="/index.html" class="secondary">Live-Karte</a>
+      <a href="/live.html" class="secondary">Live-Rangliste</a>
+      <a href="/results.html" class="secondary">Ergebnisse</a>
     </div>
     <p class="hint" id="login-hint" style="display:none">Live-Karte und Ergebnisse sind nur mit dem Zuschauer-Passwort der Wettfahrtleitung sichtbar.
       <a href="/login.html?next=/index.html">Anmelden</a></p>
@@ -74,9 +77,15 @@
   }).then((reg) => {
     if (!reg || !reg.events || !reg.events.length) return;
     const list = reg.events.slice().sort((a, b) => String(b.endDate || '').localeCompare(String(a.endDate || '')) || b.createdAt - a.createdAt);
-    document.getElementById('events').innerHTML = list.map((e) => `<div class="ev"><div><b>${esc(e.name)}</b>
-      <div class="hint">${e.startDate || e.endDate ? [day(e.startDate), day(e.endDate)].filter(Boolean).join(' – ') : ''}</div></div>
-      <div><a href="/index.html?event=${encodeURIComponent(e.id)}">Karte</a> · <a href="/results.html?event=${encodeURIComponent(e.id)}">Ergebnisse</a></div></div>`).join('');
+    document.getElementById('events').innerHTML = list.map((e) => {
+      const d = e.startDate || e.endDate ? [day(e.startDate), day(e.endDate)].filter(Boolean).join(' – ') : '';
+      return `<a class="ev" href="/index.html?event=${encodeURIComponent(e.id)}" data-ev="${esc(e.id)}"><b>${esc(e.name)}</b><span>${esc(d) || 'Karte öffnen'}</span></a>`;
+    }).join('');
+    // Wahl merken: Karte, Rangliste und Ergebnisse oeffnen dann dasselbe Event
+    document.getElementById('events').addEventListener('click', (ev) => {
+      const a = ev.target.closest('a[data-ev]');
+      if (a) { try { localStorage.setItem('regatta-tracker:event', a.dataset.ev); } catch (e) { /* nur Komfort */ } }
+    });
     document.getElementById('events-card').style.display = 'block';
   }).catch(() => {});
 })();

@@ -8,9 +8,8 @@
 </head>
 <body>
   <div class="wide-wrap">
-    <p><a href="index.html" style="color:var(--muted)">← Live-Karte</a> · <a href="impressum.html" style="color:var(--muted)">Impressum / Datenschutz</a> ·
-       <a href="results.html" style="color:var(--muted)">Ergebnisse</a> ·
-       <button id="logout-btn" style="display:none;background:none;border:none;color:var(--muted);cursor:pointer;font-size:inherit">Abmelden</button></p>
+    <nav id="mainnav" class="mainnav"></nav>
+    <p class="hint"><a href="impressum.html" style="color:var(--muted)">Impressum / Datenschutz</a> · <button id="logout-btn" style="display:none;background:none;border:none;color:var(--muted);cursor:pointer;font-size:inherit">Abmelden</button></p>
     <h1>Live-Rangliste</h1>
     <div class="row">
       <div class="field" id="event-wrap" style="display:none"><label for="event-select">Event</label><select id="event-select" style="width:auto"></select></div>
@@ -34,6 +33,7 @@
       das vorderste Boot. Nach dem Ziel z&auml;hlt die tats&auml;chlich gemessene Zeit; offiziell ist nur das freigegebene Ergebnis.</p>
   </div>
 <script src="/js/eventpick.js"></script>
+<script src="/js/nav.js"></script>
 <script src="/js/live.js"></script>
 <script src="/js/logout.js"></script>
 </body>
