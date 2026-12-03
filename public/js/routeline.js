@@ -25,6 +25,9 @@
     const xy = (p) => { const q = { ...conv(p), rounding: p.rounding, kind: p.kind, rf: p.rf || 1, mi: p.mi, lap: p.lap }; if (p.ga && p.gb) { q.ga = conv(p.ga); q.gb = conv(p.gb); } return q; };
     const back = (q) => ({ lat: o.lat + q.y / ky, lon: o.lon + q.x / kx });
     const P = nodes.map(xy);
+    let extent = 0;
+    P.forEach((a) => P.forEach((b) => { extent = Math.max(extent, Math.hypot(a.x - b.x, a.y - b.y)); }));
+    const rCap = Math.max(140, extent * 0.035);   // Bogenradius waechst mit der Kursgroesse, damit die Runden auch bei langen Kursen sichtbaren Abstand haben
     const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
     const segs = [];            // gerade Stuecke [{a, b}] fuer die Pfeile
     let cur = [back(P[0])];     // aktueller Linienzug
@@ -80,7 +83,7 @@
       const hairpin = Math.abs(cross) < 1e-6 * dP * dN && dot <= 0;
       const ccw = m.rounding === 'port' ? true : m.rounding === 'starboard' ? false : hairpin ? (m.mi != null && turn[m.mi] != null ? turn[m.mi] : true) : cross > 0;   // Backbord lassen = gegen den Uhrzeigersinn
       if (m.mi != null && !hairpin) turn[m.mi] = ccw;
-      const r = Math.min(Math.max(Math.min(dP, dN) * 0.14, 12), 140) * m.rf;
+      const r = Math.min(Math.max(Math.min(dP, dN) * 0.14, 12), rCap) * m.rf;
       if (dP <= r * 1.2 || dN <= r * 1.2 || straight) { segs.push({ a: from, b: m }); cur.push(back(m)); from = m; continue; }
       const phiP = Math.atan2(prev.y - m.y, prev.x - m.x);
       const phiN = Math.atan2(next.y - m.y, next.x - m.x);
@@ -154,7 +157,7 @@
     for (let lap = 0; lap < n; lap++) {
       (marks || []).forEach((m, mi) => {
         const c = centre(m);
-        if (ok(c)) nodes.push({ lat: c.lat, lon: c.lon, kind: m.a && m.b ? 'gate' : 'mark', rounding: m.rounding || (se && lap === 0 && mi === 0 && !(m.a && m.b) ? (se.ccw ? 'port' : 'starboard') : undefined), rf: 1 + 0.5 * lap, lap, mi, ga: m.a && m.b ? m.a : undefined, gb: m.a && m.b ? m.b : undefined });
+        if (ok(c)) nodes.push({ lat: c.lat, lon: c.lon, kind: m.a && m.b ? 'gate' : 'mark', rounding: m.rounding || (se && lap === 0 && mi === 0 && !(m.a && m.b) ? (se.ccw ? 'port' : 'starboard') : undefined), rf: 1 + 1.0 * lap, lap, mi, ga: m.a && m.b ? m.a : undefined, gb: m.a && m.b ? m.b : undefined });
       });
       // Nur das Ziel liegt auf der Linie; zwischen den Runden geht es direkt von der letzten zur ersten Boje (Start/Ziel-Linie gilt nur fuer Start und Ziel)
       const last = lap === n - 1;
@@ -164,7 +167,7 @@
     if (clean.length < 2) return;
     const { lines, segs } = buildPath(clean);
     if (n > 1 && hasLine) L.marker([clean[0].lat, clean[0].lon], { icon: L.divIcon({ className: 'route-laps', html: `<span style="background:#17222e;color:#fff;border:1px solid #fff;border-radius:10px;padding:1px 6px;font:600 11px system-ui;white-space:nowrap">${n} Runden</span>`, iconAnchor: [-6, -6] }), interactive: false, keyboard: false }).addTo(layer);
-    lines.forEach((ln) => { const st = lapLook(lapStyle || 'color', ln.lap || 0, color || '#ffffff'); L.polyline(ln.map((p) => [p.lat, p.lon]), { color: st.color, weight: 3, opacity: 0.9, dashArray: st.dash, interactive: false }).addTo(layer); });
+    lines.forEach((ln) => { const st = lapLook(lapStyle || 'plain', ln.lap || 0, color || '#ffffff'); L.polyline(ln.map((p) => [p.lat, p.lon]), { color: st.color, weight: 3, opacity: 0.9, dashArray: st.dash, interactive: false }).addTo(layer); });
     segs.forEach(({ a, b }) => {
       if (Math.abs(a.lat - b.lat) < 1e-9 && Math.abs(a.lon - b.lon) < 1e-9) return;
       const mid = { lat: (a.lat + b.lat) / 2, lon: (a.lon + b.lon) / 2 };

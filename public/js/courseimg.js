@@ -23,7 +23,7 @@
     if (line) nodes.push({ ...(se ? se.start : centre(line)), kind: 'start' });
     const endLine = fin || line;
     for (let lap = 0; lap < laps; lap++) {
-      marks.forEach((m, mi) => { const c = centre(m); nodes.push({ lat: c.lat, lon: c.lon, kind: m.a && m.b ? 'gate' : 'mark', rounding: m.rounding || (se && lap === 0 && mi === 0 && !(m.a && m.b) ? (se.ccw ? 'port' : 'starboard') : undefined), rf: 1 + 0.5 * lap, lap, mi, ga: m.a && m.b ? m.a : undefined, gb: m.a && m.b ? m.b : undefined }); });
+      marks.forEach((m, mi) => { const c = centre(m); nodes.push({ lat: c.lat, lon: c.lon, kind: m.a && m.b ? 'gate' : 'mark', rounding: m.rounding || (se && lap === 0 && mi === 0 && !(m.a && m.b) ? (se.ccw ? 'port' : 'starboard') : undefined), rf: 1 + 1.0 * lap, lap, mi, ga: m.a && m.b ? m.a : undefined, gb: m.a && m.b ? m.b : undefined }); });
       if (lap === laps - 1 && endLine && nodes.length > 1) nodes.push({ ...(se ? se.end : centre(endLine)), kind: 'end', lap: laps - 1 });
     }
     const all = [];
@@ -64,7 +64,7 @@
     }
     // Pfad
     const LC = ['#1d3557', '#e07a00', '#2a9d8f', '#9b2fae'];
-    if (!model.lapStyle) model.lapStyle = 'color';
+    if (!model.lapStyle) model.lapStyle = 'plain';
     if (model.lapStyle === 'color' && laps > 1) {
       let lx = 40;
       for (let k = 0; k < laps; k++) { out.push(`<rect x="${lx}" y="122" width="26" height="6" fill="${LC[k % LC.length]}"/><text x="${lx + 34}" y="130" font-size="18" fill="#333">Runde ${k + 1}</text>`); lx += 140; }
