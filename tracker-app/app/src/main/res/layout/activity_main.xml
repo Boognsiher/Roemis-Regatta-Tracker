@@ -225,6 +225,62 @@
                 android:text="Registrierung ändern"
                 android:textSize="13sp" />
 
+            <!-- Event wechseln (03.12.2026): registriertes Boot an einem anderen Event teilnehmen lassen, ohne den Tracker neu einzurichten -->
+            <LinearLayout
+                android:id="@+id/switchEventGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Event wechseln"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvCurrentEvent"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:textSize="14sp" />
+
+                <Button
+                    android:id="@+id/btnScanEvent"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="6dp"
+                    android:text="QR-Code des neuen Events scannen"
+                    android:textSize="13sp" />
+
+                <EditText
+                    android:id="@+id/etEventLink"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:hint="oder Anmelde-Link/Schlüssel einfügen"
+                    android:inputType="textUri"
+                    android:minHeight="48dp" />
+
+                <Button
+                    android:id="@+id/btnSwitchEvent"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="6dp"
+                    android:text="Wechseln"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/tvSwitchEventMsg"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
             <Button
                 android:id="@+id/btnToggle"
                 android:layout_width="match_parent"

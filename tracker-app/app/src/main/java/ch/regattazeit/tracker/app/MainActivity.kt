@@ -76,6 +76,17 @@ class MainActivity : Activity() {
     private var regOffline = false        // letzter Abgleich mit dem Server ging nicht (Anzeige = zwischengespeicherter Stand)
     private var linkProblem: String? = null   // Server lehnt den Link ab (401/404): rot ueber START statt eines veralteten "Registriert"
 
+    // ---- Event wechseln (03.12.2026): registriertes Boot an einem anderen Event teilnehmen lassen, Tracker bleibt derselbe ----
+    private lateinit var switchEventGroup: View
+    private lateinit var tvCurrentEvent: TextView
+    private lateinit var btnScanEvent: Button
+    private lateinit var etEventLink: EditText
+    private lateinit var btnSwitchEvent: Button
+    private lateinit var tvSwitchEventMsg: TextView
+    private var currentEventName: String? = null     // Name des Events, dem dieses Boot laut Server zugeordnet ist (null = keinem)
+    private var currentEventKnown = false             // true erst nach erfolgreichem Laden (bei Fehler ausblenden statt veralteten Stand zeigen)
+    private var switchBusy = false
+
     // ---- Anmeldung zu einem Event (Event-QR-Code) ----
     private var pendingEvent: EventLink? = null      // gescannter Anmelde-Link; solange gesetzt, ist das Formular die Event-Anmeldung
     private var eventInfo: Net.EventInfo? = null     // Name, Klassen usw. des Events (null = wird geladen)
@@ -114,6 +125,8 @@ class MainActivity : Activity() {
             Prefs.clearLink(this)
             regEditing = false
             linkProblem = null
+            currentEventName = null
+            currentEventKnown = false
             render()
         }
 
@@ -159,6 +172,16 @@ class MainActivity : Activity() {
             render()
             if (classes.isEmpty()) loadRegatta()
         }
+
+        switchEventGroup = findViewById(R.id.switchEventGroup)
+        tvCurrentEvent = findViewById(R.id.tvCurrentEvent)
+        btnScanEvent = findViewById(R.id.btnScanEvent)
+        etEventLink = findViewById(R.id.etEventLink)
+        btnSwitchEvent = findViewById(R.id.btnSwitchEvent)
+        tvSwitchEventMsg = findViewById(R.id.tvSwitchEventMsg)
+        btnScanEvent.setOnClickListener { scanEventLink() }
+        btnSwitchEvent.setOnClickListener { switchEvent() }
+
         handleLinkIntent(intent)
     }
 
@@ -232,6 +255,8 @@ class MainActivity : Activity() {
         regEditing = false
         linkProblem = null
         regOffline = false
+        currentEventName = null
+        currentEventKnown = false
         etSail.setText("")
         etHelm.setText("")
         // Suche und Klassenwahl des vorherigen Trackers nicht mitnehmen (Geraetetest 28.11.2026: nach dem Wechsel stand noch
@@ -399,6 +424,8 @@ class MainActivity : Activity() {
                 result.onSuccess { info ->
                     regOffline = false
                     linkProblem = null
+                    currentEventName = info.eventName
+                    currentEventKnown = true
                     val typedClass = currentFormClass()        // VOR dem Austausch der Liste lesen (Index passt nur zur alten Liste)
                     classes = info.classes
                     Prefs.setRegistration(this, info.mine, info.mine?.summary(info.classes))
@@ -408,6 +435,7 @@ class MainActivity : Activity() {
                 }.onFailure { e ->
                     val ne = e as? Net.NetError
                     tvRegMsg.text = ne?.message ?: "Server nicht erreichbar"
+                    currentEventKnown = false
                     if (ne != null && ne.linkRejected) {
                         // Der Link gilt nicht mehr (Tracker geloescht oder Token neu): eine gespeicherte Registrierung ist dann wertlos -
                         // auf dem Test-Geraet zeigte die App sonst weiter gruen "Registriert" fuer einen Tracker, den es nicht mehr gab.
@@ -489,6 +517,44 @@ class MainActivity : Activity() {
         }
     }
 
+    // ---- Event wechseln ----
+
+    private fun scanEventLink() {
+        try {
+            val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+            GmsBarcodeScanning.getClient(this, options).startScan()
+                .addOnSuccessListener { barcode -> etEventLink.setText(barcode.rawValue ?: "") }
+                .addOnFailureListener { Toast.makeText(this, "QR-Scanner nicht verfügbar - bitte den Link einfügen", Toast.LENGTH_LONG).show() }
+        } catch (e: Exception) {
+            Toast.makeText(this, "QR-Scanner nicht verfügbar - bitte den Link einfügen", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun switchEvent() {
+        val link = Prefs.link(this) ?: return
+        if (TrackingStatus.running) { tvSwitchEventMsg.text = "Erst Aufzeichnung beenden, um das Event zu wechseln."; return }
+        val key = EventLink.parseKey(etEventLink.text.toString())
+        if (key == null) { tvSwitchEventMsg.text = "Bitte den Anmelde-Link oder Schlüssel des neuen Events einfügen"; return }
+        switchBusy = true
+        tvSwitchEventMsg.text = ""
+        render()
+        thread {
+            val result = try { Result.success(Net.switchEvent(link, key)) } catch (e: Exception) { Result.failure(e) }
+            runOnUiThread {
+                switchBusy = false
+                if (Prefs.link(this)?.trackerId != link.trackerId) return@runOnUiThread   // inzwischen anderer Link
+                result.onSuccess { res ->
+                    currentEventName = res.eventName
+                    currentEventKnown = true
+                    etEventLink.setText("")
+                    hideKeyboard()
+                    tvSwitchEventMsg.text = if (res.changed) "Gewechselt zu „${res.eventName}“." else "Dieses Event ist schon eingestellt."
+                }.onFailure { e -> tvSwitchEventMsg.text = (e as? Net.NetError)?.message ?: "Server nicht erreichbar - Internet prüfen und erneut versuchen" }
+                render()
+            }
+        }
+    }
+
     private fun hideKeyboard() {
         val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
         currentFocus?.let { imm.hideSoftInputFromWindow(it.windowToken, 0) }
@@ -559,6 +625,17 @@ class MainActivity : Activity() {
         setupGroup.visibility = if (configured || eventMode) View.GONE else View.VISIBLE
         regGroup.visibility = if (showReg) View.VISIBLE else View.GONE
         runGroup.visibility = if (configured && !showReg) View.VISIBLE else View.GONE
+        val running = TrackingStatus.running || (Prefs.running(this) && TrackingStatus.lastFixLocal > 0)
+
+        // Event wechseln: nur wenn eingerichtet, registriert (ohne Registrierung lehnt der Server mit 400 ab) und der Link gilt
+        switchEventGroup.visibility = if (configured && !showReg && reg != null && linkProblem == null) View.VISIBLE else View.GONE
+        tvCurrentEvent.visibility = if (currentEventKnown) View.VISIBLE else View.GONE
+        tvCurrentEvent.text = "Aktuelles Event: ${currentEventName ?: "ohne Event"}"
+        btnScanEvent.isEnabled = !switchBusy
+        etEventLink.isEnabled = !switchBusy
+        btnSwitchEvent.isEnabled = !switchBusy && !running
+        btnSwitchEvent.text = if (switchBusy) "Bitte warten …" else "Wechseln"
+        if (running) tvSwitchEventMsg.text = "Erst Aufzeichnung beenden, um das Event zu wechseln."
         btnRegSave.isEnabled = !regBusy
         val info = eventInfo
         if (eventMode) {
@@ -604,8 +681,7 @@ class MainActivity : Activity() {
             else -> "Tracker ${link?.trackerId}"
         }
         val s = TrackingStatus
-        // Dienst laeuft evtl. noch aus einer frueheren Sitzung: Zustand aus den Einstellungen mitnehmen
-        val running = s.running || (Prefs.running(this) && s.lastFixLocal > 0)
+        // running (Dienst laeuft evtl. noch aus einer frueheren Sitzung) wurde oben schon fuer "Event wechseln" gebraucht
         btnToggle.text = if (running) "STOPP" else "START"
         val now = System.currentTimeMillis()
         fun ago(t: Long) = if (t <= 0) "–" else "vor ${(now - t) / 1000} s"
