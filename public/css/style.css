@@ -416,3 +416,6 @@ a.badge, label.badge { color: var(--text); text-decoration: none; }
 .k-acts { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-left: auto; }
 .k-acts button, .mark-card button { min-height: 36px; }
 .lib-region { margin: 0.6rem 0 0.2rem; color: var(--muted, #8b949e); font-size: 0.9rem; }
+
+/* Spuren der Boote: heller Saum, damit auch helle Farben auf der Karte lesbar sind */
+path.boat-trail { filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 1px rgba(0, 0, 0, 0.35)); }

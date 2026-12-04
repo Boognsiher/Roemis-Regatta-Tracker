@@ -35,6 +35,28 @@
     return `${(mps * 1.94384).toFixed(1)} kn`;
   }
 
+  /** Farbe fuer die helle Karte: zu helle/blasse Tracker-Farben (Gelbgruen, Rosa, Hellblau ...) werden abgedunkelt und gesaettigt, der Farbton bleibt. */
+  const visCache = new Map();
+  function vis(hex) {
+    if (visCache.has(hex)) return visCache.get(hex);
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+    if (!m) return hex;
+    const n = parseInt(m[1], 16);
+    const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    let h = 0, sat = 0;
+    const l = (mx + mn) / 2;
+    if (mx !== mn) {
+      const d = mx - mn;
+      sat = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+      h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      h *= 60;
+    }
+    const out = `hsl(${Math.round(h)}, ${Math.round((sat < 0.1 ? 0 : Math.max(sat, 0.65)) * 100)}%, ${Math.round(Math.min(l, 0.42) * 100)}%)`;
+    visCache.set(hex, out);
+    return out;
+  }
+
   /** Kurs (0-360°) von Punkt a nach b; null, wenn sie kaum auseinander liegen (< 3 m). */
   function bearingDeg(a, b) {
     const dy = (b.lat - a.lat) * 110574;
@@ -85,6 +107,7 @@
    * auf der Leeseite (je weiter vom Wind weg, desto weiter ausgefiert; ohne Windrichtung mittig).
    */
   function boatIcon(color, stale, heading, wind) {
+    color = vis(color);
     const rot = Number.isFinite(heading) ? Math.round(heading) : 0;
     const edge = stale ? '#888' : '#fff';
     const MX = 12, MY = 9;                                      // Mastfuss
@@ -105,12 +128,12 @@
       <path d="M${MX} ${MY}Q${cx.toFixed(1)} ${cy.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}" fill="none" stroke="#3b4752" stroke-width="1.8" stroke-linecap="round"/>`;
     return L.divIcon({
       className: '',
-      html: `<svg width="72" height="90" viewBox="-4 -12 32 40" style="transform:rotate(${rot}deg);opacity:${stale ? 0.55 : 1};filter:drop-shadow(0 0 1.5px rgba(0,0,0,0.55));overflow:visible">
+      html: `<svg width="72" height="90" viewBox="-4 -12 32 40" style="transform-origin:36px 54px;transform:rotate(${rot}deg);opacity:${stale ? 0.55 : 1};filter:drop-shadow(0 0 1.5px rgba(0,0,0,0.55));overflow:visible">
         <path d="M12 2C16 6 18 11 18 17Q18 21.5 16 22.5H8Q6 21.5 6 17C6 11 8 6 12 2Z" fill="${color}" stroke="${edge}" stroke-width="1.5" stroke-linejoin="round"/>
         ${main}
       </svg>`,
       iconSize: [72, 90],
-      iconAnchor: [36, 56]
+      iconAnchor: [36, 54]
     });
   }
 
@@ -137,7 +160,7 @@
       entry.hdg = headingFrom(t.trail || entry.trail, (t.trail || entry.trail).length - 1, latest) ?? entry.hdg;
       entry.marker = L.marker(latlng, { icon: boatIcon(t.color, t.stale, entry.hdg, windDeg()) })
         .bindTooltip(t.name, { permanent: true, direction: 'right', offset: [26, 0], className: 'boat-label' });
-      entry.line = L.polyline([], { color: t.color, weight: 3, opacity: 0.7 });
+      entry.line = L.polyline([], { color: vis(t.color), weight: 4, opacity: 0.9, className: 'boat-trail' });
       if (!raceMode) { entry.marker.addTo(map); entry.line.addTo(map); }
     } else {
       entry.marker.setLatLng(latlng);
@@ -303,7 +326,7 @@
     if (sumEl) sumEl.textContent = `${EventPick.currentName() ? `${EventPick.currentName()} · ` : ''}${onlineCount} von ${total} online`;
     boatListEl.innerHTML = summary + items.map(({ data: t }) => `
       <div class="boat-card ${t.stale ? 'stale' : ''}" data-id="${t.id}">
-        <div class="boat-dot" style="background:${t.color}"></div>
+        <div class="boat-dot" style="background:${vis(t.color)}"></div>
         <div class="boat-info">
           <div class="boat-name">${escapeHtml(t.name)}</div>
           <div class="boat-meta">
@@ -725,8 +748,8 @@
     const prev = raceMode;
     const layer = L.layerGroup().addTo(map);
     const items = view.boats.map((b) => {
-      const full = L.polyline(smoothOn ? smoothTrack(b.points) : b.points.map((q) => [q.lat, q.lon]), { color: b.color, weight: 2, opacity: 0.3 }).addTo(layer);
-      const trail = L.polyline([], { color: b.color, weight: 4, opacity: 0.9 }).addTo(layer);
+      const full = L.polyline(smoothOn ? smoothTrack(b.points) : b.points.map((q) => [q.lat, q.lon]), { color: vis(b.color), weight: 3, opacity: 0.4, className: 'boat-trail' }).addTo(layer);
+      const trail = L.polyline([], { color: vis(b.color), weight: 5, opacity: 0.95, className: 'boat-trail' }).addTo(layer);
       const marker = L.marker([b.points[0].lat, b.points[0].lon], { icon: boatIcon(b.color, false) })
         .bindTooltip(escHtml([b.sailNo, b.name].filter(Boolean).join(' ')), { permanent: true, direction: 'right', offset: [26, 0], className: 'boat-label' });
       return { b, pts: b.points, full, trail, marker };
@@ -828,7 +851,7 @@
     boatListEl.innerHTML = head + raceMode.items.map((it) => {
       const sp = speedAtKn(it.pts, raceMode.t);
       const p = posAt(it.pts, raceMode.t);
-      return `<div class="boat-card" data-id="${escHtml(it.b.trackerId)}"><div class="boat-dot" style="background:${it.b.color}"></div><div class="boat-info"><div class="boat-name">${escHtml([it.b.sailNo, it.b.name].filter(Boolean).join(' '))}</div><div class="boat-meta">${escHtml(it.b.className || '')}${p ? ` · ${sp != null ? sp.toFixed(1).replace('.', ',') + ' kn' : '–'}` : ' · noch nicht gestartet'}</div></div></div>`;
+      return `<div class="boat-card" data-id="${escHtml(it.b.trackerId)}"><div class="boat-dot" style="background:${vis(it.b.color)}"></div><div class="boat-info"><div class="boat-name">${escHtml([it.b.sailNo, it.b.name].filter(Boolean).join(' '))}</div><div class="boat-meta">${escHtml(it.b.className || '')}${p ? ` · ${sp != null ? sp.toFixed(1).replace('.', ',') + ' kn' : '–'}` : ' · noch nicht gestartet'}</div></div></div>`;
     }).join('') || '<p class="empty-state">Keine Boote mit Spuren in dieser Wettfahrt.</p>';
     boatListEl.querySelectorAll('.boat-card').forEach((el) => {
       el.addEventListener('click', () => {
