@@ -27,11 +27,11 @@ const STALE_AFTER_MS = parseInt(process.env.STALE_AFTER_SECONDS || '90', 10) * 1
 const idAlphabet = '23456789abcdefghjkmnpqrstuvwxyz'; // ohne 0/O/1/l/i zur besseren Lesbarkeit
 const genId = customAlphabet(idAlphabet, 6);
 
-const COLOR_PALETTE = [
-  '#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4',
-  '#42d4f4', '#f032e6', '#bfef45', '#fabed4', '#469990',
-  '#dcbeff', '#9a6324', '#800000', '#aaffc3', '#808000',
-  '#000075', '#a9a9a9'
+const COLOR_PALETTE = [      // kraeftige, auf heller Karte gut sichtbare Farben
+  '#d7263d', '#1b8a3a', '#2457c5', '#e07000', '#8e24aa',
+  '#00838f', '#c2185b', '#6d8f00', '#5d4037', '#00695c',
+  '#ad1457', '#37474f', '#8d6e00', '#1565c0', '#b71c1c',
+  '#4527a0', '#00796b'
 ];
 
 function ensureDataDir() {

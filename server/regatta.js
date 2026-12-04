@@ -392,7 +392,7 @@ function deleteEvent(id) {
  * Zeiten), dann alle Tracker des Events samt Spuren loeschen und die Registrierungen entfernen. Liefert die geloeschten Tracker-IDs.
  * Die Wettfahrten bleiben (mit gespeichertem Ergebnis), das Event bleibt mit purgedAt bestehen.
  */
-const ANON_COLORS = ['#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4', '#42d4f4', '#f032e6', '#bfef45', '#469990', '#9a6324', '#800000', '#000075'];
+const ANON_COLORS = ['#d7263d', '#1b8a3a', '#2457c5', '#e07000', '#8e24aa', '#00838f', '#c2185b', '#6d8f00', '#5d4037', '#00695c', '#b71c1c', '#4527a0'];
 
 /**
  * Anonymisierte Spuren einer Wettfahrt (Datenschutz-Variante "ohne Namen, nur Wettfahrtzeit"): je Boot nur die Positionen vom Start
