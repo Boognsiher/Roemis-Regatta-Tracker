@@ -18,6 +18,17 @@ data class EventLink(val serverUrl: String, val key: String) {
             if (!KEY.matches(key)) return null
             return EventLink("${m.groupValues[1].lowercase()}://${m.groupValues[2]}", key)
         }
+
+        /**
+         * (03.12.2026) Liest den Event-Schluessel aus einem Anmelde-Link ODER direkt aus einem nackten Schluessel (z. B. von der
+         * Wettfahrtleitung durchgesagt und eingetippt, ohne den ganzen Link). null, wenn weder das eine noch das andere passt.
+         * Dient dem Event-Wechsel eines schon eingerichteten Trackers (POST /api/trackers/:id/switch-event nimmt beides als "link" an).
+         */
+        fun parseKey(text: String?): String? {
+            parse(text)?.let { return it.key }
+            val t = (text ?: "").trim()
+            return if (KEY.matches(t)) t else null
+        }
     }
 
     /** Event-Name, Klassen, ob Anmeldung offen / ohne Mail erlaubt (GET) und Anmeldung (POST). */

@@ -54,6 +54,18 @@ class CoreTest {
         assertFalse(looksLikeEmail("kein mail"))
     }
 
+    fun eventSchluesselZumWechseln() {
+        // Event wechseln (03.12.2026): Anmelde-Link ODER nackter Schluessel wird akzeptiert
+        assertEquals("AbC234xyZ789", EventLink.parseKey("Anmeldung: https://regattazeit.ch/anmelden.html?k=AbC234xyZ789 bis Freitag"))
+        assertEquals("AbC234xyZ789", EventLink.parseKey("  AbC234xyZ789  "))   // nur der Schluessel, abgetippt
+        assertEquals("abc123", EventLink.parseKey("abc123"))                  // kuerzester gueltiger Schluessel (6 Zeichen)
+        assertNull(EventLink.parseKey("abc12"))                               // zu kurz
+        assertNull(EventLink.parseKey("ab c123"))                             // Leerzeichen nicht erlaubt
+        assertNull(EventLink.parseKey("https://regattazeit.ch/t/54qvek?token=abc"))   // Tracker-Link, kein Event
+        assertNull(EventLink.parseKey(""))
+        assertNull(EventLink.parseKey(null))
+    }
+
     fun fixJsonUndZeile() {
         val f = fix(3)
         assertEquals("{\"lat\":46.8400300,\"lon\":10.5100000,\"ts\":${t0 + 3000},\"accuracy\":4.2,\"speed\":3.50,\"heading\":90.0,\"battery\":0.800}", f.toJson())
@@ -201,6 +213,7 @@ fun main() {
         "linkAusAdminLink" to t::linkAusAdminLink,
         "linkVarianten" to t::linkVarianten,
         "eventLinkLesen" to t::eventLinkLesen,
+        "eventSchluesselZumWechseln" to t::eventSchluesselZumWechseln,
         "fixJsonUndZeile" to t::fixJsonUndZeile,
         "warteschlangeUeberlebtNeustartUndDefekteZeile" to t::warteschlangeUeberlebtNeustartUndDefekteZeile,
         "warteschlangeVerliertAelteste" to t::warteschlangeVerliertAelteste,

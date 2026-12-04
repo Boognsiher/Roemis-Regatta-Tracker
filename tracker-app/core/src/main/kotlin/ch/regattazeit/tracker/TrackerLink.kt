@@ -39,6 +39,9 @@ data class TrackerLink(val serverUrl: String, val trackerId: String, val token: 
     /** Boots-Registrierung dieses Trackers (PUT mit Segelnummer, Steuermann, Klasse). */
     val registrationUrl: String get() = "$serverUrl/api/trackers/$trackerId/registration"
 
+    /** Event dieses Trackers wechseln (POST, Body {"link": "&lt;Anmelde-Link oder Schluessel&gt;"}), ohne den Tracker neu einzurichten. */
+    val switchEventUrl: String get() = "$serverUrl/api/trackers/$trackerId/switch-event"
+
     /** Live-Karte im Browser (die App selbst zeigt keine Karte). */
     val mapUrl: String get() = "$serverUrl/index.html"
 }
