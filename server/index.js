@@ -499,7 +499,7 @@ app.put('/api/admin/trackers/:id/registration', requireAdmin, (req, res) => {
 // ---------- Events (Wettfahrtleitung) ----------
 app.get('/api/admin/events', requireAdmin, (req, res) => {
   // purgeAt: wann die Daten des Events automatisch geloescht werden (null = kein Enddatum gesetzt)
-  res.json({ events: regatta.state.events.map((e) => ({ ...e, purgeAt: regatta.purgeAt(e) })), mailReady: !!mailer, retentionDays: regatta.RETENTION_DAYS });
+  res.json({ events: regatta.state.events.map((e) => ({ ...e, kind: regatta.eventKind(e), purgeAt: regatta.purgeAt(e) })), mailReady: !!mailer, retentionDays: regatta.RETENTION_DAYS });
 });
 app.post('/api/admin/events', requireAdmin, (req, res) => {
   res.status(201).json({ event: regatta.createEvent(req.body || {}) });

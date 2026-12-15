@@ -55,6 +55,29 @@
   const evOptions = (sel) => [...events.map((e) => `<option value="${esc(e.id)}"${e.id === sel ? ' selected' : ''}>${esc(e.name)}</option>`),
     `<option value=""${sel ? '' : ' selected'}>Ohne Event (bisherige Boote und Wettfahrten)</option>`].join('');
 
+  // ---------- Ansicht: einfach (nur was zur Art des Events passt) oder Experten-Modus (alles) ----------
+  const EXPERT_KEY = 'regatta-tracker:admin-expert';
+  let expert = (() => { try { return localStorage.getItem(EXPERT_KEY) === '1'; } catch { return false; } })();
+  const KIND_LABEL = { regatta: 'Normale Wettfahrt', cup: 'Cup' };
+  const curKind = () => { const ev = events.find((e) => e.id === curEvent); return (ev && ev.kind) || 'regatta'; };
+  function applyMode() {
+    document.body.classList.toggle('expert', expert);
+    document.body.classList.toggle('kind-cup', curKind() === 'cup');
+    document.body.classList.toggle('kind-regatta', curKind() !== 'cup');
+    $('expert-toggle').checked = expert;
+    const ev = events.find((e) => e.id === curEvent);
+    $('ev-kind-badge').textContent = ev ? KIND_LABEL[curKind()] : '';
+    $('ev-kind-badge').className = `badge${curKind() === 'cup' ? ' official' : ''}`;
+  }
+  $('expert-toggle').addEventListener('change', () => {
+    expert = $('expert-toggle').checked;
+    try { localStorage.setItem(EXPERT_KEY, expert ? '1' : '0'); } catch { /* nur Komfort */ }
+    applyMode();
+    if (moreOpen === null && $('ev-more')) $('ev-more').open = expert;
+  });
+  let moreOpen = null;      // "Weitere Einstellungen" auf-/zugeklappt (null = nach Modus)
+  applyMode();
+
   function setEvent(id) {
     if ((id || '') !== curEvent) groupDraft = null;
     curEvent = id || '';
@@ -69,7 +92,8 @@
     if (curEvent && !events.some((e) => e.id === curEvent)) setEvent(events.length ? events[events.length - 1].id : '');
     $('ev-sel').innerHTML = evOptions(curEvent);
     const ev = events.find((e) => e.id === curEvent);
-    if (!ev) { $('ev-detail').innerHTML = '<p class="hint">Ohne Event: hier gibt es keine Selbst-Anmeldung. Für eine neue Regatta oben ein Event eröffnen.</p>'; return; }
+    applyMode();
+    if (!ev) { $('ev-detail').innerHTML = '<p class="hint">Ohne Event: hier gibt es keine Selbst-Anmeldung. Für eine neue Regatta oder einen Cup oben „＋ Neues Event“ wählen.</p>'; return; }
     let boats = [];
     let messages = [];
     try { ({ boats, messages } = await api(`/api/admin/events/${ev.id}/signups`)); } catch { /* Liste optional */ }
@@ -107,6 +131,13 @@
       <div class="row">
         <span class="badge ${ev.signupOpen ? 'official' : 'warn'}">${ev.signupOpen ? 'Anmeldung offen' : 'Anmeldung geschlossen'}</span>
         <button class="secondary" id="ev-toggle">${ev.signupOpen ? 'Anmeldung schliessen' : 'Anmeldung öffnen'}</button>
+      </div>
+      <details id="ev-more"${(moreOpen ?? expert) ? ' open' : ''}><summary><b>Weitere Einstellungen</b> <span class="hint">Art, Wind, Tracker stoppen, Anmelde-Link erneuern, Umbenennen, Löschen</span></summary>
+      <div class="row" style="margin-top:0.6rem">
+        <div class="field"><label for="ev-kind-sel">Art des Events</label><select id="ev-kind-sel" style="width:auto">${Object.entries(KIND_LABEL).map(([k, l]) => `<option value="${k}"${(ev.kind || 'regatta') === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+        <span class="hint" style="max-width:420px">Bestimmt, was die einfache Ansicht zeigt: Kurs und Wettfahrten oder die Cup-Rangliste. Daten gehen dabei nicht verloren.</span>
+      </div>
+      <div class="row">
         <button class="secondary" id="ev-newkey" title="Der bisherige Anmelde-Link gilt danach nicht mehr (z. B. wenn er in falsche Hände geraten ist). Bereits verschickte Tracker-Links bleiben gültig.">Neuen Anmelde-Link erzeugen</button>
         <button class="secondary" id="ev-rename">Umbenennen</button>
         <button class="danger" id="ev-del">Event löschen</button>
@@ -127,6 +158,7 @@
         <button class="secondary" id="ev-stop-plan">Stopp planen</button>
         ${ev.stopAt ? '<button class="secondary" id="ev-stop-clear">Stopp aufheben</button>' : ''}
       </div>
+      </details>
       <details id="ev-signups"${(signupsOpen ?? true) ? ' open' : ''}><summary><b>Anmeldungen: ${boats.length} Boot${boats.length === 1 ? '' : 'e'}</b> · ${withMail.length} mit Mail · ${online} sendet gerade</summary>
         ${boats.length ? `<div style="overflow-x:auto"><table class="results"><thead><tr><th>Segelnr.</th><th>Steuermann</th><th>Klasse</th><th>Mail</th><th>Angemeldet</th><th>Tracker</th><th></th></tr></thead><tbody>
           ${boats.map((b) => `<tr data-t="${esc(b.trackerId)}"><td><b>${esc(b.sailNo)}</b></td><td>${esc(b.helm)}</td><td>${esc(b.className)}</td>
@@ -153,6 +185,8 @@
           ${m.failed.length ? `<span class="warn-text">nicht zugestellt: ${m.failed.map(esc).join(', ')}</span>` : ''}</div>
           <div class="hint" style="white-space:pre-wrap;margin-top:0.3rem">${esc(m.text)}</div></div>`).join('')}</details>` : ''}`;
     $('ev-signups').addEventListener('toggle', () => { signupsOpen = $('ev-signups').open; });
+    $('ev-more').addEventListener('toggle', () => { moreOpen = $('ev-more').open; });
+    $('ev-kind-sel').addEventListener('change', guard(async () => { await api(`/api/admin/events/${ev.id}`, 'PATCH', { kind: $('ev-kind-sel').value }); await load(); }));
     const keep = () => { msgDraft.subject = $('ev-msg-subj').value; msgDraft.text = $('ev-msg-text').value; msgDraft.attach = $('ev-msg-links').checked; };
     ['ev-msg-subj', 'ev-msg-text', 'ev-msg-links'].forEach((i) => { $(i).addEventListener('input', keep); $(i).addEventListener('change', keep); });
     $('ev-msg-send').addEventListener('click', guard(async () => {
@@ -247,7 +281,7 @@
     if (!name) throw new Error('Name des Events eingeben');
     // Enddatum: ab ihm laeuft die Loeschfrist (Datenschutz) - ohne Enddatum wird nichts automatisch geloescht
     if (!$('ev-end').value) throw new Error('Bitte das Enddatum des Events eingeben (ab ihm läuft die Löschfrist für Spuren und Mail-Adressen)');
-    const r = await api('/api/admin/events', 'POST', { name, startDate: $('ev-start').value || $('ev-end').value, endDate: $('ev-end').value });
+    const r = await api('/api/admin/events', 'POST', { name, kind: $('ev-kind').value, startDate: $('ev-start').value || $('ev-end').value, endDate: $('ev-end').value });
     $('ev-name').value = ''; $('ev-start').value = ''; $('ev-end').value = '';
     setEvent(r.event.id);
     await load();
@@ -1093,6 +1127,7 @@
   function renderCups() {
     const mine = (regatta.cups || []).filter((c) => inCur(c.eventId));
     $('cups-sum').textContent = mine.length ? `${mine.length} Cup${mine.length === 1 ? '' : 's'}` : '';
+    $('cup-form').toggleAttribute('data-expert', mine.length > 0);
     $('cups').innerHTML = mine.length ? mine.slice().reverse().map(cupCard).join('') : `<p class="hint">Noch kein Cup${curEvent ? ' in diesem Event' : ' ohne Event'}.</p>`;
     $('cups').querySelectorAll('[data-cup]').forEach((card) => {
       const id = card.dataset.cup;
@@ -1177,6 +1212,7 @@
     renderClasses(); renderBoats(); renderRaces(); renderCourseSelect(); renderFinishPanel(); renderLiveButton(); renderHandicapForm();
     renderEventCourses(); renderRaceGroups(); renderCupForm(); renderCups();
     renderSummaries();
+    if (!firstLoad) prefillRaceForm();
     await loadHistory();
     await loadDetectedMarks();
   }
@@ -1232,10 +1268,10 @@
     const classes = (regatta.classes || []).filter((c) => used.has(c.id) || groupDraft.some((g) => g.classIds.includes(c.id)));
     const taken = (cid, except) => groupDraft.some((g, i) => i !== except && g.classIds.includes(cid));
     box.innerHTML = `<hr style="border:none;border-top:1px solid var(--border);margin:0.8rem 0" />
-      <h3 style="margin:0 0 0.3rem">Kurs dieses Events</h3>
+      <div data-expert><h3 style="margin:0 0 0.3rem">Kurs dieses Events</h3>
       <p class="hint" style="margin-top:0">Der Kurs, den Zuschauer auf der Live-Karte dieses Events sehen. Hat das Event mehrere Startgruppen mit eigenem Kurs, legst du sie unten an.</p>
       <div class="row"><div class="field" style="flex:1 1 280px"><label for="evc-course">Kurs</label><select id="evc-course" style="width:100%">${courseOpts(ev.courseId)}</select></div>
-        <button id="evc-save-main" class="secondary">Kurs übernehmen</button></div>
+        <button id="evc-save-main" class="secondary">Kurs übernehmen</button></div></div>
       <h3 style="margin:0.8rem 0 0.3rem">Startgruppen <span class="hint">(optional)</span></h3>
       <p class="hint" style="margin-top:0">Wenn verschiedene Klassen verschiedene Kurse segeln: Gruppe anlegen, Klassen ankreuzen, Kurs wählen. Eine Wettfahrt „für eine Startgruppe“ wertet nur deren Klassen und nutzt deren Kurs.</p>
       <div id="evc-groups">${groupDraft.map((g, i) => `<div class="course-card" data-i="${i}" style="display:block;margin-bottom:0.5rem">
@@ -1316,7 +1352,12 @@
         ${c.id === regatta.activeCourseId ? '<span class="badge" style="white-space:nowrap">gewählt</span>' : '<button type="button" class="secondary cc-pick">Wählen</button>'}
       </div>`;
     }).join('') : '<p class="hint">Keine Kurse gefunden. Im Kurs-Editor einen Kurs zeichnen und speichern.</p>';
-    $('cs-library').querySelectorAll('.cc-pick').forEach((b) => b.addEventListener('click', guard(() => courseAction(`/api/admin/courses/${b.closest('.course-card').dataset.id}/activate`, 'POST', {}, 'Kurs gewechselt.'))));
+    $('cs-library').querySelectorAll('.cc-pick').forEach((b) => b.addEventListener('click', guard(async () => {
+      const id = b.closest('.course-card').dataset.id;
+      // Einfache Ansicht: der gewaehlte Kurs ist auch der Kurs des Events (Live-Karte, Vorgabe fuer neue Wettfahrten)
+      if (!expert && curEv()) { await api(`/api/admin/events/${curEvent}`, 'PATCH', { courseId: id }); prefilledFor = null; }
+      await courseAction(`/api/admin/courses/${id}/activate`, 'POST', {}, 'Kurs gewechselt.');
+    })));
   }
   function renderCourseSelect() {
     const list = regatta.courses || [];
@@ -1350,13 +1391,32 @@
     $('race-mode').value = c.lapMode; $('race-ext').checked = !!c.startOnExtension;
   }
   $('race-course').addEventListener('change', applyRaceDefaults);
+  // Einmal je Event: Kurs des Events und die Vorgaben aus dem Assistenten (Runden, Zielschluss, Wertung) ins Formular "Wettfahrt anlegen"
+  let prefilledFor = null;
+  function prefillRaceForm() {
+    if (prefilledFor === curEvent || !(regatta.courses || []).length) return;
+    prefilledFor = curEvent;
+    const ev = curEv();
+    const cid = ev && ev.courseId && (regatta.courses || []).some((c) => c.id === ev.courseId) ? ev.courseId : regatta.activeCourseId;
+    if (cid) { $('race-course').value = cid; applyRaceDefaults(); }
+    const d = ev && ev.raceDefaults;
+    if (!d) return;
+    if (d.laps) $('race-laps').value = d.laps;
+    if (d.cutoffMin) $('race-cutoff').value = d.cutoffMin;
+    if (d.handicap) {
+      $('race-hc').value = d.handicap.system;
+      $('race-hc').dispatchEvent(new Event('change'));
+      $('race-factor').value = d.handicap.factor;
+      if (d.handicap.list && [...$('race-hclist').options].some((o) => o.value === d.handicap.list)) $('race-hclist').value = d.handicap.list;
+    }
+  }
   function loadDrafts() {
     lineDraft.a = lineDraft.b = lineDraft.mark = null;
     courseDraft.marks = []; courseDraft.radiusM = 250; courseDraft.exact = false;
     if (regatta.line) Object.assign(lineDraft, regatta.line);
     if (regatta.course) { courseDraft.marks = regatta.course.marks.slice(); courseDraft.radiusM = regatta.course.radiusM; courseDraft.exact = !!regatta.course.exact; }
     $('course-radius').value = courseDraft.radiusM;
-    renderCourseSelect(); renderFinishPanel(); $('race-course').value = regatta.activeCourseId; applyRaceDefaults();
+    renderCourseSelect(); renderFinishPanel(); prefilledFor = null; prefillRaceForm();
     renderLineControls(); renderCourse(); drawLine();
   }
   async function courseAction(path, method, body, msg) {
@@ -1496,10 +1556,209 @@
     await loadHistory();
   }));
 
+  // ---------- Einrichtungs-Assistent: neues Event Schritt fuer Schritt (normale Wettfahrt oder Cup) ----------
+  let wz = null;
+  const todayStr = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  function wzSteps() {
+    return ['Art', 'Name und Daten', 'Kurs', 'Wertung', 'Anmeldung', 'Fertig'];
+  }
+  function openWizard() {
+    wz = { step: 0, kind: null, name: '', start: todayStr(), end: '', courseId: null, q: '', laps: null, cutoff: null, minRun: null,
+      hc: { system: 'dsv', factor: '', list: '' }, signupOpen: true, allowNoEmail: true, created: null };
+    document.body.classList.add('wz-open');
+    $('wizard').style.display = '';
+    renderWizard();
+    $('wizard').scrollIntoView({ block: 'start' });
+  }
+  function closeWizard() {
+    wz = null;
+    document.body.classList.remove('wz-open');
+    $('wizard').style.display = 'none';
+    $('wizard').innerHTML = '';
+  }
+  $('wz-open').addEventListener('click', () => (wz ? closeWizard() : openWizard()));
+  const wzCourse = () => (regatta.courses || []).find((c) => c.id === wz.courseId);
+  const wzHasLine = (c) => !!(c && c.line && c.line.a && c.line.b);
+  /** Eingaben des aktuellen Schritts in wz uebernehmen (vor Weiter/Zurueck) */
+  function wzRead() {
+    const v = (id) => ($(id) ? $(id).value : undefined);
+    if (wz.step === 1) { wz.name = v('wz-name').trim(); wz.start = v('wz-start'); wz.end = v('wz-end'); }
+    if (wz.step === 3) {
+      wz.hc = readHandicap($('wz-hc'));
+      if (wz.kind === 'cup') wz.minRun = v('wz-minrun');
+      else { wz.laps = v('wz-laps'); wz.cutoff = v('wz-cutoff'); }
+    }
+    if (wz.step === 4) { wz.signupOpen = $('wz-open-signup').checked; wz.allowNoEmail = $('wz-nomail').checked; }
+  }
+  /** Prueft den aktuellen Schritt; Fehlermeldung oder '' */
+  function wzCheck() {
+    if (wz.step === 0 && !wz.kind) return 'Bitte „Normale Wettfahrt“ oder „Cup“ wählen.';
+    if (wz.step === 1) {
+      if (!wz.name) return 'Bitte einen Namen eingeben.';
+      if (!wz.end) return 'Bitte das Enddatum eingeben: ab ihm läuft die Löschfrist für Spuren und Mail-Adressen.';
+      if (wz.kind === 'cup' && !wz.start) return 'Bitte das Startdatum des Cups eingeben.';
+      if (wz.start && wz.end < wz.start) return 'Das Enddatum liegt vor dem Startdatum.';
+    }
+    if (wz.step === 2 && wz.kind === 'cup' && !wz.courseId) return 'Ein Cup braucht einen Kurs: bitte einen Kurs wählen.';
+    if (wz.step === 2 && wz.kind === 'cup' && !wzHasLine(wzCourse())) return 'Dieser Kurs hat noch keine Start-Linie. Bitte im Kurs-Editor ergänzen oder einen anderen Kurs wählen.';
+    if (wz.step === 3) {
+      if (!(Number(wz.hc.factor) > 0) && systems().find((s) => s.id === wz.hc.system && s.factor != null)) return 'Faktor muss eine Zahl grösser als 0 sein.';
+      if (wz.kind === 'cup' && !(Number(wz.minRun) >= 10)) return 'Mindestdauer: mindestens 10 Sekunden.';
+      if (wz.kind !== 'cup' && !(Number(wz.laps) >= 1 && Number(wz.laps) <= 10)) return 'Runden: 1 bis 10.';
+      if (wz.kind !== 'cup' && !(Number(wz.cutoff) >= 10 && Number(wz.cutoff) <= 1440)) return 'Zielschluss: 10 bis 1440 Minuten.';
+    }
+    return '';
+  }
+  function wzStepBody() {
+    const cup = wz.kind === 'cup';
+    const c = wzCourse();
+    switch (wz.step) {
+      case 0: return `<h2 style="margin-top:0">Was möchtest du eröffnen?</h2>
+        <div class="wz-kinds">
+          <button type="button" class="wz-kind${wz.kind === 'regatta' ? ' sel' : ''}" data-wzkind="regatta"><b>Normale Wettfahrt</b>
+            <p class="hint">Eine Regatta an einem oder mehreren Tagen: gemeinsamer Start, Zeitmessung an Bojen und im Ziel, Rangliste je Wettfahrt.</p></button>
+          <button type="button" class="wz-kind${wz.kind === 'cup' ? ' sel' : ''}" data-wzkind="cup"><b>Cup (Bestzeit über Wochen)</b>
+            <p class="hint">Ein fester Kurs über einen längeren Zeitraum: Jedes Boot fährt, wann es will, so oft es will. Es zählt die schnellste Fahrt.</p></button>
+        </div>`;
+      case 1: return `<h2 style="margin-top:0">Name und Daten</h2>
+        <div class="row">
+          <div class="field" style="flex:1 1 240px"><label for="wz-name">Name</label><input type="text" id="wz-name" maxlength="80" value="${esc(wz.name)}" placeholder="${cup ? 'z. B. Sommer-Cup 2027' : 'z. B. Herbstregatta 2026'}" style="width:100%" /></div>
+          <div class="field"><label for="wz-start">Von</label><input type="date" id="wz-start" value="${esc(wz.start)}" /></div>
+          <div class="field"><label for="wz-end">Bis</label><input type="date" id="wz-end" value="${esc(wz.end)}" /></div>
+        </div>
+        <p class="hint">${cup ? 'Der Cup läuft genau über diese Tage: Fahrten ausserhalb zählen nicht. ' : ''}Datenschutz: Spuren und Mail-Adressen werden ${retentionDays} Tage nach dem Enddatum automatisch gelöscht${cup ? ', die Cup-Rangliste bleibt' : ', die Ergebnisse bleiben'}.</p>`;
+      case 2: {
+        const q = wz.q.trim().toLowerCase();
+        const list = (regatta.courses || []).filter((x) => !q || `${x.name} ${regionName(x)} ${x.description || ''}`.toLowerCase().includes(q))
+          .sort((a, b) => (regionName(a) || '~').localeCompare(regionName(b) || '~', 'de') || String(a.name).localeCompare(String(b.name), 'de'));
+        return `<h2 style="margin-top:0">Kurs wählen</h2>
+          <p class="hint" style="margin-top:0">${cup ? 'Der Cup wird auf diesem Kurs gewertet (Start-Linie, Bojen, Ziel).' : 'Diesen Kurs sehen die Zuschauer auf der Live-Karte; er ist die Vorgabe für neue Wettfahrten. Du kannst ihn später ändern oder ohne Kurs weitermachen.'}
+            Fehlt ein Kurs? Im <a href="kurse.html" target="_blank" rel="noopener">Kurs-Editor</a> zeichnen und speichern, dann hier <a href="#" id="wz-reload">Liste neu laden</a>.</p>
+          <div class="field"><label for="wz-q">Suchen</label><input type="search" id="wz-q" value="${esc(wz.q)}" placeholder="Name oder Gewässer" style="width:100%" /></div>
+          <div class="wz-courses">${list.length ? list.map((x) => `<div class="course-card${x.id === wz.courseId ? ' active' : ''}" data-id="${esc(x.id)}">
+              <div class="cc-main"><b>${esc(x.name)}</b>${regionName(x) ? ` <span class="hint">· ${esc(regionName(x))}</span>` : ''}<div class="hint">${esc(courseInfo(x))}${cup && !wzHasLine(x) ? ' · <span class="warn-text">ohne Start-Linie</span>' : ''}</div></div>
+              ${x.id === wz.courseId ? '<span class="badge official" style="white-space:nowrap">gewählt</span>' : '<button type="button" class="secondary wz-pick">Wählen</button>'}
+            </div>`).join('') : '<p class="hint">Keine Kurse gefunden.</p>'}</div>
+          ${c ? `<p>Gewählt: <b>${esc(c.name)}</b>${cup ? ` · <a href="/cupspiel.html?course=${encodeURIComponent(c.id)}" target="_blank" rel="noopener">im Testspiel ausprobieren</a>` : ''}${cup ? '' : ' · <a href="#" id="wz-nocourse">ohne Kurs weiter</a>'}</p>` : ''}`;
+      }
+      case 3: return `<h2 style="margin-top:0">Wertung</h2>
+        <div class="row" id="wz-hc">
+          <div class="field"><label for="wz-hcsys">Wertungssystem</label><select id="wz-hcsys" class="hc-sys" style="width:auto">${sysOptions(wz.hc.system)}</select></div>
+          <div class="field"><label for="wz-factor">Faktor</label><input type="number" id="wz-factor" class="hc-factor" min="0.01" step="any" value="${esc(wz.hc.factor)}" style="width:90px" /></div>
+          <div class="field hc-list-field" style="display:none"><label for="wz-hclist">Zahlen aus Liste</label><select id="wz-hclist" class="hc-list" style="width:auto"></select></div>
+        </div>
+        <p id="wz-hc-note" class="warn-text" style="display:none"></p>
+        <div class="row">${cup
+          ? `<div class="field"><label for="wz-minrun" title="Kürzere Durchgänge gelten als GPS-Zittern an der Linie">Mindestdauer einer Fahrt (s)</label><input type="number" id="wz-minrun" min="10" value="${esc(wz.minRun)}" style="width:100px" /></div>`
+          : `<div class="field"><label for="wz-laps">Runden</label><input type="number" id="wz-laps" min="1" max="10" value="${esc(wz.laps)}" style="width:80px" /></div>
+             <div class="field"><label for="wz-cutoff">Zielschluss (Min.)</label><input type="number" id="wz-cutoff" min="10" max="1440" value="${esc(wz.cutoff)}" style="width:90px" /></div>`}</div>
+        <p class="hint">${(regatta.classes || []).length} Bootsklassen mit Yardstick-Zahlen sind gespeichert. Die Liste pflegst du im Experten-Modus unter „Yardstick-Liste“.
+          ${cup ? '' : 'Runden und Zielschluss sind Vorgaben: du kannst sie bei jeder Wettfahrt noch ändern.'}</p>`;
+      case 4: {
+        const hcSys = systems().find((s) => s.id === wz.hc.system);
+        return `<h2 style="margin-top:0">Anmeldung und Zusammenfassung</h2>
+        <label><input type="checkbox" id="wz-open-signup"${wz.signupOpen ? ' checked' : ''} /> Anmeldung sofort öffnen (Skipper melden sich per Link oder QR-Code selbst an)</label>
+        <label><input type="checkbox" id="wz-nomail"${wz.allowNoEmail ? ' checked' : ''} /> Anmeldung auch ohne Mail-Adresse erlauben (der Tracker öffnet sich direkt auf dem Handy)</label>
+        <table class="wz-sum"><tbody>
+          <tr><th>Art</th><td>${KIND_LABEL[wz.kind]}</td></tr>
+          <tr><th>Name</th><td>${esc(wz.name)}</td></tr>
+          <tr><th>Daten</th><td>${esc(wz.start || wz.end)} bis ${esc(wz.end)}</td></tr>
+          <tr><th>Kurs</th><td>${c ? esc(c.name) : '<span class="hint">noch keiner</span>'}</td></tr>
+          <tr><th>Wertung</th><td>${esc(hcSys ? hcSys.label : wz.hc.system)}${wz.hc.factor !== '' ? `, Faktor ${esc(wz.hc.factor)}` : ''}${cup ? `, Mindestdauer ${esc(wz.minRun)} s` : `, ${esc(wz.laps)} Runde${Number(wz.laps) === 1 ? '' : 'n'}, Zielschluss ${esc(wz.cutoff)} Min.`}</td></tr>
+        </tbody></table>
+        ${mailReady ? '' : '<p class="warn-text">Mailversand ist auf dem Server nicht eingerichtet: Anmeldungen mit Mail-Adresse melden sonst einen Fehler.</p>'}`;
+      }
+      default: {
+        const ev = events.find((e) => e.id === wz.created) || {};
+        return `<h2 style="margin-top:0">✓ ${esc(ev.name || wz.name)} ist eröffnet</h2>
+        <div class="row"><div class="field grow"><label>Anmelde-Link (in die Gruppe der Teilnehmer schicken)</label><input type="text" readonly id="wz-link" value="${esc(ev.signupKey ? signupUrl(ev) : '')}" /></div>
+          <button class="secondary" id="wz-copy">Link kopieren</button></div>
+        <div class="row"><div class="field grow"><label>Zuschauer-Link</label><input type="text" readonly value="${esc(`${location.origin}/index.html?event=${ev.id || ''}`)}" /></div></div>
+        <p class="hint">Den QR-Code zum Ausdrucken findest du in der Übersicht des Events.
+          Nächster Schritt: ${cup ? 'Boote melden sich an und fahren los. Die Cup-Rangliste füllt sich von selbst.' : 'Wenn die Boote angemeldet sind, die erste Wettfahrt anlegen (Abschnitt „Wettfahrten“).'}</p>`;
+      }
+    }
+  }
+  function renderWizard() {
+    if (!wz) return;
+    const steps = wzSteps();
+    const last = wz.step === steps.length - 1;
+    $('wizard').innerHTML = `
+      <div class="row" style="justify-content:space-between;margin:0 0 0.4rem"><b>Neues Event einrichten</b>${last ? '' : '<button type="button" class="secondary" id="wz-cancel">Abbrechen</button>'}</div>
+      <ol class="wz-steps">${steps.map((t, i) => `<li class="${i === wz.step ? 'now' : i < wz.step ? 'done' : ''}">${i + 1}. ${t}</li>`).join('')}</ol>
+      ${wzStepBody()}
+      <p id="wz-err" class="error-msg" style="display:none"></p>
+      <div class="wz-nav">
+        ${wz.step > 0 && !last ? '<button type="button" class="secondary" id="wz-back">Zurück</button>' : ''}
+        <div class="wz-right">${last ? '<button type="button" id="wz-done">Zur Übersicht des Events</button>'
+          : wz.step === steps.length - 2 ? '<button type="button" id="wz-create">Event eröffnen</button>'
+          : '<button type="button" id="wz-next">Weiter</button>'}</div>
+      </div>`;
+    const on = (id, ev, fn) => { if ($(id)) $(id).addEventListener(ev, fn); };
+    const err = (m) => { $('wz-err').textContent = m; $('wz-err').style.display = m ? 'block' : 'none'; };
+    on('wz-cancel', 'click', closeWizard);
+    on('wz-done', 'click', closeWizard);
+    on('wz-back', 'click', () => { wzRead(); wz.step -= 1; renderWizard(); });
+    on('wz-next', 'click', () => {
+      wzRead();
+      const m = wzCheck();
+      if (m) { err(m); return; }
+      if (wz.step === 2) {     // Vorgaben aus dem Kurs, solange noch nichts eingegeben ist
+        const c = wzCourse();
+        if (wz.laps == null) wz.laps = c && c.lapMode !== 'distance' ? c.laps : (c ? 1 : 2);
+        if (wz.cutoff == null) wz.cutoff = (c && c.cutoffMinutes) || 180;
+        if (wz.minRun == null) wz.minRun = (c && c.minLapSeconds) || 120;
+      }
+      wz.step += 1;
+      renderWizard();
+    });
+    $('wizard').querySelectorAll('.wz-kind').forEach((b) => b.addEventListener('click', () => {
+      if (wz.kind !== b.dataset.wzkind) { wz.laps = wz.cutoff = wz.minRun = null; }
+      wz.kind = b.dataset.wzkind;
+      wz.step = 1;
+      renderWizard();
+    }));
+    $('wizard').querySelectorAll('.wz-pick').forEach((b) => b.addEventListener('click', () => {
+      wz.courseId = b.closest('.course-card').dataset.id;
+      wz.laps = wz.cutoff = wz.minRun = null;
+      renderWizard();
+    }));
+    on('wz-q', 'input', () => { wz.q = $('wz-q').value; const pos = $('wz-q').selectionStart; renderWizard(); $('wz-q').focus(); $('wz-q').setSelectionRange(pos, pos); });
+    on('wz-reload', 'click', guard(async (e) => { e.preventDefault(); regatta = await api('/api/regatta'); renderWizard(); }));
+    on('wz-nocourse', 'click', (e) => { e.preventDefault(); wz.courseId = null; wz.laps = wz.cutoff = null; wz.step = 3; wz.laps = 2; wz.cutoff = 180; renderWizard(); });
+    if ($('wz-hc')) {
+      bindHandicap($('wz-hc'), $('wz-hc-note'));
+      if (wz.hc.factor === '') $('wz-hcsys').dispatchEvent(new Event('change'));     // Faktor des Systems vorbelegen
+      else if (wz.hc.list && [...$('wz-hclist').options].some((o) => o.value === wz.hc.list)) $('wz-hclist').value = wz.hc.list;
+    }
+    on('wz-create', 'click', guard(async () => {
+      wzRead();
+      const body = {
+        name: wz.name, kind: wz.kind, startDate: wz.start || wz.end, endDate: wz.end, courseId: wz.courseId || undefined,
+        signupOpen: wz.signupOpen, allowNoEmail: wz.allowNoEmail
+      };
+      if (wz.kind === 'cup') body.cup = { minRunSeconds: wz.minRun, handicap: wz.hc };
+      else body.raceDefaults = { laps: wz.laps, cutoffMin: wz.cutoff, handicap: wz.hc };
+      $('wz-create').disabled = true;
+      try {
+        const r = await api('/api/admin/events', 'POST', body);
+        wz.created = r.event.id;
+        setEvent(r.event.id);
+        prefilledFor = null;
+        await load();
+        wz.step += 1;
+        renderWizard();
+      } finally { if ($('wz-create')) $('wz-create').disabled = false; }
+    }));
+    on('wz-copy', 'click', () => navigator.clipboard.writeText($('wz-link').value).then(() => { $('wz-copy').textContent = 'Kopiert!'; }));
+    const first = $('wizard').querySelector('#wz-name');
+    if (first && !first.value) first.focus();
+  }
+
   let firstLoad = true;
   load().then(() => { loadDrafts(); firstLoad = false; }).catch((e) => alert(e.message));
   // Auto-Refresh der Ergebnisse (nicht waehrend ein Korrektur-Formular offen ist)
   // Kein Auto-Refresh, solange in ein Feld getippt wird (Fokus in Eingabefeld/Auswahl) oder ungespeicherte Boots-Eingaben existieren.
   const typing = () => { const a = document.activeElement; return !!a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName); };
-  setInterval(() => { if (!firstLoad && !openRows.size && !typing() && !Object.keys(boatDraft).length && !document.activeElement.closest('#races,#cups')) load().catch(() => {}); }, 10000);
+  setInterval(() => { if (!firstLoad && !wz && !openRows.size && !typing() && !Object.keys(boatDraft).length && !document.activeElement.closest('#races,#cups')) load().catch(() => {}); }, 10000);
 })();

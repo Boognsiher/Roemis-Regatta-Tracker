@@ -419,3 +419,32 @@ a.badge, label.badge { color: var(--text); text-decoration: none; }
 
 /* Spuren der Boote: heller Saum, damit auch helle Farben auf der Karte lesbar sind */
 path.boat-trail { filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 1px rgba(0, 0, 0, 0.35)); }
+
+/* ---------- Wettfahrtleitung: einfache Ansicht nach Event-Art, Experten-Modus, Einrichtungs-Assistent ---------- */
+body:not(.expert) [data-expert] { display: none !important; }
+body.expert [data-simple] { display: none !important; }
+body:not(.expert).kind-regatta [data-kind="cup"],
+body:not(.expert).kind-cup [data-kind="regatta"] { display: none !important; }
+body.wz-open .card.sect { display: none !important; }
+.top-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.6rem 0.9rem; }
+.top-bar .top-ev { flex: 1 1 240px; margin: 0; }
+.top-bar .top-ev select { width: 100%; }
+.top-bar .mode-switch { margin: 0 0 0 auto; white-space: nowrap; }
+.top-bar #ev-kind-badge:empty { display: none; }
+.wizard { border-color: var(--accent); }
+.wz-steps { display: flex; gap: 0.3rem; flex-wrap: wrap; margin: 0 0 0.9rem; padding: 0; list-style: none; font-size: 0.8rem; }
+.wz-steps li { padding: 0.15rem 0.55rem; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+.wz-steps li.done { color: var(--text); }
+.wz-steps li.now { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.wz-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.7rem; }
+.wz-kind { text-align: left; padding: 0.9rem 1rem; border: 2px solid var(--border); border-radius: 10px; background: var(--panel-2); color: var(--text); cursor: pointer; font: inherit; }
+.wz-kind b { display: block; font-size: 1.05rem; margin-bottom: 0.3rem; }
+.wz-kind .hint { margin: 0; }
+.wz-kind.sel { border-color: var(--accent); box-shadow: inset 4px 0 0 var(--accent); }
+.wz-nav { display: flex; gap: 0.6rem; justify-content: space-between; margin-top: 1rem; flex-wrap: wrap; }
+.wz-nav .wz-right { display: flex; gap: 0.6rem; margin-left: auto; }
+.wz-courses { display: grid; gap: 0.4rem; max-height: 22rem; overflow-y: auto; margin: 0.5rem 0; }
+.wz-sum { margin: 0.4rem 0; border-collapse: collapse; }
+.wz-sum th { text-align: left; padding: 0.2rem 0.9rem 0.2rem 0; color: var(--muted); font-weight: 400; vertical-align: top; }
+.wz-sum td { padding: 0.2rem 0; }
+@media (max-width: 760px) { .top-bar .mode-switch { margin-left: 0; } .wz-nav button { flex: 1 1 auto; min-height: 42px; } }
