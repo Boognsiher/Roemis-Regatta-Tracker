@@ -107,7 +107,7 @@ function roundMarks(win, list, rays, tFrom, tTo, o, turnOpts, mid) {
     const prev = k === 0 ? mid : list[k - 1];
     const near = courseLib.detectRoundings(win, [list[k]], t, tTo, o.radiusM, turnOpts, prev, 1)[0] || null;
     const ray = !list[k].gate && rays[k] ? rayCrossing(win, list[k], rays[k], o.rayM, t, tTo) : null;
-    const ev = near && (!ray || near.t <= ray.t) ? { ...near, k } : ray ? { k, t: ray.t, x: ray.x, y: ray.y, passOnly: false, wide: Math.round(ray.distM) } : null;
+    const ev = near && (!ray || near.t <= ray.t) ? { ...near, k } : ray ? { k, t: ray.t, x: ray.x, y: ray.y, passOnly: false, ...(ray.distM > o.radiusM ? { wide: Math.round(ray.distM) } : {}) } : null;   // Hinweis nur ausserhalb des Radius
     if (!ev) break;
     evs.push(ev);
     t = ev.t;
