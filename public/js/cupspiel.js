@@ -13,13 +13,17 @@
   const H = cv.height;
 
   // ---------- Welt und Projektion ----------
-  const LAT0 = 47.2;
-  const LON0 = 8.8;
+  // Ursprung und Ausschnitt: Standard ein frei gesetzter Kurs um 47.2/8.8; ein Kurs der Website setzt beides auf seine Lage (loadCourse)
+  let LAT0 = 47.2;
+  let LON0 = 8.8;
   const mLat = (Math.PI / 180) * 6371000;
-  const mLon = mLat * Math.cos((LAT0 * Math.PI) / 180);
+  let mLon = mLat * Math.cos((LAT0 * Math.PI) / 180);
   const toLL = (p) => ({ lat: LAT0 + p.y / mLat, lon: LON0 + p.x / mLon });
-  const VIEW_M = 2000;                               // sichtbare Breite in Metern
-  const scale = W / VIEW_M;
+  const toXYm = (q) => ({ x: (q.lon - LON0) * mLon, y: (q.lat - LAT0) * mLat });
+  let VIEW_M = 2000;                                 // sichtbare Breite in Metern
+  let scale = W / VIEW_M;
+  /** Boje fuer die Erkennung: Tor als {a, b}, sonst Punkt mit gewuenschter Umrundungsseite */
+  const markLL = (m) => (m.gate ? { a: toLL(m.gate[0]), b: toLL(m.gate[1]) } : { ...toLL(m), ...(m.rounding ? { rounding: m.rounding } : {}) });
   const sx = (x) => W / 2 + x * scale;
   const sy = (y) => H / 2 - y * scale;
   const fromScreen = (px, py) => ({ x: (px - W / 2) / scale, y: (H / 2 - py) / scale });
@@ -118,7 +122,7 @@
     const pl = timing.prepareLine(lineObj(course.line));
     const finishPl = course.finish ? timing.prepareLine(lineObj(course.finish)) : null;
     result = cup.findRuns({
-      pl, finishPl, fixes, marks: course.marks.map(toLL), now: simTs,
+      pl, finishPl, fixes, marks: course.marks.map(markLL), now: simTs,
       options: { minRunSeconds: parseFloat($('minrun').value) || 120, radiusM: parseFloat($('radius').value) || 60 }
     });
     renderResult();
@@ -164,8 +168,8 @@
     g.fillStyle = '#dcebf7'; g.fillRect(0, 0, W, H);
     // Gitter 250 m
     g.strokeStyle = 'rgba(11,99,197,0.08)'; g.lineWidth = 1;
-    for (let x = -VIEW_M; x <= VIEW_M; x += 250) { g.beginPath(); g.moveTo(sx(x), 0); g.lineTo(sx(x), H); g.stroke(); }
-    for (let y = -VIEW_M; y <= VIEW_M; y += 250) { g.beginPath(); g.moveTo(0, sy(y)); g.lineTo(W, sy(y)); g.stroke(); }
+    for (let x = -VIEW_M; x <= VIEW_M; x += VIEW_M > 4000 ? 1000 : 250) { g.beginPath(); g.moveTo(sx(x), 0); g.lineTo(sx(x), H); g.stroke(); }
+    for (let y = -VIEW_M; y <= VIEW_M; y += VIEW_M > 4000 ? 1000 : 250) { g.beginPath(); g.moveTo(0, sy(y)); g.lineTo(W, sy(y)); g.stroke(); }
     // Wind
     const wr = (windFrom() * Math.PI) / 180;
     g.save(); g.translate(60, 60);
@@ -181,7 +185,11 @@
     course.marks.forEach((m, i) => {
       g.fillStyle = sailing && i === next && result.open ? 'rgba(242,183,5,0.25)' : 'rgba(11,99,197,0.08)';
       g.beginPath(); g.arc(sx(m.x), sy(m.y), radius * scale, 0, 7); g.fill();
-      g.fillStyle = '#e8590c'; g.beginPath(); g.arc(sx(m.x), sy(m.y), 8, 0, 7); g.fill();
+      if (m.gate) {
+        g.strokeStyle = '#e8590c'; g.lineWidth = 2; g.setLineDash([4, 4]);
+        g.beginPath(); g.moveTo(sx(m.gate[0].x), sy(m.gate[0].y)); g.lineTo(sx(m.gate[1].x), sy(m.gate[1].y)); g.stroke(); g.setLineDash([]);
+        m.gate.forEach((q) => { g.fillStyle = '#e8590c'; g.beginPath(); g.arc(sx(q.x), sy(q.y), 6, 0, 7); g.fill(); });
+      } else { g.fillStyle = '#e8590c'; g.beginPath(); g.arc(sx(m.x), sy(m.y), 8, 0, 7); g.fill(); }
       g.fillStyle = '#14212b'; g.font = 'bold 15px system-ui'; g.fillText(String(i + 1), sx(m.x) + 11, sy(m.y) - 9);
     });
     // Kurslinie (Reihenfolge)
@@ -200,7 +208,7 @@
       g.save(); g.strokeStyle = 'rgba(232,89,12,0.45)'; g.lineWidth = 2; g.setLineDash([2, 6]);
       course.marks.forEach((m, k) => {
         const d = cup.roundingRay(k === 0 ? lm : course.marks[k - 1], m, k === course.marks.length - 1 ? em : course.marks[k + 1]);
-        if (!d) return;
+        if (!d || m.gate) return;
         g.beginPath(); g.moveTo(sx(m.x), sy(m.y)); g.lineTo(sx(m.x + d.x * 300), sy(m.y + d.y * 300)); g.stroke();
       });
       g.restore();
@@ -291,6 +299,7 @@
   $('c-clear').addEventListener('click', () => { course.line = null; course.finish = null; course.marks = []; stop(); setupMsg(); });
   function preset(name) {
     const p = PRESETS[name];
+    if (VIEW_M !== 2000 || LAT0 !== 47.2) { VIEW_M = 2000; scale = W / VIEW_M; LAT0 = 47.2; LON0 = 8.8; mLon = mLat * Math.cos((LAT0 * Math.PI) / 180); if ($('course-pick')) $('course-pick').value = ''; }
     course.line = p.line.map((q) => ({ ...q }));
     course.finish = p.finish;
     course.marks = p.marks.map((q) => ({ ...q }));
@@ -403,6 +412,55 @@
   });
   setInterval(() => { if (fixes.length && $('save').disabled && $('save-msg').textContent !== 'Speichere …') $('save').disabled = false; }, 1000);
 
+  // ---------- Kurse der Website (nur auf regattazeit.ch; in der eigenstaendigen Fassung bleibt die Auswahl verborgen) ----------
+  function setView(points) {
+    const xs = points.map((p) => p.x);
+    const ys = points.map((p) => p.y);
+    const w = Math.max(...xs) - Math.min(...xs);
+    const h = Math.max(...ys) - Math.min(...ys);
+    VIEW_M = Math.max(1000, w * 1.5, h * 1.5 * (W / H));
+    scale = W / VIEW_M;
+  }
+  async function loadCourse(id) {
+    const res = await fetch(`/api/public/courses/${encodeURIComponent(id)}`);
+    if (!res.ok) throw new Error(`Kurs nicht gefunden (${res.status})`);
+    const c = (await res.json()).course;
+    if (!c.line || !c.line.a) throw new Error('Der Kurs hat keine Startlinie');
+    const marks = (c.course && c.course.marks) || [];
+    const all = [c.line.a, c.line.b, ...(c.finishLine ? [c.finishLine.a, c.finishLine.b] : []), ...marks.flatMap((m) => (m.a ? [m.a, m.b] : [m]))];
+    LAT0 = all.reduce((t, q) => t + q.lat, 0) / all.length;
+    LON0 = all.reduce((t, q) => t + q.lon, 0) / all.length;
+    mLon = mLat * Math.cos((LAT0 * Math.PI) / 180);
+    course.line = [toXYm(c.line.a), toXYm(c.line.b)];
+    course.finish = c.finishLine && c.finishLine.a ? [toXYm(c.finishLine.a), toXYm(c.finishLine.b)] : null;
+    course.marks = marks.map((m) => {
+      if (m.a && m.b) { const A = toXYm(m.a); const B = toXYm(m.b); return { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2, gate: [A, B] }; }
+      return { ...toXYm(m), ...(m.rounding ? { rounding: m.rounding } : {}) };
+    });
+    setView([...course.line, ...(course.finish || []), ...course.marks.flatMap((m) => (m.gate ? m.gate : [m]))]);
+    const r = (c.course && c.course.radiusM) || 250;
+    $('radius').value = c.lapMode === 'distance' && r === 250 ? 400 : r;
+    $('minrun').value = c.minLapSeconds || 120;
+    setMode(null); stop(); setupMsg();
+    $('setup-msg').textContent = `Kurs „${c.name}“ geladen (${course.marks.length} Bojen, Radius ${$('radius').value} m).`;
+  }
+  async function initCourses() {
+    let list;
+    try { const res = await fetch('/api/public/courses'); if (!res.ok) return; list = (await res.json()).courses || []; } catch (e) { return; }
+    if (!list.length) return;
+    const sel = $('course-pick');
+    sel.innerHTML = '<option value="">– eigener Kurs –</option>' + list.map((c) => `<option value="${String(c.id).replace(/[^a-z0-9]/gi, '')}"></option>`).join('');
+    list.forEach((c, i) => { sel.options[i + 1].textContent = `${c.regionName ? `${c.regionName} · ` : ''}${c.name}`; });
+    $('course-pick-row').style.display = '';
+    sel.addEventListener('change', () => {
+      if (!sel.value) { VIEW_M = 2000; scale = W / VIEW_M; LAT0 = 47.2; LON0 = 8.8; mLon = mLat * Math.cos((LAT0 * Math.PI) / 180); preset('sketch'); return; }
+      loadCourse(sel.value).catch((e) => { $('setup-msg').textContent = e.message; });
+    });
+    const want = new URLSearchParams(location.search).get('course');
+    if (want && list.some((c) => c.id === want)) { sel.value = want; loadCourse(want).catch((e) => { $('setup-msg').textContent = e.message; }); }
+  }
+
   preset('sketch');
+  initCourses();
   requestAnimationFrame(loop);
 })();

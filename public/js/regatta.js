@@ -1084,6 +1084,7 @@
     const footer = `<div class="row" style="margin-top:0.6rem">
         ${c.archived ? '' : `<button class="${c.official ? 'secondary' : ''} cc-official">${c.official ? 'Freigabe zurücknehmen' : 'Cup-Rangliste offiziell freigeben'}</button>`}
         <a href="/api/cups/${c.id}/results.csv" style="color:var(--accent)">CSV</a>
+        ${c.courseId ? `<a href="/cupspiel.html?course=${encodeURIComponent(c.courseId)}" style="color:var(--accent)" title="Kurs des Cups im Segelspiel abfahren (Kursbibliothek, aktueller Stand)">Kurs im Testspiel ausprobieren</a>` : ''}
         ${res && res.cup && res.cup.updatedAt ? `<span class="hint">Stand ${esc(fmtDay(res.cup.updatedAt))}</span>` : ''}
       </div>`;
     return `<div class="card" data-cup="${c.id}" style="background:var(--panel-2)">${head}${settings}${table}${footer}</div>`;
@@ -1326,6 +1327,7 @@
     $('race-course').innerHTML = list.map((c) => `<option value="${esc(c.id)}">${esc(courseLabel(c))}</option>`).join('');
     $('race-course').value = list.some((c) => c.id === keep) ? keep : regatta.activeCourseId;
     const c = activeCourse();
+    if (c) $('cs-test').href = `/cupspiel.html?course=${encodeURIComponent(c.id)}`;
     if (!c || document.activeElement.closest('#cs-name,#cs-desc,#cs-laps,#cs-minlap,#cs-cutoff')) return;
     $('cs-name').value = c.name; $('cs-desc').value = c.description || '';
     $('cs-mode').value = c.lapMode; $('cs-laps').value = c.laps; $('cs-minlap').value = c.minLapSeconds;
