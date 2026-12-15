@@ -83,9 +83,10 @@
   }
 
   function step(dt) {
-    const turn = 40;                                   // Grad pro Sekunde (Sim-Zeit, damit es beim Zeitraffer gleich wirkt: siehe loop)
-    if (keys.left) boat.hdg -= turn * dt.real;
-    if (keys.right) boat.hdg += turn * dt.real;
+    // Drehrate in Spielzeit: der Wenderadius (Tempo / Drehrate, bei 12 kn rund 15 m) bleibt in jeder Zeitraffer-Stufe gleich
+    const turn = 25;                                   // Grad pro Sekunde Spielzeit
+    if (keys.left) boat.hdg -= turn * dt.sim;
+    if (keys.right) boat.hdg += turn * dt.sim;
     boat.hdg = (boat.hdg + 360) % 360;
     const target = targetSpeed(boat.hdg);
     const k = Math.min(1, dt.sim / (target < boat.v ? 6 : 12));   // beschleunigen langsamer als abbremsen
