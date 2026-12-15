@@ -251,3 +251,39 @@ test('Gespeicherte Spiel-Fahrt (15.12.2026, Linie in der Mitte): 3 Runden vorwae
   assert.strictEqual(Math.min(...r.runs.map((x) => Math.round(x.elapsedSec))), 740);
   assert.strictEqual(r.incomplete.length, 0);
 });
+
+test('Weit aussen gerundet (80 m bei Radius 60) zaehlt mit Hinweis; vor der Boje abgedreht zaehlt nicht', () => {
+  const loopMarks = [pt(0, 800), pt(0, -800)];
+  // Lee-Boje unten in 80 m Abstand aussen herum (suedlich vorbei), sonst wie die Skizze
+  const wide = drive([[0, -100], [0, 800], [-30, 0], [-80, -800], [0, -880], [80, -800], [20, 0], [20, 100]], DAY, 4);
+  const r = cup.findRuns({ pl, fixes: wide, marks: loopMarks, options: { minRunSeconds: 120, radiusM: 60 } });
+  assert.strictEqual(r.runs.length, 1);
+  assert.ok(r.runs[0].warnings.some((w) => /Boje 2 weit aussen gerundet/.test(w)), r.runs[0].warnings.join(' / '));
+  assert.ok(r.runs[0].marks[1].wideM >= 70 && r.runs[0].marks[1].wideM <= 90);
+  // 100 m vor der Boje umgedreht: Strahl hinter der Boje nie gekreuzt, ausserhalb des Radius -> keine Runde
+  const short = drive([[0, -100], [0, 800], [-30, 0], [-30, -700], [20, -690], [20, 0], [20, 100]], DAY, 4);
+  assert.strictEqual(cup.findRuns({ pl, fixes: short, marks: loopMarks, options: { minRunSeconds: 120, radiusM: 60 } }).runs.length, 0);
+});
+
+test('roundingRay: zeigt von der Boje weg vom Kurs; bei gerader Durchfahrt keiner', () => {
+  const d = cup.roundingRay({ x: 0, y: 0 }, { x: 0, y: -800 }, { x: 0, y: 800 });
+  assert.ok(Math.abs(d.x) < 1e-9 && Math.abs(d.y + 1) < 1e-9);
+  assert.strictEqual(cup.roundingRay({ x: 0, y: 0 }, { x: 0, y: 500 }, { x: 0, y: 1000 }), null);
+});
+
+test('Gespeicherte Spiel-Fahrt (15.12.2026, Lee-Boje 80 m aussen gerundet): beide Runden zaehlen, Runde 1 mit Hinweis', () => {
+  const fx = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'cupspiel-2026-12-15-weit.json'), 'utf8'));
+  const { lat, lon, t0 } = fx.origin;
+  const kLat = (Math.PI / 180) * 6371000;
+  const kLon = kLat * Math.cos((lat * Math.PI) / 180);
+  const ll = (p) => ({ lat: lat + p.y / kLat, lon: lon + p.x / kLon });
+  const fixes = fx.track.map(([t, x, y]) => ({ ...ll({ x, y }), ts: t0 + t * 1000, speed: 5, accuracy: 3 }));
+  const [A, B] = fx.course.line;
+  const mid = { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 };
+  const linePl = timing.prepareLine({ a: ll(A), b: ll(B), mark: ll({ x: mid.x - (B.y - A.y), y: mid.y + (B.x - A.x) }) });
+  const r = cup.findRuns({ pl: linePl, fixes, marks: fx.course.marks.map(ll), options: fx.settings, now: fixes.at(-1).ts });
+  const sec = (ts) => Math.round((ts - t0) / 1000);
+  assert.deepStrictEqual(r.runs.map((x) => [sec(x.startTs), sec(x.finishTs)]), [[247, 1113], [1113, 1963]]);
+  assert.ok(r.runs[0].warnings.some((w) => /Boje 2 weit aussen gerundet/.test(w)));
+  assert.ok(!r.runs[1].warnings.some((w) => /weit aussen/.test(w)));
+});

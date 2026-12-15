@@ -10,7 +10,7 @@
  * Regeln (mit der Wettfahrtleitung abgestimmt am 15.12.2026):
  *  - Start  = Durchgang durch die Start-Linie zwischen den Marken, in BEIDE Richtungen. Jeder Durchgang eroeffnet eine neue Kandidaten-Fahrt.
  *  - Bojen  = alle Bojen/Tore des Kurses der Reihe nach, VORWAERTS (1, 2, 3) oder RUECKWAERTS (3, 2, 1), je innerhalb des Suchradius gerundet
- *             oder passiert. Beide Richtungen zaehlen in derselben Rangliste (der Wind kommt nicht immer von derselben Seite).
+ *             oder passiert, ODER weit aussen umrundet: die Spur kreuzt den Rundungsstrahl hinter der Boje (bis rayM, siehe roundingRay). Beide Richtungen zaehlen in derselben Rangliste (der Wind kommt nicht immer von derselben Seite).
  *  - Ziel   = erster Durchgang durch die Ziellinie (eigene Ziellinie des Kurses, sonst die Start-Linie), egal in welche Richtung, nach der letzten Boje.
  *  - Die Bahn darf die Linie mitten im Kurs kreuzen (z. B. Linie in der Mitte, Boje oben und unten): Ein solcher Durchgang beendet die laufende
  *    Fahrt nicht, er eroeffnet nur eine weitere Kandidaten-Fahrt, die parallel laeuft. Enden mehrere gueltige Kandidaten am selben Ziel-Durchgang,
@@ -28,7 +28,8 @@ const DEFAULTS = {
   minRunSeconds: 120,
   maxGapMinutes: 60,     // laengere Funkstille = Tracker aus, Fahrt zu Ende
   radiusM: 250,
-  lineTolM: 3            // GPS-Toleranz an den Linien-Enden (wie bei den Wettfahrten)
+  lineTolM: 3,           // GPS-Toleranz an den Linien-Enden (wie bei den Wettfahrten)
+  rayM: 300              // Rundung auch weit aussen: Spur kreuzt den "Rundungsstrahl" hinter der Boje bis so weit (siehe roundingRay)
 };
 
 /** Gibt es schon eine gueltige Fahrt mit diesem Start (in der anderen Richtung)? */
@@ -55,6 +56,63 @@ function marksToXY(pl, marks) {
     }
     return pl.proj(m);
   });
+}
+
+/**
+ * Rundungsstrahl einer Boje: zeigt von der Boje nach aussen, weg vom Kurs (Winkelhalbierende weg von der vorherigen und der naechsten Station,
+ * bei der ersten/letzten Boje ist das die Linie). Wer die Boje umrundet, kreuzt diesen Strahl - egal in welchem Abstand. So zaehlt auch eine weit
+ * aussen (schlecht) gerundete Boje, waehrend ein Boot, das vorher abdreht, den Strahl nie kreuzt. null, wenn vorher und nachher fast in einer
+ * Flucht liegen (Boje wird nur passiert, nicht gerundet): dann gilt nur der Radius.
+ * Koordinaten in Metern (x Ost, y Nord). Auch vom Segelspiel zum Zeichnen benutzt.
+ */
+function roundingRay(prev, m, next) {
+  const unit = (dx, dy) => { const l = Math.hypot(dx, dy); return l < 1 ? null : { x: dx / l, y: dy / l }; };
+  const a = unit(m.x - prev.x, m.y - prev.y);
+  const b = unit(m.x - next.x, m.y - next.y);
+  if (!a || !b) return null;
+  const d = unit(a.x + b.x, a.y + b.y);
+  if (!d || a.x * b.x + a.y * b.y < -0.94) return null;                  // Winkel ueber ~160 Grad: keine Rundung
+  return d;
+}
+
+/** Erster Zeitpunkt ab tFrom, an dem die Spur den Strahl (Boje m, Richtung d, Laenge len) kreuzt; null, wenn nie bis tTo. */
+function rayCrossing(pts, m, d, len, tFrom, tTo) {
+  for (let i = 1; i < pts.length; i += 1) {
+    const p0 = pts[i - 1];
+    const p1 = pts[i];
+    if (p1.t < tFrom) continue;
+    if (p0.t > tTo) break;
+    const ex = p1.x - p0.x;
+    const ey = p1.y - p0.y;
+    const den = ex * d.y - ey * d.x;
+    if (Math.abs(den) < 1e-9) continue;
+    const wx = m.x - p0.x;
+    const wy = m.y - p0.y;
+    const u = (wx * d.y - wy * d.x) / den;                                // Anteil auf dem Spur-Stueck
+    const r = (wx * ey - wy * ex) / den;                                  // Abstand laengs des Strahls
+    if (u < 0 || u > 1 || r < 0 || r > len) continue;
+    const t = p0.t + u * (p1.t - p0.t);
+    if (t >= tFrom && t <= tTo) return { t, x: p0.x + u * ex, y: p0.y + u * ey, distM: r };
+  }
+  return null;
+}
+
+/**
+ * Bojen der Reihe nach finden (Ersatz fuer course.detectRoundings): je Boje das fruehere von "Rundung/Vorbeifahrt im Radius" und "Strahl gekreuzt".
+ */
+function roundMarks(win, list, rays, tFrom, tTo, o, turnOpts, mid) {
+  const evs = [];
+  let t = tFrom;
+  for (let k = 0; k < list.length; k += 1) {
+    const prev = k === 0 ? mid : list[k - 1];
+    const near = courseLib.detectRoundings(win, [list[k]], t, tTo, o.radiusM, turnOpts, prev, 1)[0] || null;
+    const ray = !list[k].gate && rays[k] ? rayCrossing(win, list[k], rays[k], o.rayM, t, tTo) : null;
+    const ev = near && (!ray || near.t <= ray.t) ? { ...near, k } : ray ? { k, t: ray.t, x: ray.x, y: ray.y, passOnly: false, wide: Math.round(ray.distM) } : null;
+    if (!ev) break;
+    evs.push(ev);
+    t = ev.t;
+  }
+  return evs;
 }
 
 /**
@@ -96,8 +154,11 @@ function findRuns({ pl, finishPl = null, fixes: fixesRaw, marks = [], from = -In
   const FLIP = { port: 'starboard', starboard: 'port' };
   const orders = [{ dir: 'vorwaerts', idx: marksXY.map((_, i) => i) }];
   if (marksXY.length > 1) orders.push({ dir: 'rueckwaerts', idx: marksXY.map((_, i) => marksXY.length - 1 - i) });
+  // Ende des Kurses (fuer den Rundungsstrahl der letzten Boje): Mitte der Ziellinie, sonst die Start-Linie
+  const endMid = finishPl ? pl.proj(finishPl.unproj({ x: finishPl.a.x + finishPl.dx / 2, y: finishPl.a.y + finishPl.dy / 2 })) : mid;
   orders.forEach((ord) => {
     ord.xy = ord.idx.map((i) => marksXY[i]);
+    ord.rays = ord.xy.map((m, k) => roundingRay(k === 0 ? mid : ord.xy[k - 1], m, k === ord.xy.length - 1 ? endMid : ord.xy[k + 1]));
     // Verlangte Umrundungsseite: rueckwaerts gefahren liegt die Boje auf der anderen Seite
     ord.want = ord.idx.map((i) => {
       const r = marks[i] && (marks[i].rounding === 'port' || marks[i].rounding === 'starboard') ? marks[i].rounding : null;
@@ -116,7 +177,7 @@ function findRuns({ pl, finishPl = null, fixes: fixesRaw, marks = [], from = -In
     const next = starts[idx + 1];
     let bestTry = null;                                                          // weitester ungueltiger Versuch dieses Starts
     orders.forEach((ord) => {
-      const evs = ord.xy.length ? courseLib.detectRoundings(win, ord.xy, s.ts, tMax, o.radiusM, turnOpts, mid, 1) : [];
+      const evs = ord.xy.length ? roundMarks(win, ord.xy, ord.rays, s.ts, tMax, o, turnOpts, mid) : [];
       const lastMarkTs = evs.length ? evs[evs.length - 1].t : s.ts;
       const fin = evs.length === ord.xy.length
         ? finishes.find((f) => f.ts > lastMarkTs && f.ts > s.ts && f.ts - s.ts >= minMs && f.ts <= tMax) || null
@@ -129,6 +190,7 @@ function findRuns({ pl, finishPl = null, fixes: fixesRaw, marks = [], from = -In
           const side = courseLib.sideAtClosest(win, ord.xy[e.k], e.t);
           if (side && side !== want) warnings.push(`Boje ${ord.idx[e.k] + 1} ${SIDE[side]} gelassen, verlangt ist ${SIDE[want]} - bitte pruefen`);
         });
+        evs.filter((e) => e.wide != null).forEach((e) => warnings.push(`Boje ${ord.idx[e.k] + 1} weit aussen gerundet (Spur ${e.wide} m hinter der Boje, ausserhalb des Radius ${o.radiusM} m)`));
         if (fin.uncertaintyMs > 10000) warnings.push(`Zieldurchgang unsicher: Luecke von ${Math.round(fin.uncertaintyMs / 1000)} s zwischen den GPS-Positionen`);
         if (s.uncertaintyMs > 10000) warnings.push(`Startdurchgang unsicher: Luecke von ${Math.round(s.uncertaintyMs / 1000)} s zwischen den GPS-Positionen`);
         const run = {
@@ -137,7 +199,7 @@ function findRuns({ pl, finishPl = null, fixes: fixesRaw, marks = [], from = -In
           elapsedSec: (fin.ts - s.ts) / 1000,
           direction: ord.dir,
           uncertaintyMs: Math.max(s.uncertaintyMs, fin.uncertaintyMs),
-          marks: evs.map((e) => ({ n: ord.idx[e.k] + 1, ts: e.t, passOnly: !!e.passOnly })),
+          marks: evs.map((e) => ({ n: ord.idx[e.k] + 1, ts: e.t, passOnly: !!e.passOnly, ...(e.wide != null ? { wideM: e.wide } : {}) })),
           warnings
         };
         const prev = byFinish.get(fin.ts);
@@ -198,4 +260,4 @@ function rankBy(entries, key, rankKey) {
   return entries;
 }
 
-module.exports = { findRuns, rankBy, runId, DEFAULTS };
+module.exports = { findRuns, rankBy, runId, roundingRay, DEFAULTS };

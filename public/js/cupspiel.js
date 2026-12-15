@@ -127,7 +127,7 @@
     const best = result.runs.length ? result.runs.reduce((a, b) => (b.elapsedSec < a.elapsedSec ? b : a)) : null;
     $('bestTime').textContent = best ? fmt(best.elapsedSec) : '–';
     $('runs').innerHTML = result.runs.map((r, i) => `<tr class="${r === best ? 'best' : ''}"><td>${i + 1}</td><td>${clockOf(r.startTs)}</td>
-      <td>${fmt(r.elapsedSec)}</td><td>${r.marks.map((m) => `${m.n}${m.passOnly ? '(vorbei)' : ''}`).join(' → ') || '–'}</td></tr>`).join('')
+      <td>${fmt(r.elapsedSec)}</td><td>${r.marks.map((m) => `${m.n}${m.passOnly ? ' (vorbei)' : ''}${m.wideM != null ? ` <span class="bad">(weit, ${m.wideM} m)</span>` : ''}`).join(' → ') || '–'}</td></tr>`).join('')
       || '<tr><td colspan="4" class="hint">Noch keine gültige Fahrt.</td></tr>';
     const o = result.open;
     const dirTxt = (x) => (x.direction === 'rueckwaerts' ? 'rückwärts' : 'vorwärts');
@@ -184,6 +184,18 @@
       pts.push({ x: (end[0].x + end[1].x) / 2, y: (end[0].y + end[1].y) / 2 });
       g.strokeStyle = 'rgba(20,33,43,0.18)'; g.lineWidth = 1; g.setLineDash([3, 5]);
       g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(sx(p.x), sy(p.y)) : g.moveTo(sx(p.x), sy(p.y)))); g.stroke(); g.setLineDash([]);
+    }
+    // Rundungsstrahlen: wer sie kreuzt, hat die Boje umrundet, auch weit ausserhalb des Radius (gleiche Rechnung wie der Server)
+    if (course.line && course.marks.length) {
+      const lm = { x: (course.line[0].x + course.line[1].x) / 2, y: (course.line[0].y + course.line[1].y) / 2 };
+      const em = course.finish ? { x: (course.finish[0].x + course.finish[1].x) / 2, y: (course.finish[0].y + course.finish[1].y) / 2 } : lm;
+      g.save(); g.strokeStyle = 'rgba(232,89,12,0.45)'; g.lineWidth = 2; g.setLineDash([2, 6]);
+      course.marks.forEach((m, k) => {
+        const d = cup.roundingRay(k === 0 ? lm : course.marks[k - 1], m, k === course.marks.length - 1 ? em : course.marks[k + 1]);
+        if (!d) return;
+        g.beginPath(); g.moveTo(sx(m.x), sy(m.y)); g.lineTo(sx(m.x + d.x * 300), sy(m.y + d.y * 300)); g.stroke();
+      });
+      g.restore();
     }
     drawLine(course.line, '#1b8a3a', course.finish ? 'Start' : 'Start / Ziel');
     drawLine(course.finish, '#c2185b', 'Ziel');
