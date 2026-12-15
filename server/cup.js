@@ -17,6 +17,7 @@
  *    zaehlt der mit dem spaetesten Start (= die kuerzeste Fahrt). Ein Ziel-Durchgang ist zugleich der Start der naechsten Runde.
  *  - Keine Maximaldauer. Eine Fahrt endet aber, wenn der Tracker laenger als maxGapMinutes keine Position sendet (ausgeschaltet).
  *  - Mindestdauer minRunSeconds (Schutz gegen GPS-Zittern an der Linie).
+ *  - Ueberlappende gueltige Runden: es bleibt die Folge ohne Ueberlappung, jeweils die zuerst beendete Runde zuerst.
  *  - Gewertet wird je Boot die schnellste gueltige, nicht gestrichene Fahrt (Streichen macht die Wettfahrtleitung, siehe regatta.js).
  */
 
@@ -165,7 +166,17 @@ function findRuns({ pl, finishPl = null, fixes: fixesRaw, marks = [], from = -In
     result.incomplete.push(item);
   });
   // Unvollstaendige Versuche, deren Start zu einer gueltigen Fahrt gehoert (Neustart davor), nicht doppelt melden
-  result.runs = [...byFinish.values()].sort((a, b) => a.startTs - b.startTs);
+  // Ein Boot segelt nie zwei Runden gleichzeitig: ueberlappende gueltige Runden (z. B. Linie in der Mitte -> eine versetzte Runde von der Mitte
+  // der 1. bis zur Mitte der 2. Runde) werden ausgeblendet. Behalten wird der Reihe nach jeweils die Runde, die zuerst fertig ist
+  // (Entscheid der Wettfahrtleitung 15.12.2026). Ein Ziel-Durchgang darf zugleich der Start der naechsten Runde sein.
+  const kept = [];
+  let keptFinish = -Infinity;
+  for (const r of [...byFinish.values()].sort((a, b) => a.finishTs - b.finishTs)) {
+    if (r.startTs < keptFinish) continue;
+    kept.push(r);
+    keptFinish = r.finishTs;
+  }
+  result.runs = kept.sort((a, b) => a.startTs - b.startTs);
   result.incomplete = result.incomplete.filter((x) => !result.runs.some((r) => x.startTs >= r.startTs && x.startTs <= r.finishTs));
   // Eine laufende Fahrt, die vor dem letzten Ziel begann, ist dort schon gewertet (oder abgeloest): nur Kandidaten nach dem letzten Ziel zeigen
   const lastFinish = result.runs.length ? Math.max(...result.runs.map((r) => r.finishTs)) : -Infinity;

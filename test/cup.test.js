@@ -133,9 +133,8 @@ test('Linie in der Mitte (Skizze): Bahn kreuzt die Linie mitten im Kurs, Fahrt l
   const lap = [[0, 800], [-30, 0], [0, -800], [20, 0]];
   const fixes = drive([[0, -100], ...lap, ...lap, [20, 100]], DAY, 4);
   const r = cup.findRuns({ pl, fixes, marks: loopMarks, options: opts });
-  // 2 Runden vorwaerts; dazu zaehlt der Kurs rueckwaerts ab dem Durchgang in der Mitte der 1. Runde (unten, Linie, oben, Linie) - gleich lang
-  assert.deepStrictEqual(r.runs.map((x) => x.direction), ['vorwaerts', 'rueckwaerts', 'vorwaerts']);
-  r.runs = r.runs.filter((x) => x.direction === 'vorwaerts');
+  // 2 Runden vorwaerts; die versetzte Rueckwaerts-Runde (Mitte der 1. bis Mitte der 2. Runde) ueberlappt beide und wird ausgeblendet
+  assert.deepStrictEqual(r.runs.map((x) => x.direction), ['vorwaerts', 'vorwaerts']);
   assert.ok(Math.abs(r.runs[0].startTs - (DAY + 25000)) < 2000, `Start ${(r.runs[0].startTs - DAY) / 1000}`);
   assert.strictEqual(r.runs[1].startTs, r.runs[0].finishTs);                   // Ziel-Durchgang = Start der naechsten Runde
   const lapM = 800 + Math.hypot(30, 800) * 2 + Math.hypot(20, 800);
@@ -234,7 +233,7 @@ test('Cup in der Wettfahrtleitung: Bestzeit je Boot, Rangliste gesegelt und Yard
   assert.strictEqual(regatta.computeCupResults(c).entries.find((e) => e.sailNo === 'SUI 1').helm, '');
 });
 
-test('Gespeicherte Spiel-Fahrt (15.12.2026, Linie in der Mitte): 3 Runden vorwaerts plus die versetzte Rueckwaerts-Runde', () => {
+test('Gespeicherte Spiel-Fahrt (15.12.2026, Linie in der Mitte): 3 Runden vorwaerts, versetzte Rueckwaerts-Runde ausgeblendet', () => {
   const fx = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'cupspiel-2026-12-15.json'), 'utf8'));
   const { lat, lon, t0 } = fx.origin;
   const kLat = (Math.PI / 180) * 6371000;
@@ -247,7 +246,7 @@ test('Gespeicherte Spiel-Fahrt (15.12.2026, Linie in der Mitte): 3 Runden vorwae
   const r = cup.findRuns({ pl: linePl, fixes, marks: fx.course.marks.map(ll), options: fx.settings, now: fixes.at(-1).ts });
   const sec = (ts) => Math.round((ts - t0) / 1000);
   assert.deepStrictEqual(r.runs.map((x) => [x.direction, sec(x.startTs), sec(x.finishTs)]), [
-    ['vorwaerts', 393, 1133], ['rueckwaerts', 758, 1528], ['vorwaerts', 1133, 1967], ['vorwaerts', 2641, 3386]
+    ['vorwaerts', 393, 1133], ['vorwaerts', 1133, 1967], ['vorwaerts', 2641, 3386]
   ]);
   assert.strictEqual(Math.min(...r.runs.map((x) => Math.round(x.elapsedSec))), 740);
   assert.strictEqual(r.incomplete.length, 0);
