@@ -15,6 +15,7 @@ const courseLib = require('./course');
 const autostart = require('./autostart');
 const quality = require('./quality');
 const handicap = require('./handicap');
+const cupLib = require('./cup');
 
 const FILE = path.join(store.DATA_DIR, 'regatta.json');
 // Anonymisierte Spuren geloeschter Events (je Wettfahrt eine Datei, damit regatta.json klein bleibt)
@@ -26,7 +27,7 @@ const STATUS_CODES = ['DNS', 'DNF', 'DSQ', 'OCS', 'RET', 'DNC'];
 
 /** @type {{classes: object[], boats: Record<string, object>, line: object|null, races: object[]}} */
 const state = Object.assign(
-  { classes: [], boats: {}, events: [], line: null, finishLine: null, course: null, courses: [], customRegions: [], activeCourseId: null, liveCourseId: null, races: [] },
+  { classes: [], boats: {}, events: [], line: null, finishLine: null, course: null, courses: [], customRegions: [], activeCourseId: null, liveCourseId: null, races: [], cups: [] },
   store.loadJson(FILE, {})
 );
 
@@ -441,6 +442,11 @@ function purgeEvent(id, now = Date.now()) {
     race.archive = { at: now, results: scrubIds(results, ids), stats: stats && scrubIds(stats, ids), tracks: tracks.length };
     liveCache.delete(race.id);
   }
+  // Cups des Events: Rangliste (mit Fahrten) dauerhaft speichern, Tracker-IDs neutralisieren
+  for (const cup of (state.cups || []).filter((c) => c.eventId === id && !c.archive)) {
+    cup.archive = { at: now, results: scrubIds(computeCupResults(cup, now, { fresh: true }), ids) };
+    cupCache.delete(cup.id);
+  }
   const trackerIds = Object.entries(state.boats).filter(([, b]) => b.eventId === id).map(([t]) => t);
   for (const t of trackerIds) {
     store.deleteTracker(t);
@@ -458,8 +464,8 @@ function purgeEvent(id, now = Date.now()) {
  * Laufender Tracker: Steuerperson leer, Trackername = Segelnummer. Gespeicherte Ergebnisse: in allen Wettfahrten desselben Events
  * (dort ist "x<n>" dasselbe Boot). Segelnummer, Klasse, Rang und Zeiten bleiben. Liefert die Anzahl geaenderter Wettfahrten.
  */
-function removeName(raceId, entryId) {
-  const race = getRace(raceId);
+function removeName(raceId, entryId, { cupId } = {}) {
+  const race = cupId ? getCup(cupId) : getRace(raceId);
   let changed = 0;
   if (race.archive) {
     for (const r of state.races.filter((x) => x.archive && (x.eventId || null) === (race.eventId || null))) {
@@ -475,6 +481,10 @@ function removeName(raceId, entryId) {
       }
       changed += 1;
     }
+    for (const c of (state.cups || []).filter((x) => x.archive && (x.eventId || null) === (race.eventId || null))) {
+      const e = c.archive.results.entries.find((x) => x.trackerId === entryId);
+      if (e) { e.helm = ''; e.name = e.sailNo || ''; changed += 1; }
+    }
   } else {
     const tr = store.getTracker(entryId);
     if (!tr) throw httpError(404, 'Boot unbekannt');
@@ -484,6 +494,11 @@ function removeName(raceId, entryId) {
     for (const r of state.races) {
       if (r.frozen && r.frozen.boats[entryId]) { r.frozen.boats[entryId].helm = ''; changed += 1; }
       liveCache.delete(r.id);
+    }
+    for (const c of state.cups || []) {
+      const e = c.frozen && c.frozen.results.entries.find((x) => x.trackerId === entryId);
+      if (e) { e.helm = ''; e.name = (b && b.sailNo) || e.sailNo || ''; changed += 1; }
+      cupCache.delete(c.id);
     }
     changed = Math.max(changed, 1);
   }
@@ -1318,6 +1333,7 @@ function publicState() {
     events: state.events.map((e) => ({ id: e.id, name: e.name, startDate: e.startDate || null, endDate: e.endDate || null, createdAt: e.createdAt, courseId: e.courseId || null, windDeg: e.windDeg == null ? null : e.windDeg, groups: (e.groups || []).map((g) => ({ id: g.id, name: g.name, classIds: g.classIds || [], courseId: g.courseId || null })) })),
     eventCourses: eventCourses(),
     liveCourse: (() => { const c = courseById(state.liveCourseId); return c ? liveShape(c) : null; })(),
+    cups: publicCups(),
     races: state.races.map((r) => ({
       id: r.id, name: r.name, eventId: r.eventId || null, groupId: r.groupId || null, courseId: r.courseId || null, courseName: r.courseName || null, laps: r.laps, minLapSeconds: r.minLapSeconds, cutoffMinutes: r.cutoffMinutes || 180,
       lapMode: r.lapMode || 'bounce', startOnExtension: r.startOnExtension === true, startTs: r.startTs, official: r.official, auto: !!r.auto, autoFrom: r.autoFrom || null, autoTo: r.autoTo || null, classes: r.auto ? autoClasses(r) : [], overrides: r.overrides, hasLine: !!r.line, hasFinishLine: !!r.finishLine, hasCourse: !!r.course,
@@ -1540,6 +1556,270 @@ function runningRaces(now = Date.now()) {
   return state.races.filter((r) => isRunning(r, now));
 }
 
+// ---------- Cup (Bestzeit ueber Wochen/Monate auf festem Kurs) ----------
+// Ein Cup gehoert zu einem Event (Anmeldung und Tracker wie gewohnt) und kopiert beim Anlegen Linie, Ziellinie und Bojen eines Kurses.
+// Jedes Boot faehrt den Kurs im Zeitraum fromDate..toDate so oft es will; gewertet wird die schnellste gueltige Fahrt (Erkennung: server/cup.js).
+// Zwei Ranglisten: nach gesegelter Zeit (rankElapsed) und nach berechneter Yardstick-Zeit (rank). Freigeben friert die Rangliste ein.
+
+const CUP_TTL_MS = 30000;               // Auswertung ueber Monate an Daten: hoechstens alle 30 s neu rechnen
+const cupCache = new Map();
+const CUP_STATUS = ['DSQ', 'RET', 'DNC'];
+
+function getCup(id) {
+  const c = (state.cups || []).find((x) => x.id === id);
+  if (!c) throw httpError(404, 'Cup unbekannt');
+  return c;
+}
+
+function assertCupEditable(cup) {
+  if (cup.official) throw httpError(409, 'Cup ist offiziell freigegeben - erst zuruecknehmen');
+}
+
+/** Zeitraum des Cups in ms: von 00:00 des ersten bis 23:59:59 des letzten Tages (UTC, wie die Loeschfrist der Events). */
+function cupWindow(cup) {
+  return { from: Date.parse(`${cup.fromDate}T00:00:00Z`), to: Date.parse(`${cup.toDate}T23:59:59Z`) };
+}
+
+const parseMinRun = (v, fallback) => Math.max(10, parseInt(v, 10) || fallback);
+
+/** Geometrie (Linie, Ziellinie, Bojen) eines Kurses in den Cup kopieren. */
+function copyCupCourse(cup, c) {
+  if (!c.line || !timing.prepareLine(c.line)) throw httpError(400, 'Der Kurs hat keine gueltige Start-Linie');
+  cup.courseId = c.id;
+  cup.courseName = c.name;
+  cup.line = clone(c.line);
+  cup.finishLine = clone(c.finishLine);
+  cup.course = clone(c.course);
+}
+
+function createCup({ name, eventId, courseId, fromDate, toDate, minRunSeconds, handicap: hc } = {}) {
+  if (eventId && !eventById(eventId)) throw httpError(404, 'Event unbekannt');
+  const c = (courseId && courseById(courseId)) || null;
+  if (!c) throw httpError(400, 'Kurs waehlen');
+  const fd = parseDay(fromDate, 'Startdatum');
+  const td = parseDay(toDate, 'Enddatum');
+  if (!fd || !td) throw httpError(400, 'Zeitraum (von/bis) angeben');
+  if (td < fd) throw httpError(400, 'Enddatum liegt vor dem Startdatum');
+  const cup = {
+    id: genId(),
+    name: String(name || 'Cup').trim().slice(0, 60) || 'Cup',
+    eventId: eventId || null,
+    fromDate: fd,
+    toDate: td,
+    minRunSeconds: parseMinRun(minRunSeconds, c.minLapSeconds || 120),
+    handicap: handicap.normalize(hc),
+    struck: {},          // gestrichene Fahrten { runId: { note, at } }
+    overrides: {},       // je Boot { status: 'DSQ'|'RET'|'DNC', note }
+    official: false,
+    createdAt: Date.now()
+  };
+  copyCupCourse(cup, c);
+  state.cups.push(cup);
+  save();
+  return cup;
+}
+
+function updateCup(id, patch = {}) {
+  const cup = getCup(id);
+  assertCupEditable(cup);
+  if (patch.name != null) cup.name = String(patch.name).trim().slice(0, 60) || cup.name;
+  if (patch.fromDate !== undefined) cup.fromDate = parseDay(patch.fromDate, 'Startdatum') || cup.fromDate;
+  if (patch.toDate !== undefined) cup.toDate = parseDay(patch.toDate, 'Enddatum') || cup.toDate;
+  if (cup.toDate < cup.fromDate) throw httpError(400, 'Enddatum liegt vor dem Startdatum');
+  if (patch.minRunSeconds != null) cup.minRunSeconds = parseMinRun(patch.minRunSeconds, cup.minRunSeconds);
+  if (patch.handicap != null) cup.handicap = handicap.normalize(patch.handicap);
+  if (patch.eventId !== undefined) {
+    if (patch.eventId && !eventById(patch.eventId)) throw httpError(404, 'Event unbekannt');
+    cup.eventId = patch.eventId || null;
+  }
+  // Kurs neu uebernehmen (gleicher oder anderer Kurs): alle Fahrten werden mit der neuen Geometrie neu erkannt
+  if (patch.courseId) {
+    const c = courseById(patch.courseId);
+    if (!c) throw httpError(404, 'Kurs unbekannt');
+    copyCupCourse(cup, c);
+  }
+  cupCache.delete(cup.id);
+  save();
+  return cup;
+}
+
+function deleteCup(id) {
+  const cup = getCup(id);
+  assertCupEditable(cup);
+  state.cups = state.cups.filter((c) => c.id !== id);
+  cupCache.delete(id);
+  save();
+}
+
+/** Fahrt streichen (struck=true, mit Begruendung) oder wieder zaehlen lassen. */
+function strikeCupRun(id, rid, { struck = true, note = '' } = {}) {
+  const cup = getCup(id);
+  assertCupEditable(cup);
+  const key = String(rid || '');
+  if (!/^[a-z0-9]+-\d+$/i.test(key)) throw httpError(400, 'Fahrt ungueltig');
+  if (struck === true || struck === 'true') cup.struck[key] = { note: String(note || '').slice(0, 200), at: Date.now() };
+  else delete cup.struck[key];
+  cupCache.delete(cup.id);
+  save();
+  return cup;
+}
+
+/** Boot ganz ausschliessen (DSQ/RET/DNC) oder Bemerkung setzen; leer = aufheben. */
+function setCupOverride(id, trackerId, { status, note } = {}) {
+  const cup = getCup(id);
+  assertCupEditable(cup);
+  if (!store.getTracker(trackerId)) throw httpError(404, 'Tracker unbekannt');
+  const ov = {};
+  if (status) {
+    if (!CUP_STATUS.includes(status)) throw httpError(400, 'Statuscode ungueltig');
+    ov.status = status;
+  }
+  if (note) ov.note = String(note).slice(0, 200);
+  if (Object.keys(ov).length) cup.overrides[trackerId] = ov;
+  else delete cup.overrides[trackerId];
+  cupCache.delete(cup.id);
+  save();
+  return cup;
+}
+
+/** Freigeben friert die ganze Rangliste ein (Fahrten, Zeiten, Yardstickzahlen); Zuruecknehmen rechnet wieder live. */
+function setCupOfficial(id, official, now = Date.now()) {
+  const cup = getCup(id);
+  if (official) {
+    if (cup.archive) throw httpError(409, 'Cup ist archiviert');
+    cup.official = false;
+    const results = computeCupResults(cup, now, { fresh: true });
+    cup.official = true;
+    cup.officialAt = now;
+    cup.frozen = { at: now, results };
+  } else {
+    if (cup.archive) throw httpError(409, 'Cup ist archiviert (Spuren geloescht) - Freigabe bleibt');
+    cup.official = false;
+    cup.officialAt = null;
+    delete cup.frozen;
+  }
+  cupCache.delete(cup.id);
+  save();
+  return cup;
+}
+
+function cupFinishPl(cup) {
+  const f = cup.finishLine;
+  if (!f || !f.a || !f.b) return null;
+  if (f.mark && timing.prepareLine(f)) return timing.prepareLine(f);
+  const pj = timing.makeProjector((f.a.lat + f.b.lat) / 2, (f.a.lon + f.b.lon) / 2);
+  const un = timing.makeUnprojector((f.a.lat + f.b.lat) / 2, (f.a.lon + f.b.lon) / 2);
+  const A = pj(f.a);
+  const B = pj(f.b);
+  const mark = un({ x: (A.x + B.x) / 2 - (B.y - A.y), y: (A.y + B.y) / 2 + (B.x - A.x) });   // senkrecht neben der Mitte
+  return timing.prepareLine({ a: f.a, b: f.b, mark });
+}
+
+function cupHead(cup, hc, extra = {}) {
+  const w = cupWindow(cup);
+  return {
+    id: cup.id, name: cup.name, eventId: cup.eventId || null, courseName: cup.courseName || null, fromDate: cup.fromDate, toDate: cup.toDate,
+    from: w.from, to: w.to, minRunSeconds: cup.minRunSeconds,
+    marks: ((cup.course && cup.course.marks) || []).length, official: !!cup.official, officialAt: cup.officialAt || null, handicap: hc, ...extra
+  };
+}
+
+/**
+ * Cup-Rangliste. Je Boot alle erkannten Fahrten (gestrichene markiert), die beste gueltige Fahrt, Rang nach gesegelter Zeit (rankElapsed)
+ * und nach berechneter Zeit (rank). Freigegeben: eingefrorener Stand; archiviert (Loeschfrist): gespeicherter Stand.
+ */
+function computeCupResults(cup, now = Date.now(), { fresh = false } = {}) {
+  if (cup.archive) return clone(cup.archive.results);
+  if (cup.official && cup.frozen) return clone(cup.frozen.results);
+  const cached = cupCache.get(cup.id);
+  if (!fresh && cached && now - cached.at < CUP_TTL_MS) return clone(cached.data);
+  const hc = handicap.describe(cup.handicap);
+  const w = cupWindow(cup);
+  const pl = timing.prepareLine(cup.line);
+  // Ziellinie: Richtung egal - fehlt die Referenz (Kursseite), genuegt ein beliebiger Punkt neben der Linie fuer die Rechnung
+  const finishPl = cupFinishPl(cup);
+  const marks = (cup.course && cup.course.marks) || [];
+  const radiusM = (cup.course && cup.course.radiusM) || DEFAULT_RADIUS_M;
+  const headWarnings = [];
+  if (!pl) headWarnings.push('Keine gueltige Start-Linie');
+  const entries = [];
+  for (const boat of roster({ eventId: cup.eventId, groupId: null, handicap: cup.handicap })) {
+    const tracker = store.getTracker(boat.trackerId);
+    const ov = cup.overrides[boat.trackerId] || {};
+    const found = pl
+      ? cupLib.findRuns({ pl, finishPl, fixes: store.readHistoryCached(boat.trackerId), marks, from: w.from, to: w.to, now,
+        options: { minRunSeconds: cup.minRunSeconds, radiusM } })
+      : { runs: [], open: null, incomplete: [] };
+    const ys = boat.yardstick;
+    const runs = found.runs.map((r) => {
+      const id = cupLib.runId(boat.trackerId, r.startTs);
+      const s = cup.struck[id];
+      return { id, ...r, correctedSec: timing.correctedSeconds(r.elapsedSec, ys, hc.factor), struck: !!s, strikeNote: s ? s.note : '' };
+    });
+    const valid = runs.filter((r) => !r.struck);
+    const best = valid.length ? valid.reduce((a, b) => (b.elapsedSec < a.elapsedSec ? b : a)) : null;
+    if (best) best.best = true;
+    const warnings = [];
+    if (ys == null) warnings.push(`Klasse ${boat.className} hat keine Yardstickzahl für ${hc.listLabel} - keine berechnete Zeit`);
+    if (best) warnings.push(...best.warnings);
+    const status = ov.status || (best ? 'OK' : 'NORUN');
+    entries.push({
+      trackerId: boat.trackerId, name: tracker.name, color: tracker.color, sailNo: boat.sailNo, helm: boat.helm, className: boat.className, yardstick: ys,
+      status,
+      runCount: runs.length,
+      bestRunId: best ? best.id : null,
+      bestStartTs: best ? best.startTs : null,
+      elapsedSec: best && !ov.status ? best.elapsedSec : null,
+      correctedSec: best && !ov.status ? best.correctedSec : null,
+      note: ov.note || '',
+      runs: runs.sort((a, b) => b.startTs - a.startTs),
+      open: found.open,
+      incomplete: found.incomplete.sort((a, b) => b.startTs - a.startTs).slice(0, 20),
+      warnings
+    });
+  }
+  cupLib.rankBy(entries, 'elapsedSec', 'rankElapsed');
+  cupLib.rankBy(entries, 'correctedSec', 'rank');
+  const order = (e) => (e.rank != null ? e.rank : e.rankElapsed != null ? 5e5 + e.rankElapsed : 1e6);
+  entries.sort((x, y) => order(x) - order(y) || x.name.localeCompare(y.name, 'de'));
+  const data = { cup: cupHead(cup, hc, { running: now >= w.from && now <= w.to, warnings: headWarnings, updatedAt: now }), entries };
+  cupCache.set(cup.id, { at: now, data });
+  return clone(data);
+}
+
+function cupCsv(results) {
+  const fmt = (s) => {
+    if (s == null) return '';
+    const t = Math.round(s);
+    return `${Math.floor(t / 3600)}:${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+  };
+  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const iso = (ts) => (ts == null ? '' : new Date(ts).toISOString().replace('T', ' ').slice(0, 19) + ' UTC');
+  const c = results.cup || {};
+  const hc = c.handicap || handicap.describe(null);
+  const rows = [
+    ['Cup', c.name || ''],
+    ['Zeitraum', `${c.fromDate || ''} bis ${c.toDate || ''}`],
+    ['Wertung', hc.label],
+    [],
+    ['Rang Yardstick', 'Rang gesegelt', 'Segelnr', 'Boot', 'Steuermann', 'Klasse', `YS (${hc.listLabel})`, 'Status', 'Beste gesegelte Zeit', 'Beste berechnete Zeit', 'Start der besten Fahrt', 'Fahrten', 'Bemerkung']
+  ];
+  for (const e of results.entries) {
+    rows.push([e.rank ?? '', e.rankElapsed ?? '', e.sailNo, e.name, e.helm, e.className, e.yardstick ?? 'fehlt', e.status,
+      fmt(e.elapsedSec), fmt(e.correctedSec), iso(e.bestStartTs), e.runCount, e.note]);
+  }
+  return '﻿' + rows.map((r) => r.map(q).join(';')).join('\r\n') + '\r\n';
+}
+
+function publicCups() {
+  return (state.cups || []).map((c) => ({
+    id: c.id, name: c.name, eventId: c.eventId || null, courseId: c.courseId || null, courseName: c.courseName || null, fromDate: c.fromDate, toDate: c.toDate,
+    minRunSeconds: c.minRunSeconds, official: !!c.official, archived: !!c.archive,
+    marks: ((c.course && c.course.marks) || []).length, hasFinishLine: !!c.finishLine, handicap: handicap.describe(c.handicap),
+    struck: c.struck, overrides: c.overrides
+  }));
+}
+
 // ---------- Export ----------
 
 function parseTime(v) {
@@ -1616,5 +1896,6 @@ module.exports = {
   setCourse, setFinishLine, setLiveCourse, setEventCourse, raceBoats, resolveFinishLine, applyGeometry, raceEnd, windowFixes,
   addClass, importClasses, setClassYardstick, deleteClass, mergeClasses, registerBoat, unregisterBoat, setLine,
   getRace, tickAuto, createRace, updateRace, deleteRace, startRace, clearStart, setOverride, setOfficial,
-  computeResults, toCsv
+  computeResults, toCsv,
+  getCup, createCup, updateCup, deleteCup, strikeCupRun, setCupOverride, setCupOfficial, computeCupResults, cupCsv, cupWindow
 };

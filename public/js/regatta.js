@@ -978,6 +978,173 @@
     });
   }
 
+  // ---------- Cup (Bestzeit ueber Wochen auf festem Kurs) ----------
+  let cupResults = {};
+  const openCupBoats = new Set();   // aufgeklappte Fahrtenlisten (bleiben beim Auto-Refresh offen)
+  let cupFormBound = false;
+  const fmtDay = (ts) => (ts ? new Date(ts).toLocaleString('de-CH', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '–');
+  const CUP_STATUS = ['DSQ', 'RET', 'DNC'];
+
+  function renderCupForm() {
+    const keepSys = $('cup-hc').value || 'dsv';
+    const keepList = $('cup-hclist').value || 'dsv';
+    $('cup-hc').innerHTML = sysOptions(keepSys);
+    $('cup-hclist').innerHTML = listOptions(keepList);
+    if (!cupFormBound) { bindHandicap($('cup-form'), $('cup-hc-note')); cupFormBound = true; }
+    const list = regatta.courses || [];
+    const keep = $('cup-course').value;
+    $('cup-course').innerHTML = list.map((c) => `<option value="${esc(c.id)}">${esc(courseLabel(c))}</option>`).join('');
+    $('cup-course').value = list.some((c) => c.id === keep) ? keep : regatta.activeCourseId;
+    document.querySelectorAll('.ret-days').forEach((el) => { el.textContent = retentionDays; });
+    const ev = curEv();
+    if (ev && !$('cup-from').value && ev.startDate) $('cup-from').value = ev.startDate;
+    if (ev && !$('cup-to').value && ev.endDate) $('cup-to').value = ev.endDate;
+  }
+  $('cup-course').addEventListener('change', () => {
+    const c = (regatta.courses || []).find((x) => x.id === $('cup-course').value);
+    if (c) $('cup-minrun').value = c.minLapSeconds || 120;
+  });
+  $('cup-create').addEventListener('click', guard(async () => {
+    await api('/api/admin/cups', 'POST', {
+      name: $('cup-name').value, courseId: $('cup-course').value || undefined, fromDate: $('cup-from').value, toDate: $('cup-to').value,
+      minRunSeconds: $('cup-minrun').value,
+      handicap: readHandicap($('cup-form')), eventId: curEvent || null
+    });
+    $('cup-name').value = '';
+    await load();
+  }));
+
+  function cupRunRows(c, e) {
+    const key = `${c.id}:${e.trackerId}`;
+    if (!openCupBoats.has(key)) return '';
+    const runs = e.runs.map((r) => `<tr class="${r.struck ? 'hint' : ''}">
+        <td>${r.best ? '<b>beste</b>' : ''}${r.struck ? 'gestrichen' : ''}</td>
+        <td>${esc(fmtDay(r.startTs))}</td>
+        <td class="num">${r.struck ? `<s>${fmtDur(r.elapsedSec)}</s>` : fmtDur(r.elapsedSec)}<span class="hint"> ±${(r.uncertaintyMs / 2000).toFixed(1)}s</span></td>
+        <td class="num">${fmtDur(r.correctedSec)}</td>
+        <td>${r.warnings.length ? `<div class="warn-text">${r.warnings.map(esc).join('<br>')}</div>` : ''}${r.strikeNote ? `<div class="hint">${esc(r.strikeNote)}</div>` : ''}</td>
+        <td>${c.official ? '' : r.struck
+          ? `<button class="secondary cup-unstrike" data-run="${esc(r.id)}">wieder zählen</button>`
+          : `<input type="text" class="cup-note" placeholder="Grund" style="width:140px" /> <button class="secondary cup-strike" data-run="${esc(r.id)}">streichen</button>`}</td></tr>`).join('');
+    const inc = (e.incomplete || []).map((x) => `<tr class="hint"><td>ungültig</td><td>${esc(fmtDay(x.startTs))}</td><td colspan="4">${esc(x.reason)} (${x.marksDone} von ${x.of} Bojen)</td></tr>`).join('');
+    const ov = c.overrides[e.trackerId] || {};
+    const form = c.official ? '' : `<div class="row" data-t="${esc(e.trackerId)}">
+        <div class="field"><label>Boot ausschliessen</label><select class="cup-ov-status"><option value="">(nein)</option>
+          ${CUP_STATUS.map((s) => `<option ${ov.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+        <div class="field"><label>Bemerkung</label><input type="text" class="cup-ov-note" value="${esc(ov.note)}" /></div>
+        <button class="secondary cup-ov-save">Speichern</button></div>`;
+    return `<tr><td colspan="8" style="background:var(--panel)">
+        ${runs || inc ? `<table class="results"><thead><tr><th></th><th>Start</th><th>Gesegelt</th><th>Berechnet</th><th>Hinweise</th><th></th></tr></thead><tbody>${runs}${inc}</tbody></table>` : '<p class="hint">Noch keine Fahrt erkannt.</p>'}
+        ${form}</td></tr>`;
+  }
+
+  function cupCard(c) {
+    const res = cupResults[c.id];
+    const head = `<div class="row">
+        <div style="font-weight:700;font-size:1.05rem">${esc(c.name)}</div>
+        <span class="badge">Cup ${esc(c.fromDate)} bis ${esc(c.toDate)}</span>
+        ${c.courseName ? `<span class="badge">${esc(c.courseName)}</span>` : ''}
+        <span class="badge">${c.marks} Boje${c.marks === 1 ? '' : 'n'} · Ziel ${c.hasFinishLine ? 'eigene Ziellinie' : 'Start-Linie'}</span>
+        ${c.official ? '<span class="badge official">OFFIZIELL</span>' : '<span class="badge warn">vorläufig</span>'}
+        ${c.archived ? '<span class="badge">archiviert (Spuren gelöscht)</span>' : ''}
+        ${c.handicap ? `<span class="badge ${c.handicap.provisional ? 'warn' : ''}" title="${esc(c.handicap.note || '')}">${esc(c.handicap.label)}</span>` : ''}
+      </div>
+      ${res && res.cup && res.cup.warnings && res.cup.warnings.length ? `<p class="warn-text">${res.cup.warnings.map(esc).join('<br>')}</p>` : ''}`;
+    const settings = c.official || c.archived ? '' : `<div class="row">
+        <div class="field"><label>Von</label><input type="date" class="cc-from" value="${esc(c.fromDate)}" /></div>
+        <div class="field"><label>Bis</label><input type="date" class="cc-to" value="${esc(c.toDate)}" /></div>
+        <div class="field"><label>Min. Dauer (s)</label><input type="number" class="cc-minrun" min="10" value="${c.minRunSeconds}" style="width:80px" /></div>
+        <span class="cc-hc row" style="margin:0">
+          <span class="field"><label>Wertungssystem</label><select class="hc-sys" style="width:auto">${sysOptions((c.handicap || {}).system || 'dsv')}</select></span>
+          <span class="field"><label>Faktor</label><input type="number" class="hc-factor" min="0.01" step="any" value="${(c.handicap || {}).factor ?? 100}" style="width:80px" /></span>
+          <span class="field hc-list-field" style="display:none"><label>Zahlen aus Liste</label><select class="hc-list" style="width:auto">${listOptions((c.handicap || {}).list || 'dsv')}</select></span>
+        </span>
+        <button class="secondary cc-save">Speichern</button>
+        <button class="secondary cc-geo" title="Linie, Ziellinie und Bojen neu aus dem Kurs übernehmen; alle Fahrten werden neu erkannt">Kurs neu übernehmen</button>
+        <button class="danger cc-del">Cup löschen</button>
+      </div>`;
+    let table = '';
+    if (res && res.entries.length) {
+      table = `<table class="results"><thead><tr><th>Rang YS</th><th>Rang gesegelt</th><th>Boot</th><th>Klasse / YS</th><th>Fahrten</th><th>Beste gesegelt</th><th>Beste berechnet</th><th></th></tr></thead><tbody>
+        ${res.entries.map((e) => `<tr>
+          <td class="num"><b>${e.rank ?? (e.status === 'OK' ? '' : esc(e.status))}</b></td>
+          <td class="num">${e.rankElapsed ?? ''}</td>
+          <td>${esc(boatLabel(e))}<div class="hint">${esc(e.helm)}${!c.archived && (e.helm || (e.name && e.name !== e.sailNo)) ? ` <a href="#" class="cup-rm-name" data-t="${esc(e.trackerId)}" style="color:var(--muted)">Name entfernen</a>` : ''}</div>
+            ${e.open ? `<div class="hint">unterwegs seit ${esc(fmtClock(e.open.startTs))} · ${e.open.marksDone} von ${e.open.of} Bojen</div>` : ''}
+            ${e.warnings.length ? `<div class="warn-text">${e.warnings.map(esc).join('<br>')}</div>` : ''}${e.note ? `<div class="hint">${esc(e.note)}</div>` : ''}</td>
+          <td>${esc(e.className)} / ${e.yardstick != null ? e.yardstick : '<span class="warn-text">fehlt</span>'}</td>
+          <td class="num">${e.runCount}${(e.incomplete || []).length ? `<span class="hint"> (+${e.incomplete.length} ungültig)</span>` : ''}</td>
+          <td class="num">${fmtDur(e.elapsedSec)}${e.bestStartTs ? `<div class="hint">${esc(fmtDay(e.bestStartTs))}</div>` : ''}</td>
+          <td class="num"><b>${fmtDur(e.correctedSec)}</b></td>
+          <td><a href="#" class="cup-open" data-key="${esc(`${c.id}:${e.trackerId}`)}" style="color:var(--accent)">${openCupBoats.has(`${c.id}:${e.trackerId}`) ? 'zuklappen' : 'Fahrten'}</a></td></tr>
+          ${cupRunRows(c, e)}`).join('')}</tbody></table>`;
+    } else {
+      table = '<p class="hint">Keine angemeldeten Boote.</p>';
+    }
+    const footer = `<div class="row" style="margin-top:0.6rem">
+        ${c.archived ? '' : `<button class="${c.official ? 'secondary' : ''} cc-official">${c.official ? 'Freigabe zurücknehmen' : 'Cup-Rangliste offiziell freigeben'}</button>`}
+        <a href="/api/cups/${c.id}/results.csv" style="color:var(--accent)">CSV</a>
+        ${res && res.cup && res.cup.updatedAt ? `<span class="hint">Stand ${esc(fmtDay(res.cup.updatedAt))}</span>` : ''}
+      </div>`;
+    return `<div class="card" data-cup="${c.id}" style="background:var(--panel-2)">${head}${settings}${table}${footer}</div>`;
+  }
+
+  function renderCups() {
+    const mine = (regatta.cups || []).filter((c) => inCur(c.eventId));
+    $('cups-sum').textContent = mine.length ? `${mine.length} Cup${mine.length === 1 ? '' : 's'}` : '';
+    $('cups').innerHTML = mine.length ? mine.slice().reverse().map(cupCard).join('') : `<p class="hint">Noch kein Cup${curEvent ? ' in diesem Event' : ' ohne Event'}.</p>`;
+    $('cups').querySelectorAll('[data-cup]').forEach((card) => {
+      const id = card.dataset.cup;
+      const c = regatta.cups.find((x) => x.id === id);
+      const on = (sel, fn) => { const el = card.querySelector(sel); if (el) el.addEventListener('click', guard(fn)); };
+      const hcBox = card.querySelector('.cc-hc');
+      if (hcBox) bindHandicap(hcBox, null);
+      on('.cc-save', async () => {
+        await api(`/api/admin/cups/${id}`, 'PATCH', {
+          fromDate: card.querySelector('.cc-from').value, toDate: card.querySelector('.cc-to').value,
+          minRunSeconds: card.querySelector('.cc-minrun').value, handicap: readHandicap(hcBox)
+        });
+        await load();
+      });
+      on('.cc-geo', async () => {
+        if (!confirm(`Linie, Ziellinie und Bojen neu aus dem Kurs "${c.courseName}" übernehmen? Alle Fahrten werden mit der neuen Geometrie neu erkannt.`)) return;
+        await api(`/api/admin/cups/${id}`, 'PATCH', { courseId: c.courseId });
+        await load();
+      });
+      on('.cc-del', async () => { if (confirm('Cup wirklich löschen? Die Spuren bleiben, die Rangliste und gestrichene Fahrten gehen verloren.')) { await api(`/api/admin/cups/${id}`, 'DELETE'); await load(); } });
+      on('.cc-official', async () => {
+        if (!c.official && !confirm('Cup-Rangliste offiziell freigeben? Danach ist sie eingefroren: neue Fahrten zählen nicht mehr.')) return;
+        if (c.official && !confirm('Freigabe zurücknehmen? Die Rangliste rechnet danach wieder mit allen Fahrten im Zeitraum.')) return;
+        await api(`/api/admin/cups/${id}/official`, 'POST', { official: !c.official }); await load();
+      });
+      card.querySelectorAll('.cup-open').forEach((a) => a.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        openCupBoats.has(a.dataset.key) ? openCupBoats.delete(a.dataset.key) : openCupBoats.add(a.dataset.key);
+        renderCups();
+      }));
+      card.querySelectorAll('.cup-strike').forEach((b) => b.addEventListener('click', guard(async () => {
+        const note = b.parentElement.querySelector('.cup-note').value;
+        await api(`/api/admin/cups/${id}/runs/${encodeURIComponent(b.dataset.run)}`, 'PUT', { struck: true, note });
+        await load();
+      })));
+      card.querySelectorAll('.cup-unstrike').forEach((b) => b.addEventListener('click', guard(async () => {
+        await api(`/api/admin/cups/${id}/runs/${encodeURIComponent(b.dataset.run)}`, 'PUT', { struck: false });
+        await load();
+      })));
+      card.querySelectorAll('.cup-ov-save').forEach((b) => b.addEventListener('click', guard(async () => {
+        const row = b.closest('.row');
+        await api(`/api/admin/cups/${id}/override/${row.dataset.t}`, 'PUT', { status: row.querySelector('.cup-ov-status').value || undefined, note: row.querySelector('.cup-ov-note').value || undefined });
+        await load();
+      })));
+      card.querySelectorAll('.cup-rm-name').forEach((a) => a.addEventListener('click', guard(async (ev) => {
+        ev.preventDefault();
+        if (!confirm('Namen der Steuerperson aus allen Ergebnissen dieses Boots entfernen? Segelnummer, Klasse, Rang und Zeiten bleiben. Das lässt sich nicht rückgängig machen.')) return;
+        await api(`/api/admin/cups/${id}/remove-name`, 'POST', { trackerId: a.dataset.t });
+        await load();
+      })));
+    });
+  }
+
   /** Kurzinfo in der Titelzeile der einklappbaren Abschnitte (sichtbar auch zugeklappt) */
   function renderSummaries() {
     const ev = events.find((e) => e.id === curEvent);
@@ -1002,8 +1169,12 @@
     await Promise.all(regatta.races.filter((r) => inCur(r.eventId) && (r.startTs != null || r.auto)).map(async (r) => {
       results[r.id] = await api(`/api/races/${r.id}/results`);
     }));
+    cupResults = {};
+    await Promise.all((regatta.cups || []).filter((c) => inCur(c.eventId)).map(async (c) => {
+      cupResults[c.id] = await api(`/api/cups/${c.id}/results`).catch(() => null);
+    }));
     renderClasses(); renderBoats(); renderRaces(); renderCourseSelect(); renderFinishPanel(); renderLiveButton(); renderHandicapForm();
-    renderEventCourses(); renderRaceGroups();
+    renderEventCourses(); renderRaceGroups(); renderCupForm(); renderCups();
     renderSummaries();
     await loadHistory();
     await loadDetectedMarks();
@@ -1328,5 +1499,5 @@
   // Auto-Refresh der Ergebnisse (nicht waehrend ein Korrektur-Formular offen ist)
   // Kein Auto-Refresh, solange in ein Feld getippt wird (Fokus in Eingabefeld/Auswahl) oder ungespeicherte Boots-Eingaben existieren.
   const typing = () => { const a = document.activeElement; return !!a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName); };
-  setInterval(() => { if (!firstLoad && !openRows.size && !typing() && !Object.keys(boatDraft).length && !document.activeElement.closest('#races')) load().catch(() => {}); }, 10000);
+  setInterval(() => { if (!firstLoad && !openRows.size && !typing() && !Object.keys(boatDraft).length && !document.activeElement.closest('#races,#cups')) load().catch(() => {}); }, 10000);
 })();

@@ -21,6 +21,33 @@
     EventPick.mount(document.getElementById('event-select'), () => load().catch(() => {}), document.getElementById('event-wrap'));
     const races = reg.races.filter((r) => r.startTs != null && EventPick.raceVisible(r)).reverse();
     const out = [];
+    // Cups: zwei Ranglisten (schnellstes Boot nach gesegelter Zeit und nach Yardstick), je Boot die beste Fahrt im Zeitraum
+    for (const c of (reg.cups || []).filter((x) => EventPick.raceVisible(x)).reverse()) {
+      const res = await (await fetch(`/api/cups/${c.id}/results`)).json();
+      const day = (ts) => (ts ? new Date(ts).toLocaleDateString('de-CH') : '');
+      const table = (key, rankKey, title) => {
+        const list = res.entries.filter((e) => e[rankKey] != null).sort((a, b) => a[rankKey] - b[rankKey]);
+        return `<h3 style="margin:0.8rem 0 0.3rem">${title}</h3>
+          <table class="results"><thead><tr><th>Rang</th><th>Boot</th><th>Klasse</th><th>Gesegelt</th><th>Berechnet</th><th>Fahrten</th></tr></thead><tbody>
+          ${list.map((e) => `<tr><td class="num"><b>${e[rankKey]}</b></td>
+            <td>${esc(boatLabel(e))}<div class="hint">${esc(e.helm)}</div></td>
+            <td>${esc(e.className)} (${e.yardstick != null ? e.yardstick : 'Zahl fehlt'})</td>
+            <td class="num">${key === 'elapsedSec' ? `<b>${fmt(e.elapsedSec)}</b>` : fmt(e.elapsedSec)}<div class="hint">${esc(day(e.bestStartTs))}</div></td>
+            <td class="num">${key === 'correctedSec' ? `<b>${fmt(e.correctedSec)}</b>` : fmt(e.correctedSec)}</td>
+            <td class="num">${e.runCount}</td></tr>`).join('') || '<tr><td colspan="6" class="hint">Noch keine gültige Fahrt.</td></tr>'}
+          </tbody></table>`;
+      };
+      const cup = res.cup || c;
+      out.push(`<div class="card"><div class="row">
+          <h2 style="margin:0">${esc(c.name)}</h2>
+          ${c.official ? '<span class="badge official">OFFIZIELL</span>' : '<span class="badge warn">vorlaeufig</span>'}
+          <span class="hint">Cup ${esc(new Date(`${c.fromDate}T12:00:00Z`).toLocaleDateString('de-CH'))} bis ${esc(new Date(`${c.toDate}T12:00:00Z`).toLocaleDateString('de-CH'))} · ${esc(c.courseName || '')} · beste Fahrt je Boot zählt</span>
+          ${cup.handicap ? `<span class="badge ${cup.handicap.provisional ? 'warn' : ''}" title="${esc(cup.handicap.note || '')}">${esc(cup.handicap.label)}</span>` : ''}
+          <a href="/api/cups/${c.id}/results.csv" style="color:var(--accent)">CSV</a></div>
+        ${table('correctedSec', 'rank', 'Schnellstes Schiff nach Yardstick (berechnete Zeit)')}
+        ${table('elapsedSec', 'rankElapsed', 'Schnellstes Schiff nach gesegelter Zeit')}
+        </div>`);
+    }
     for (const r of races) {
       const res = await (await fetch(`/api/races/${r.id}/results`)).json();
       out.push(`<div class="card"><div class="row">
@@ -36,7 +63,7 @@
           <td class="num">${fmt(e.elapsedSec)}</td><td class="num"><b>${fmt(e.correctedSec)}</b></td></tr>`).join('')}
         </tbody></table></div>`);
     }
-    document.getElementById('races').innerHTML = out.join('') || '<p class="hint">Noch keine gestartete Wettfahrt.</p>';
+    document.getElementById('races').innerHTML = out.join('') || '<p class="hint">Noch keine gestartete Wettfahrt und kein Cup.</p>';
   }
   load().catch(() => {});
   setInterval(() => load().catch(() => {}), 15000);

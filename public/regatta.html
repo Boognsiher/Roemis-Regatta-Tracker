@@ -212,7 +212,34 @@
       </details>
 
       <details class="card sect">
-        <summary>5. Aufzeichnungen und Export <span class="sect-sum" id="hist-sum"></span></summary>
+        <summary>5. Cup (Bestzeit über Wochen) <span class="sect-sum" id="cups-sum"></span></summary>
+        <div class="sect-body">
+        <p class="hint">Ein Cup läuft über einen Zeitraum auf einem festen Kurs. Jedes Boot des Events schaltet seinen Tracker ein, wann es will, und
+          fährt den Kurs ab, so oft es will. <b>Start</b> = Durchgang durch die Start-Linie zwischen den Marken (beide Richtungen),
+          dann alle Bojen in der Reihenfolge des Kurses (innerhalb des Suchradius), <b>Ziel</b> = nächster Durchgang durch die Ziellinie (eigene Ziellinie des Kurses
+          oder die Start-Linie, beide Richtungen). Jeder Durchgang startet zusätzlich eine neue Runde; kreuzt die Bahn die Linie mitten im Kurs, läuft die
+          bisherige Fahrt trotzdem weiter. Keine Maximaldauer: eine Fahrt endet erst, wenn der Tracker über eine Stunde nichts sendet.
+          Gewertet wird je Boot die schnellste gültige Fahrt: eine Rangliste nach gesegelter Zeit und eine nach Yardstick. Achtung Datenschutz: Die Spuren werden <span class="ret-days">90</span> Tage nach dem Event-Ende gelöscht,
+          die Cup-Rangliste bleibt gespeichert - das Event-Ende sollte deshalb nicht vor dem Cup-Ende liegen.</p>
+        <p class="hint">Zum Ausprobieren der Erkennung ohne Wasser: <a href="/cupspiel.html" style="color:var(--accent)">Cup-Segelspiel</a> (Kurs setzen, mit den Pfeiltasten segeln).</p>
+        <div class="row" id="cup-form">
+          <div class="field"><label for="cup-course">Kurs</label><select id="cup-course" style="width:auto"></select></div>
+          <div class="field"><label for="cup-name">Name</label><input type="text" id="cup-name" placeholder="Sommer-Cup 2027" /></div>
+          <div class="field"><label for="cup-from">Von</label><input type="date" id="cup-from" /></div>
+          <div class="field"><label for="cup-to">Bis</label><input type="date" id="cup-to" /></div>
+          <div class="field"><label for="cup-minrun" title="Kürzere Durchgänge gelten als GPS-Zittern an der Linie">Min. Dauer (s)</label><input type="number" id="cup-minrun" value="120" min="10" style="width:80px" /></div>
+          <div class="field"><label for="cup-hc">Wertungssystem</label><select id="cup-hc" class="hc-sys" style="width:auto"></select></div>
+          <div class="field"><label for="cup-factor">Faktor</label><input type="number" id="cup-factor" class="hc-factor" min="0.01" step="any" value="100" style="width:90px" /></div>
+          <div class="field hc-list-field" style="display:none"><label for="cup-hclist">Zahlen aus Liste</label><select id="cup-hclist" class="hc-list" style="width:auto"></select></div>
+          <button id="cup-create">Cup anlegen</button>
+        </div>
+        <p id="cup-hc-note" class="warn-text" style="display:none"></p>
+        <div id="cups"></div>
+        </div>
+      </details>
+
+      <details class="card sect">
+        <summary>6. Aufzeichnungen und Export <span class="sect-sum" id="hist-sum"></span></summary>
         <div class="sect-body">
         <p class="hint">Alle empfangenen Positionen werden dauerhaft gespeichert. Hier siehst du, welche Zeitraeume vorhanden sind, und
           kannst sie als CSV (Excel) oder GPX (Karten-Apps) herunterladen. Fuer eine einzelne Wettfahrt gibt es die Links in der
@@ -230,7 +257,7 @@
       </details>
 
       <details class="card sect">
-        <summary>6. Logs importieren</summary>
+        <summary>7. Logs importieren</summary>
         <div class="sect-body">
         <p class="hint">Getrackte Logs nachtraeglich in die Aufzeichnung einfuegen, zum Beispiel wenn Pakete fehlten oder ein Tracker nur im Flash mitgeschrieben hat.
           Erkannt werden: <b>Flash-Log eines Trackers</b> (CSV aus dem Befehl <span class="mono">d</span>), <b>Server-Export</b> (positionen-*.csv),

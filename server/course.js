@@ -479,6 +479,6 @@ function checkMarks({ pl, fixes, approxMarks, startPassTs, endTs = null, options
 }
 
 module.exports = {
-  checkMarks,
+  checkMarks, sideAtClosest, toXY,
   DEFAULTS, addNeighbors, gateCrossing, detectRoundings, findApex, refineMarks, detectCourse, courseGeometry, progressMeters, liveRanking, analyzeBoatCourse
 };
