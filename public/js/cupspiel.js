@@ -126,12 +126,12 @@
     const best = result.runs.length ? result.runs.reduce((a, b) => (b.elapsedSec < a.elapsedSec ? b : a)) : null;
     $('bestTime').textContent = best ? fmt(best.elapsedSec) : '–';
     $('runs').innerHTML = result.runs.map((r, i) => `<tr class="${r === best ? 'best' : ''}"><td>${i + 1}</td><td>${clockOf(r.startTs)}</td>
-      <td>${fmt(r.elapsedSec)}</td><td>${r.marks.map((m) => `${m.n}${m.passOnly ? '(vorbei)' : ''}`).join(' · ') || '–'}</td></tr>`).join('')
+      <td>${fmt(r.elapsedSec)}</td><td>${r.marks.map((m) => `${m.n}${m.passOnly ? '(vorbei)' : ''}`).join(' → ') || '–'}</td></tr>`).join('')
       || '<tr><td colspan="4" class="hint">Noch keine gültige Fahrt.</td></tr>';
     const o = result.open;
-    const n = course.marks.length;
+    const dirTxt = (x) => (x.direction === 'rueckwaerts' ? 'rückwärts' : 'vorwärts');
     $('status').innerHTML = o
-      ? `<b>Unterwegs</b> seit ${clockOf(o.startTs)} (${fmt((simTs - o.startTs) / 1000)}): ${o.marksDone} von ${o.of} Bojen${o.marksDone < n ? `, als Nächstes Boje ${o.marksDone + 1}` : ', jetzt ins Ziel'}.`
+      ? `<b>Unterwegs</b> seit ${clockOf(o.startTs)} (${fmt((simTs - o.startTs) / 1000)}): ${o.marksDone} von ${o.of} Bojen${o.marksDone ? ` (${dirTxt(o)})` : ''}${o.nextMark ? `, als Nächstes Boje ${o.nextMark}${o.marksDone ? '' : ` (oder Boje ${o.of} für rückwärts)`}` : ', jetzt ins Ziel'}.`
       : sailing ? 'Keine laufende Fahrt: durch die Startlinie fahren (beide Richtungen zählen).' : 'Noch nicht losgefahren.';
     $('incomplete').innerHTML = result.incomplete.length
       ? `Abgebrochene Versuche: ${result.incomplete.slice(-5).map((x) => `${clockOf(x.startTs)} <span class="bad">${x.reason}</span>`).join(' · ')}` : '';

@@ -69,11 +69,39 @@ test('Boje ausgelassen: keine gueltige Fahrt, Versuch mit Grund gemeldet', () =>
   assert.match(r.incomplete[0].reason, /Boje 2 nicht gerundet/);
 });
 
-test('Falsche Reihenfolge (Boje 2 vor Boje 1) zaehlt nicht', () => {
-  const fixes = drive([[0, -150], [0, 100], [600, 1000], [0, 1000], [0, 300], [0, -150]], DAY, 4);
+test('Kurs rueckwaerts (Boje 2 vor Boje 1) zaehlt in derselben Rangliste; durcheinander (1, 3, 2) zaehlt nicht', () => {
+  const rev = drive([[0, -150], [0, 100], [600, 1000], [0, 1000], [0, 300], [0, -150]], DAY, 4);
+  const r = cup.findRuns({ pl, fixes: rev, marks: MARKS, options: opts, now: DAY + 86400000 });
+  assert.strictEqual(r.runs.length, 1);
+  assert.strictEqual(r.runs[0].direction, 'rueckwaerts');
+  assert.deepStrictEqual(r.runs[0].marks.map((m) => m.n), [2, 1]);
+  const three = [pt(0, 1000), pt(600, 1000), pt(600, 400)];
+  const mixed = drive([[0, -150], [0, 1000], [600, 400], [600, 1000], [0, 300], [0, -150]], DAY, 4);
+  const m = cup.findRuns({ pl, fixes: mixed, marks: three, options: opts, now: DAY + 86400000 });
+  assert.strictEqual(m.runs.length, 0);
+  const fwd = drive([[0, -150], [0, 1000], [600, 1000], [600, 400], [0, 300], [0, -150]], DAY, 4);
+  assert.strictEqual(cup.findRuns({ pl, fixes: fwd, marks: three, options: opts }).runs[0].direction, 'vorwaerts');
+});
+
+test('Abgebrochene Runde: nach Boje 1 zurueck durch die Linie und neu gestartet - gewertet wird die neue Runde', () => {
+  const fixes = drive([[0, -150], [0, 1000], [10, -150], [0, -150], [0, 1000], [600, 1000], [0, 300], [0, -150]], DAY, 4);
   const r = cup.findRuns({ pl, fixes, marks: MARKS, options: opts, now: DAY + 86400000 });
+  assert.strictEqual(r.runs.length, 1);
+  const restart = drive([[0, -150], [0, 1000], [10, -150], [0, -150], [0, 0]], DAY, 4).at(-1).ts;
+  assert.ok(Math.abs(r.runs[0].startTs - restart) < 2000, `Start ${(r.runs[0].startTs - DAY) / 1000}`);
+  assert.strictEqual(r.incomplete.length, 0);
+});
+
+test('Abgebrochene Runde ohne Neustart: Tracker aus -> einmal als abgebrochen gemeldet, keine Fahrt', () => {
+  const part = drive([[0, -150], [0, 1000], [10, -150], [0, -400]], DAY, 4);
+  const r = cup.findRuns({ pl, fixes: part, marks: MARKS, options: opts, now: part.at(-1).ts + 2 * 3600000 });
   assert.strictEqual(r.runs.length, 0);
-  assert.strictEqual(r.incomplete.length, 1);                   // gestartet, Boje 1 erreicht, Boje 2 danach nicht mehr
+  assert.strictEqual(r.open, null);
+  assert.strictEqual(r.incomplete.length, 1);
+  assert.match(r.incomplete[0].reason, /Boje 2 nicht gerundet/);
+  // Solange der Tracker noch sendet, gilt der Versuch als unterwegs
+  const live = cup.findRuns({ pl, fixes: part, marks: MARKS, options: opts, now: part.at(-1).ts + 1000 });
+  assert.strictEqual(live.open.marksDone, 1);
 });
 
 test('Keine Maximaldauer; Tracker aus (Funkluecke ueber 60 min) beendet die Fahrt; laufende Fahrt wird als unterwegs gemeldet', () => {
@@ -105,7 +133,9 @@ test('Linie in der Mitte (Skizze): Bahn kreuzt die Linie mitten im Kurs, Fahrt l
   const lap = [[0, 800], [-30, 0], [0, -800], [20, 0]];
   const fixes = drive([[0, -100], ...lap, ...lap, [20, 100]], DAY, 4);
   const r = cup.findRuns({ pl, fixes, marks: loopMarks, options: opts });
-  assert.strictEqual(r.runs.length, 2);
+  // 2 Runden vorwaerts; dazu zaehlt der Kurs rueckwaerts ab dem Durchgang in der Mitte der 1. Runde (unten, Linie, oben, Linie) - gleich lang
+  assert.deepStrictEqual(r.runs.map((x) => x.direction), ['vorwaerts', 'rueckwaerts', 'vorwaerts']);
+  r.runs = r.runs.filter((x) => x.direction === 'vorwaerts');
   assert.ok(Math.abs(r.runs[0].startTs - (DAY + 25000)) < 2000, `Start ${(r.runs[0].startTs - DAY) / 1000}`);
   assert.strictEqual(r.runs[1].startTs, r.runs[0].finishTs);                   // Ziel-Durchgang = Start der naechsten Runde
   const lapM = 800 + Math.hypot(30, 800) * 2 + Math.hypot(20, 800);

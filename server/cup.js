@@ -9,7 +9,8 @@
  *
  * Regeln (mit der Wettfahrtleitung abgestimmt am 15.12.2026):
  *  - Start  = Durchgang durch die Start-Linie zwischen den Marken, in BEIDE Richtungen. Jeder Durchgang eroeffnet eine neue Kandidaten-Fahrt.
- *  - Bojen  = alle Bojen/Tore des Kurses in der vorgegebenen Reihenfolge, je innerhalb des Suchradius gerundet oder passiert.
+ *  - Bojen  = alle Bojen/Tore des Kurses der Reihe nach, VORWAERTS (1, 2, 3) oder RUECKWAERTS (3, 2, 1), je innerhalb des Suchradius gerundet
+ *             oder passiert. Beide Richtungen zaehlen in derselben Rangliste (der Wind kommt nicht immer von derselben Seite).
  *  - Ziel   = erster Durchgang durch die Ziellinie (eigene Ziellinie des Kurses, sonst die Start-Linie), egal in welche Richtung, nach der letzten Boje.
  *  - Die Bahn darf die Linie mitten im Kurs kreuzen (z. B. Linie in der Mitte, Boje oben und unten): Ein solcher Durchgang beendet die laufende
  *    Fahrt nicht, er eroeffnet nur eine weitere Kandidaten-Fahrt, die parallel laeuft. Enden mehrere gueltige Kandidaten am selben Ziel-Durchgang,
@@ -28,6 +29,9 @@ const DEFAULTS = {
   radiusM: 250,
   lineTolM: 3            // GPS-Toleranz an den Linien-Enden (wie bei den Wettfahrten)
 };
+
+/** Gibt es schon eine gueltige Fahrt mit diesem Start (in der anderen Richtung)? */
+const byFinishHas = (map, startTs) => [...map.values()].some((r) => r.startTs === startTs);
 
 /** Fahrt-Kennung, stabil ueber Neuberechnungen (fuer das Streichen): Tracker und Start-Sekunde. */
 const runId = (trackerId, startTs) => `${trackerId}-${Math.round(startTs / 1000)}`;
@@ -86,6 +90,20 @@ function findRuns({ pl, finishPl = null, fixes: fixesRaw, marks = [], from = -In
   const minMs = o.minRunSeconds * 1000;
   const SIDE = { port: 'an Backbord', starboard: 'an Steuerbord' };
 
+  // Der Kurs zaehlt in beiden Richtungen (Bojen vorwaerts 1, 2, 3 ... oder rueckwaerts ... 3, 2, 1), damit er bei jeder Windrichtung gesegelt
+  // werden kann. Jeder Linien-Durchgang eroeffnet je Richtung einen Kandidaten; beide kommen in dieselbe Rangliste.
+  const FLIP = { port: 'starboard', starboard: 'port' };
+  const orders = [{ dir: 'vorwaerts', idx: marksXY.map((_, i) => i) }];
+  if (marksXY.length > 1) orders.push({ dir: 'rueckwaerts', idx: marksXY.map((_, i) => marksXY.length - 1 - i) });
+  orders.forEach((ord) => {
+    ord.xy = ord.idx.map((i) => marksXY[i]);
+    // Verlangte Umrundungsseite: rueckwaerts gefahren liegt die Boje auf der anderen Seite
+    ord.want = ord.idx.map((i) => {
+      const r = marks[i] && (marks[i].rounding === 'port' || marks[i].rounding === 'starboard') ? marks[i].rounding : null;
+      return r && ord.dir === 'rueckwaerts' ? FLIP[r] : r;
+    });
+  });
+
   const byFinish = new Map();
   starts.forEach((s, idx) => {
     const tMax = Math.min(segEndAt(s.ts), to);
@@ -93,47 +111,56 @@ function findRuns({ pl, finishPl = null, fixes: fixesRaw, marks = [], from = -In
     const i0 = lowerBound(pts, s.ts - 60000);
     const i1 = lowerBound(pts, tMax + 60000);
     const win = pts.slice(i0, i1);
-    const evs = marksXY.length ? courseLib.detectRoundings(win, marksXY, s.ts, tMax, o.radiusM, turnOpts, mid, 1) : [];
-    const lastMarkTs = evs.length ? evs[evs.length - 1].t : s.ts;
-    let fin = null;
-    if (evs.length === marksXY.length) {
-      fin = finishes.find((f) => f.ts > lastMarkTs && f.ts > s.ts && f.ts - s.ts >= minMs && f.ts <= tMax) || null;
-    }
-    if (fin) {
-      const warnings = [];
-      evs.forEach((e) => {
-        const want = marks[e.k] && (marks[e.k].rounding === 'port' || marks[e.k].rounding === 'starboard') ? marks[e.k].rounding : null;
-        if (!want || marksXY[e.k].gate) return;
-        const side = courseLib.sideAtClosest(win, marksXY[e.k], e.t);
-        if (side && side !== want) warnings.push(`Boje ${e.k + 1} ${SIDE[side]} gelassen, verlangt ist ${SIDE[want]} - bitte pruefen`);
-      });
-      if (fin.uncertaintyMs > 10000) warnings.push(`Zieldurchgang unsicher: Luecke von ${Math.round(fin.uncertaintyMs / 1000)} s zwischen den GPS-Positionen`);
-      if (s.uncertaintyMs > 10000) warnings.push(`Startdurchgang unsicher: Luecke von ${Math.round(s.uncertaintyMs / 1000)} s zwischen den GPS-Positionen`);
-      const run = {
-        startTs: s.ts,
-        finishTs: fin.ts,
-        elapsedSec: (fin.ts - s.ts) / 1000,
-        uncertaintyMs: Math.max(s.uncertaintyMs, fin.uncertaintyMs),
-        marks: evs.map((e) => ({ n: e.k + 1, ts: e.t, passOnly: !!e.passOnly })),
-        warnings
-      };
-      const prev = byFinish.get(fin.ts);
-      if (!prev || run.startTs > prev.startTs) byFinish.set(fin.ts, run);   // Neustart: der spaetere Start (kuerzere Fahrt) zaehlt
-      return;
-    }
-    // Keine gueltige Fahrt ab diesem Start. Nur melden, wenn sie wirklich angefangen wurde (Boje 1 erreicht) und kein neuer Start sie vorher abgeloest hat.
-    const item = { startTs: s.ts, marksDone: evs.length, of: marksXY.length };
     const stillRunning = tMax === lastTs && lastTs >= now - gapMs && now <= to;   // Tracker sendet noch, Cup laeuft noch
+    const next = starts[idx + 1];
+    let bestTry = null;                                                          // weitester ungueltiger Versuch dieses Starts
+    orders.forEach((ord) => {
+      const evs = ord.xy.length ? courseLib.detectRoundings(win, ord.xy, s.ts, tMax, o.radiusM, turnOpts, mid, 1) : [];
+      const lastMarkTs = evs.length ? evs[evs.length - 1].t : s.ts;
+      const fin = evs.length === ord.xy.length
+        ? finishes.find((f) => f.ts > lastMarkTs && f.ts > s.ts && f.ts - s.ts >= minMs && f.ts <= tMax) || null
+        : null;
+      if (fin) {
+        const warnings = [];
+        evs.forEach((e) => {
+          const want = ord.want[e.k];
+          if (!want || ord.xy[e.k].gate) return;
+          const side = courseLib.sideAtClosest(win, ord.xy[e.k], e.t);
+          if (side && side !== want) warnings.push(`Boje ${ord.idx[e.k] + 1} ${SIDE[side]} gelassen, verlangt ist ${SIDE[want]} - bitte pruefen`);
+        });
+        if (fin.uncertaintyMs > 10000) warnings.push(`Zieldurchgang unsicher: Luecke von ${Math.round(fin.uncertaintyMs / 1000)} s zwischen den GPS-Positionen`);
+        if (s.uncertaintyMs > 10000) warnings.push(`Startdurchgang unsicher: Luecke von ${Math.round(s.uncertaintyMs / 1000)} s zwischen den GPS-Positionen`);
+        const run = {
+          startTs: s.ts,
+          finishTs: fin.ts,
+          elapsedSec: (fin.ts - s.ts) / 1000,
+          direction: ord.dir,
+          uncertaintyMs: Math.max(s.uncertaintyMs, fin.uncertaintyMs),
+          marks: evs.map((e) => ({ n: ord.idx[e.k] + 1, ts: e.t, passOnly: !!e.passOnly })),
+          warnings
+        };
+        const prev = byFinish.get(fin.ts);
+        if (!prev || run.startTs > prev.startTs) byFinish.set(fin.ts, run);   // Neustart: der spaetere Start (kuerzere Fahrt) zaehlt
+        return;
+      }
+      const item = {
+        startTs: s.ts, direction: ord.dir, marksDone: evs.length, of: ord.xy.length,
+        nextMark: evs.length < ord.xy.length ? ord.idx[evs.length] + 1 : null, firstMarkTs: evs.length ? evs[0].t : null
+      };
+      if (!bestTry || item.marksDone > bestTry.marksDone) bestTry = item;
+    });
+    if (!bestTry || byFinishHas(byFinish, s.ts)) return;
+    const item = bestTry;
     // Laufende Fahrt: von den parallelen Kandidaten die mit den meisten Bojen (bei Gleichstand der spaetere Start)
     if (stillRunning) {
       const o0 = result.open;
       if (!o0 || item.marksDone > o0.marksDone || (item.marksDone === o0.marksDone && s.ts > o0.startTs)) result.open = item;
       return;
     }
-    const next = starts[idx + 1];
-    if (!evs.length || (next && next.ts < evs[0].t)) return;
-    item.reason = evs.length < marksXY.length
-      ? `Boje ${evs.length + 1} nicht gerundet (Radius ${o.radiusM} m)`
+    // Abgebrochener Versuch: nur melden, wenn er wirklich angefangen wurde (erste Boje erreicht) und kein neuer Start ihn vorher abgeloest hat
+    if (!item.marksDone || (next && next.ts < item.firstMarkTs)) return;
+    item.reason = item.marksDone < item.of
+      ? `Boje ${item.nextMark} nicht gerundet (Radius ${o.radiusM} m)`
       : 'kein Zieldurchgang (Tracker vorher ausgeschaltet oder Cup-Ende)';
     result.incomplete.push(item);
   });

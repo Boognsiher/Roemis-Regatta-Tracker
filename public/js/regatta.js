@@ -1018,7 +1018,7 @@
     const key = `${c.id}:${e.trackerId}`;
     if (!openCupBoats.has(key)) return '';
     const runs = e.runs.map((r) => `<tr class="${r.struck ? 'hint' : ''}">
-        <td>${r.best ? '<b>beste</b>' : ''}${r.struck ? 'gestrichen' : ''}</td>
+        <td>${r.best ? '<b>beste</b>' : ''}${r.struck ? 'gestrichen' : ''}<div class="hint">${r.direction === 'rueckwaerts' ? 'rückwärts' : 'vorwärts'}</div></td>
         <td>${esc(fmtDay(r.startTs))}</td>
         <td class="num">${r.struck ? `<s>${fmtDur(r.elapsedSec)}</s>` : fmtDur(r.elapsedSec)}<span class="hint"> ±${(r.uncertaintyMs / 2000).toFixed(1)}s</span></td>
         <td class="num">${fmtDur(r.correctedSec)}</td>
