@@ -287,3 +287,25 @@ test('Gespeicherte Spiel-Fahrt (15.12.2026, Lee-Boje 80 m aussen gerundet): beid
   assert.ok(r.runs[0].warnings.some((w) => /Boje 2 weit aussen gerundet/.test(w)));
   assert.ok(!r.runs[1].warnings.some((w) => /weit aussen/.test(w)));
 });
+
+function replayFixture(file) {
+  const fx = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', file), 'utf8'));
+  const { lat, lon, t0 } = fx.origin;
+  const kLat = (Math.PI / 180) * 6371000;
+  const kLon = kLat * Math.cos((lat * Math.PI) / 180);
+  const ll = (p) => ({ lat: lat + p.y / kLat, lon: lon + p.x / kLon });
+  const fixes = fx.track.map(([t, x, y]) => ({ ...ll({ x, y }), ts: t0 + t * 1000, speed: 5, accuracy: 3 }));
+  const [A, B] = fx.course.line;
+  const mid = { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 };
+  const linePl = timing.prepareLine({ a: ll(A), b: ll(B), mark: ll({ x: mid.x - (B.y - A.y), y: mid.y + (B.x - A.x) }) });
+  const r = cup.findRuns({ pl: linePl, fixes, marks: fx.course.marks.map(ll), options: fx.settings, now: fixes.at(-1).ts });
+  return { r, sec: (ts) => Math.round((ts - t0) / 1000) };
+}
+
+test('Gespeicherte Spiel-Fahrt (15.12.2026, gemischt): vorwaerts und rueckwaerts, Manoever an der Linie und abgebrochene Runde zaehlen nicht', () => {
+  const { r, sec } = replayFixture('cupspiel-2026-12-15-gemischt.json');
+  assert.deepStrictEqual(r.runs.map((x) => [x.direction, sec(x.startTs), sec(x.finishTs)]), [
+    ['vorwaerts', 79, 885], ['rueckwaerts', 929, 1849], ['rueckwaerts', 1849, 2638], ['vorwaerts', 2928, 3700], ['vorwaerts', 4139, 4866]
+  ]);
+  assert.strictEqual(Math.min(...r.runs.map((x) => Math.round(x.elapsedSec))), 727);
+});

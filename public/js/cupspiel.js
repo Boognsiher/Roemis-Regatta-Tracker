@@ -94,6 +94,14 @@
     const r = (boat.hdg * Math.PI) / 180;
     boat.x += Math.sin(r) * boat.v * dt.sim;
     boat.y += Math.cos(r) * boat.v * dt.sim;
+    // Rand der Karte: das Boot bleibt am Rand haengen und verliert Fahrt
+    const maxX = VIEW_M / 2 - 15;
+    const maxY = H / scale / 2 - 15;
+    if (Math.abs(boat.x) > maxX || Math.abs(boat.y) > maxY) {
+      boat.x = Math.max(-maxX, Math.min(maxX, boat.x));
+      boat.y = Math.max(-maxY, Math.min(maxY, boat.y));
+      boat.v *= 0.5;
+    }
     simTs += dt.sim * 1000;
     const rate = (parseFloat($('rate').value) || 1) * 1000;
     if (simTs - lastFixTs >= rate) {
