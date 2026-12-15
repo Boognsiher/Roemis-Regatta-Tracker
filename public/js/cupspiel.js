@@ -216,14 +216,19 @@
     drawLine(course.line, '#1b8a3a', course.finish ? 'Start (rückwärts: Ziel)' : 'Start / Ziel');
     drawLine(course.finish, '#c2185b', 'Ziel (rückwärts: Start)');
     if (pending) { g.fillStyle = '#f28c00'; g.beginPath(); g.arc(sx(pending.x), sy(pending.y), 6, 0, 7); g.fill(); }
-    // Spur
+    // Spur (im Film: ganze Strecke blass, der schon gefahrene Teil rot)
+    if (replay && replay.all.length > 1) {
+      g.strokeStyle = 'rgba(215,38,61,0.22)'; g.lineWidth = 2; g.beginPath();
+      replay.all.forEach((f, i) => { const x = sx((f.lon - LON0) * mLon); const y = sy((f.lat - LAT0) * mLat); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+      g.stroke();
+    }
     if (fixes.length > 1) {
       g.strokeStyle = '#d7263d'; g.lineWidth = 2; g.beginPath();
       fixes.forEach((f, i) => { const x = sx((f.lon - LON0) * mLon); const y = sy((f.lat - LAT0) * mLat); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
       g.stroke();
     }
     // Boot
-    if (sailing) {
+    if (sailing || replay) {
       g.save(); g.translate(sx(boat.x), sy(boat.y)); g.rotate((boat.hdg * Math.PI) / 180);
       g.fillStyle = '#fff'; g.strokeStyle = '#14212b'; g.lineWidth = 1.5;
       g.beginPath(); g.moveTo(0, -14); g.quadraticCurveTo(8, 0, 5, 10); g.lineTo(-5, 10); g.quadraticCurveTo(-8, 0, 0, -14); g.fill(); g.stroke();
@@ -236,7 +241,8 @@
       g.strokeStyle = boat.v < 0.3 ? '#b35c00' : '#0b63c5'; g.lineWidth = 3;
       g.beginPath(); g.moveTo(0, -4); g.lineTo(0, 14); g.stroke();
       g.restore();
-      if (paused) { g.fillStyle = 'rgba(20,33,43,0.7)'; g.font = 'bold 28px system-ui'; g.fillText('Pause', W / 2 - 40, 40); }
+      if (paused && sailing) { g.fillStyle = 'rgba(20,33,43,0.7)'; g.font = 'bold 28px system-ui'; g.fillText('Pause', W / 2 - 40, 40); }
+      if (replay) drawCaption();
     } else if (mode) {
       g.fillStyle = 'rgba(20,33,43,0.75)'; g.font = '16px system-ui';
       g.fillText({ line: 'Startlinie: zwei Marken anklicken', finish: 'Ziellinie: zwei Marken anklicken', mark: 'Bojen in Fahrtreihenfolge anklicken' }[mode], 20, H - 20);
@@ -259,6 +265,10 @@
       $('clock').textContent = fmt((simTs - T0) / 1000);
       $('kn').textContent = `${(boat.v * 1.9438).toFixed(1)} kn`;
       if (t - lastEval > 400) { evaluate(); lastEval = t; }
+    }
+    if (replay && replay.playing && dtReal > 0) {
+      replaySeek(replay.t + dtReal * (parseFloat($('f-speed').value) || 20) * 1000);
+      if (replay.t >= replay.tEnd) setReplayPlaying(false);
     }
     draw();
     requestAnimationFrame(loop);
@@ -318,6 +328,7 @@
 
   $('go').addEventListener('click', () => {
     if (!course.line) return;
+    if (replay) endReplay(false);
     setMode(null);
     if (sailing) { stop(); return; }
     fixes = [];
@@ -351,6 +362,7 @@
     if (e.target.matches('input, select, textarea')) return;
     if (keyMap[e.key]) { keys[keyMap[e.key]] = true; e.preventDefault(); }
     if (e.key === ' ' && sailing) { paused = !paused; e.preventDefault(); }
+    else if (e.key === ' ' && replay) { setReplayPlaying(!replay.playing); e.preventDefault(); }
   });
   window.addEventListener('keyup', (e) => { if (keyMap[e.key]) keys[keyMap[e.key]] = false; });
   const hold = (el, k) => {
@@ -360,7 +372,7 @@
   };
   hold($('k-left'), 'left');
   hold($('k-right'), 'right');
-  $('k-pause').addEventListener('click', () => { if (sailing) paused = !paused; });
+  $('k-pause').addEventListener('click', () => { if (sailing) paused = !paused; else if (replay) setReplayPlaying(!replay.playing); });
 
   // ---------- Fahrt speichern (Artifact-Datenbank, sonst als JSON in die Zwischenablage) ----------
   let db = null;
@@ -410,7 +422,159 @@
       $('save').disabled = !fixes.length;
     }
   });
-  setInterval(() => { if (fixes.length && $('save').disabled && $('save-msg').textContent !== 'Speichere …') $('save').disabled = false; }, 1000);
+  setInterval(() => {
+    if (!replay && fixes.length && $('save').disabled && $('save-msg').textContent !== 'Speichere …') $('save').disabled = false;
+    $('save-file').disabled = !!replay || fixes.length < 2;
+    $('f-last').disabled = !!replay || fixes.length < 2;
+  }, 500);
+
+  // Fahrt als Datei: dasselbe Format wie die gespeicherte Fahrt (Kurs in Metern, Spur [s, x Ost, y Nord]); laesst sich im Film wieder laden
+  $('save-file').addEventListener('click', () => {
+    if (fixes.length < 2 || replay) return;
+    const data = { ...snapshot(), track: fixes.map(toM) };
+    const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `cup-fahrt-${data.savedAt.slice(0, 16).replace(/[^0-9]/g, '')}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    $('save-msg').textContent = 'Datei heruntergeladen. Unter „Fahrt-Datei laden“ lässt sie sich als Film abspielen.';
+  });
+
+  // ---------- Film: gefahrene Strecke abspielen ----------
+  // Das Boot faehrt die aufgezeichneten Positionen nach; die Erkennung laeuft mit (wie live), dazu Einblendungen fuer Start, Bojen und Ziel.
+  let replay = null;                                 // { all, t, tEnd, playing, events, saved }
+  const dirName = (d) => (d === 'rueckwaerts' ? 'rückwärts' : 'vorwärts');
+  function replayEvents(all) {
+    const pl = timing.prepareLine(lineObj(course.line));
+    const finishPl = course.finish ? timing.prepareLine(lineObj(course.finish)) : null;
+    const res = cup.findRuns({ pl, finishPl, fixes: all, marks: course.marks.map(markLL), now: all[all.length - 1].ts,
+      options: { minRunSeconds: parseFloat($('minrun').value) || 120, radiusM: parseFloat($('radius').value) || 60 } });
+    const ev = [];
+    res.runs.forEach((r, i) => {
+      ev.push({ ts: r.startTs, text: `Runde ${i + 1}: Start durch die ${r.direction === 'rueckwaerts' && course.finish ? 'Ziellinie' : 'Startlinie'} (${dirName(r.direction)})` });
+      r.marks.forEach((m, k) => ev.push({ ts: m.ts, text: `Runde ${i + 1}: Boje ${m.n} gerundet${m.wideM != null ? ` (weit aussen, ${m.wideM} m)` : ''}${k === r.marks.length - 1 ? ', jetzt ins Ziel' : `, weiter zu Boje ${r.marks[k + 1].n}`}` }));
+      ev.push({ ts: r.finishTs, text: `Runde ${i + 1}: Ziel! Zeit ${fmt(r.elapsedSec)}`, big: true });
+    });
+    return ev.sort((a, b) => a.ts - b.ts);
+  }
+  function startReplay(all, label) {
+    if (!course.line || all.length < 2) { $('f-msg').textContent = 'Zum Abspielen braucht es eine Startlinie und eine Spur.'; return; }
+    setMode(null);
+    replay = { all, t: all[0].ts, tEnd: all[all.length - 1].ts, playing: true, events: replayEvents(all), saved: { fixes, simTs } };
+    sailing = false; paused = false;
+    $('f-ctrl').style.display = '';
+    $('save').disabled = true;
+    $('go').textContent = 'Losfahren (beendet den Film)';
+    $('f-msg').textContent = `${label}: ${fmt((replay.tEnd - replay.t) / 1000)} Fahrzeit, ${replay.events.filter((e) => e.big).length} gültige Runden.`;
+    replaySeek(replay.t);
+    setReplayPlaying(true);
+  }
+  function setReplayPlaying(on) {
+    if (!replay) return;
+    if (on && replay.t >= replay.tEnd) replaySeek(replay.all[0].ts);
+    replay.playing = on;
+    $('f-play').textContent = on ? '⏸ Pause' : '▶ Abspielen';
+  }
+  function lowerIdx(all, ts) { let lo = 0; let hi = all.length; while (lo < hi) { const m = (lo + hi) >> 1; if (all[m].ts <= ts) lo = m + 1; else hi = m; } return lo; }
+  function replaySeek(ts) {
+    const { all } = replay;
+    replay.t = Math.max(all[0].ts, Math.min(replay.tEnd, ts));
+    const n = Math.max(1, lowerIdx(all, replay.t));
+    fixes = all.slice(0, n);
+    simTs = replay.t;
+    // Boot zwischen zwei Positionen; Kurs aus einigen Sekunden Spur (glaettet das GPS-Rauschen)
+    const a = all[n - 1]; const b = all[Math.min(n, all.length - 1)];
+    const u = b.ts > a.ts ? (replay.t - a.ts) / (b.ts - a.ts) : 0;
+    const pa = toXYm(a); const pb = toXYm(b);
+    boat.x = pa.x + (pb.x - pa.x) * u; boat.y = pa.y + (pb.y - pa.y) * u;
+    const back = toXYm(all[Math.max(0, n - 6)]); const ahead = toXYm(all[Math.min(all.length - 1, n + 4)]);
+    if (Math.hypot(ahead.x - back.x, ahead.y - back.y) > 2) boat.hdg = ((Math.atan2(ahead.x - back.x, ahead.y - back.y) * 180) / Math.PI + 360) % 360;
+    const dt = (all[Math.min(all.length - 1, n + 4)].ts - all[Math.max(0, n - 6)].ts) / 1000;
+    boat.v = dt > 0 ? Math.hypot(ahead.x - back.x, ahead.y - back.y) / dt : 0;
+    $('clock').textContent = clockOf(replay.t);
+    $('kn').textContent = `${(boat.v * 1.9438).toFixed(1)} kn`;
+    $('factor').textContent = `${$('f-speed').value}× (Film)`;
+    $('f-pos').value = String(Math.round(((replay.t - all[0].ts) / Math.max(1, replay.tEnd - all[0].ts)) * 1000));
+    $('f-info').textContent = `${fmt((replay.t - all[0].ts) / 1000)} von ${fmt((replay.tEnd - all[0].ts) / 1000)}`;
+    evaluate();
+  }
+  function drawCaption() {
+    // Einblendung: das letzte Ereignis bleibt etwa 4 Sekunden (echte Zeit) stehen
+    const hold = 4000 * (parseFloat($('f-speed').value) || 20);
+    const e = [...replay.events].reverse().find((x) => x.ts <= replay.t);
+    const txt = e && replay.t - e.ts <= hold ? e.text : (result.open ? `Unterwegs: ${result.open.marksDone} von ${result.open.of} Bojen` : (replay.t <= (replay.events[0] || {}).ts ? 'Vor dem Start: durch die Linie fahren' : ''));
+    if (!txt) return;
+    g.save();
+    g.font = `bold ${e && e.big && replay.t - e.ts <= hold ? 26 : 20}px system-ui`;
+    const w = g.measureText(txt).width + 32;
+    g.fillStyle = e && e.big && replay.t - e.ts <= hold ? 'rgba(27,138,58,0.92)' : 'rgba(20,33,43,0.82)';
+    g.beginPath(); g.roundRect ? g.roundRect(W / 2 - w / 2, 16, w, 44, 10) : g.rect(W / 2 - w / 2, 16, w, 44); g.fill();
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, W / 2, 38);
+    g.restore();
+  }
+  function endReplay(restore) {
+    if (!replay) return;
+    const { saved, all } = replay;
+    replay = null;
+    $('f-ctrl').style.display = 'none';
+    $('go').textContent = 'Losfahren';
+    // die abgespielte Fahrt bleibt als Spur stehen (speicher- und wieder abspielbar)
+    fixes = restore && saved.fixes.length ? saved.fixes : all;
+    simTs = fixes.length ? fixes[fixes.length - 1].ts : T0;
+    $('factor').textContent = `${$('speedup').value}×`;
+    evaluate(); renderResult();
+  }
+  $('f-play').addEventListener('click', () => setReplayPlaying(!replay.playing));
+  $('f-end').addEventListener('click', () => endReplay(false));
+  $('f-speed').addEventListener('change', () => { if (replay) $('factor').textContent = `${$('f-speed').value}× (Film)`; });
+  $('f-pos').addEventListener('input', () => {
+    if (!replay) return;
+    const t0 = replay.all[0].ts;
+    replaySeek(t0 + (parseFloat($('f-pos').value) / 1000) * (replay.tEnd - t0));
+  });
+  $('f-last').addEventListener('click', () => { if (fixes.length > 1) startReplay(fixes.slice(), 'Deine Fahrt'); });
+  $('f-file').addEventListener('change', async () => {
+    const file = $('f-file').files[0];
+    $('f-file').value = '';
+    if (!file) return;
+    try {
+      const d = JSON.parse(await file.text());
+      const num = (v) => typeof v === 'number' && Number.isFinite(v);
+      const pt = (q) => q && num(q.x) && num(q.y);
+      const seg = (s) => (Array.isArray(s) && s.length === 2 && s.every(pt) ? s.map((q) => ({ x: q.x, y: q.y })) : null);
+      if (!d || !d.course || !seg(d.course.line) || !Array.isArray(d.track)) throw new Error('keine Fahrt aus dem Cup-Spiel');
+      const track = d.track.filter((r) => Array.isArray(r) && r.length >= 3 && r.every(num));
+      if (track.length < 2) throw new Error('die Spur ist leer');
+      if (replay) endReplay(false);
+      if (sailing) stop();
+      const o = d.origin && num(d.origin.lat) && num(d.origin.lon) ? d.origin : { lat: 47.2, lon: 8.8 };
+      LAT0 = o.lat; LON0 = o.lon; mLon = mLat * Math.cos((LAT0 * Math.PI) / 180);
+      if ($('course-pick')) $('course-pick').value = '';
+      course.line = seg(d.course.line);
+      course.finish = seg(d.course.finish);
+      course.marks = (Array.isArray(d.course.marks) ? d.course.marks : []).filter(pt).map((m) => ({ x: m.x, y: m.y,
+        ...(seg(m.gate) ? { gate: seg(m.gate) } : {}), ...(m.rounding === 'port' || m.rounding === 'starboard' ? { rounding: m.rounding } : {}) }));
+      const s = d.settings || {};
+      if (num(s.windFrom) && [...$('wind').options].some((x) => x.value === String(s.windFrom))) $('wind').value = String(s.windFrom);
+      if (num(s.radiusM)) $('radius').value = s.radiusM;
+      if (num(s.minRunSeconds)) $('minrun').value = s.minRunSeconds;
+      // Tempo aus der Spur (die Datei speichert keins; ohne Tempo hielte die Erkennung das Boot fuer stillstehend und filterte Punkte)
+      const all = track.map(([sec, x, y], i) => {
+        const q = track[Math.max(0, i - 1)]; const r = track[Math.min(track.length - 1, i + 1)];
+        const speed = r[0] > q[0] ? Math.hypot(r[1] - q[1], r[2] - q[2]) / (r[0] - q[0]) : 0;
+        return { ...toLL({ x, y }), ts: Math.round(T0 + sec * 1000), speed, accuracy: 3 };
+      });
+      // Ausschnitt um den Ursprung: Kurs und Spur muessen ganz hineinpassen
+      const pts = [...course.line, ...(course.finish || []), ...course.marks, ...track.filter((_, i) => i % 10 === 0).map(([, x, y]) => ({ x, y }))];
+      setView([...pts, ...pts.map((q) => ({ x: -q.x, y: -q.y }))]);
+      setupMsg();
+      fixes = [];
+      startReplay(all, d.note ? `„${String(d.note).slice(0, 80)}“` : file.name);
+    } catch (e) {
+      $('f-msg').textContent = `Datei lässt sich nicht abspielen: ${e.message}`;
+    }
+  });
 
   // ---------- Kurse der Website (nur auf regattazeit.ch; in der eigenstaendigen Fassung bleibt die Auswahl verborgen) ----------
   function setView(points) {
