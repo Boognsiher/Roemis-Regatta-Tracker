@@ -49,7 +49,7 @@
         <button class="sec" id="k-pause" aria-label="Pause">⏯</button>
         <button class="sec" id="k-right" aria-label="nach rechts drehen">▶</button>
       </div>
-      <p class="hint">Steuern mit <kbd>←</kbd> <kbd>→</kbd> (gedrückt halten), <kbd>Leertaste</kbd> = Pause. Näher als 45° an den Wind geht nicht: kreuzen!
+      <p class="hint">Steuern mit <kbd>←</kbd> <kbd>→</kbd> (gedrückt halten), <kbd>Leertaste</kbd> = Pause, <kbd>+</kbd> / <kbd>−</kbd> = Zeit schneller / langsamer. Näher als 45° an den Wind geht nicht: kreuzen!
         Auf dem Handy die Knöpfe unter der Karte gedrückt halten.</p>
     </div>
     <div>
@@ -78,7 +78,7 @@
         </div>
         <div class="row">
           <label>Min. Fahrtdauer <input type="number" id="minrun" value="120" min="10" /> s</label>
-          <label>Zeitraffer <select id="speedup"><option>1</option><option>5</option><option selected>10</option><option>20</option><option>40</option></select>×</label>
+          <label>Zeitraffer <select id="speedup"><option>1</option><option>5</option><option selected>10</option><option>20</option><option>40</option><option>60</option><option>100</option></select>×</label>
         </div>
         <div class="row">
           <label>GPS-Takt <select id="rate"><option value="1">1 s</option><option value="5">5 s</option><option value="10">10 s</option></select></label>
@@ -94,6 +94,7 @@
         <h2>2. Erkennung</h2>
         <div class="row" style="justify-content:space-between">
           <div><div class="hint">Uhr</div><div class="big" id="clock">0:00:00</div></div>
+          <div><div class="hint">Zeitraffer</div><div class="row" style="margin:0;gap:4px"><button class="sec" id="slower" aria-label="langsamer">−</button><span class="big" id="factor">10×</span><button class="sec" id="faster" aria-label="schneller">+</button></div></div>
           <div><div class="hint">Tempo</div><div class="big" id="kn">0.0 kn</div></div>
           <div><div class="hint">Bestzeit</div><div class="big best" id="bestTime">–</div></div>
         </div>

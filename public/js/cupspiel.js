@@ -299,9 +299,24 @@
   });
   $('reset').addEventListener('click', () => { placeBoat(); });
 
+  // Zeitraffer: Stufen aus der Auswahl, mit Knoepfen und den Tasten + / - (die Lenkung bleibt in Echtzeit, das Boot bleibt steuerbar)
+  function shiftSpeed(d) {
+    const sel = $('speedup');
+    sel.selectedIndex = Math.max(0, Math.min(sel.options.length - 1, sel.selectedIndex + d));
+    $('factor').textContent = `${sel.value}×`;
+  }
+  $('speedup').addEventListener('change', () => shiftSpeed(0));
+  $('faster').addEventListener('click', () => shiftSpeed(1));
+  $('slower').addEventListener('click', () => shiftSpeed(-1));
+  window.addEventListener('keydown', (e) => {
+    if (e.target.matches('input, select, textarea')) return;
+    if (e.key === '+' || e.key === '=') shiftSpeed(1);
+    if (e.key === '-' || e.key === '_') shiftSpeed(-1);
+  });
+
   const keyMap = { ArrowLeft: 'left', ArrowRight: 'right' };
   window.addEventListener('keydown', (e) => {
-    if (e.target.matches('input, select')) return;
+    if (e.target.matches('input, select, textarea')) return;
     if (keyMap[e.key]) { keys[keyMap[e.key]] = true; e.preventDefault(); }
     if (e.key === ' ' && sailing) { paused = !paused; e.preventDefault(); }
   });
