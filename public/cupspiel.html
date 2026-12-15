@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cup-Segelspiel - Test der Fahrten-Erkennung</title>
+<meta name="claude:search" content="Kleines Segelspiel im Browser zum Testen einer automatischen Regatta-Zeitmessung. Man setzt Startlinie, Bojen und Ziel auf einer Wasserkarte, steuert ein Boot mit den Pfeiltasten gegen und mit dem Wind und sieht live, welche Fahrten erkannt werden und welche Bestzeit zählt." />
+<style>
+  :root { color-scheme: light; --bg: #f4f7fa; --panel: #fff; --ink: #14212b; --muted: #5b6b78; --accent: #0b63c5; --ok: #1b8a3a; --warn: #b35c00; --line: #d5dde5; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 14px; }
+  h1 { font-size: 1.3rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 12px; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .card h2 { font-size: 1rem; margin: 0 0 8px; }
+  canvas { width: 100%; height: auto; display: block; border-radius: 10px; border: 1px solid var(--line); background: #dcebf7; touch-action: none; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+  button { font: inherit; padding: 6px 10px; border-radius: 7px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+  button.sec { background: #fff; color: var(--accent); }
+  button.on { outline: 3px solid #f2b705; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  label { color: var(--muted); font-size: 0.85rem; }
+  input, select { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; }
+  input[type=number] { width: 76px; }
+  .hint { color: var(--muted); font-size: 0.85rem; }
+  .big { font-size: 1.6rem; font-variant-numeric: tabular-nums; font-weight: 700; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+  td, th { text-align: left; padding: 3px 4px; border-bottom: 1px solid var(--line); }
+  .best { color: var(--ok); font-weight: 700; }
+  .bad { color: var(--warn); }
+  .keys { display: flex; gap: 6px; margin-top: 8px; }
+  .keys button { flex: 1; font-size: 1.3rem; padding: 10px 0; }
+  kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: #fff; font-size: 0.85em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Cup-Segelspiel</h1>
+  <p class="sub">Kurs setzen, losfahren, und zusehen, was die Cup-Erkennung daraus macht. Das Spiel verwendet dieselbe Logik wie der Server
+    (<code>server/cup.js</code>): Start in beide Richtungen, Bojen vorwärts (1, 2, 3) oder rückwärts (3, 2, 1), Ziel, jeder Durchgang startet eine neue Runde, die Bestzeit zählt. Den Wind kannst du auch während der Fahrt drehen. Die gestrichelten Strahlen hinter den Bojen zeigen, wo eine Boje auch weit aussen als gerundet zählt.</p>
+  <div class="grid">
+    <div>
+      <canvas id="sea" width="1000" height="700"></canvas>
+      <div class="keys">
+        <button class="sec" id="k-left" aria-label="nach links drehen">◀</button>
+        <button class="sec" id="k-pause" aria-label="Pause">⏯</button>
+        <button class="sec" id="k-right" aria-label="nach rechts drehen">▶</button>
+      </div>
+      <p class="hint">Steuern mit <kbd>←</kbd> <kbd>→</kbd> (gedrückt halten), <kbd>Leertaste</kbd> = Pause, <kbd>+</kbd> / <kbd>−</kbd> = Zeit schneller / langsamer. Näher als 45° an den Wind geht nicht: kreuzen! Solange du steuerst, gilt der Zeitraffer „beim Steuern“, beim Loslassen wieder „Zeitraffer frei“.
+        Auf dem Handy die Knöpfe unter der Karte gedrückt halten.</p>
+    </div>
+    <div>
+      <div class="card" id="setup">
+        <h2>1. Kurs setzen</h2>
+        <div class="row" id="course-pick-row" style="display:none">
+          <label style="flex:1">Kurs aus der Kursbibliothek <select id="course-pick" style="width:100%"></select></label>
+        </div>
+        <div class="row">
+          <button class="sec" id="m-line">Startlinie (2 Klicks)</button>
+          <button class="sec" id="m-mark">Boje setzen</button>
+          <button class="sec" id="m-finish">Ziellinie (2 Klicks)</button>
+        </div>
+        <div class="row">
+          <button class="sec" id="c-undo">Letzte Boje weg</button>
+          <button class="sec" id="c-nofinish">Ziel = Startlinie</button>
+          <button class="sec" id="c-clear">Alles löschen</button>
+        </div>
+        <div class="row">
+          <button class="sec" id="p-sketch">Beispiel: Linie in der Mitte</button>
+          <button class="sec" id="p-updown">Beispiel: Up and Down</button>
+        </div>
+        <div class="row">
+          <label>Wind aus <select id="wind">
+            <option value="0">Nord</option><option value="45">Nordost</option><option value="90">Ost</option><option value="135">Südost</option>
+            <option value="180">Süd</option><option value="225">Südwest</option><option value="270">West</option><option value="315">Nordwest</option>
+          </select></label>
+          <label>Bojen-Radius <input type="number" id="radius" value="60" min="10" max="500" /> m</label>
+        </div>
+        <div class="row">
+          <label>Min. Fahrtdauer <input type="number" id="minrun" value="120" min="10" /> s</label>
+          <label>Zeitraffer frei <select id="speedup"><option>1</option><option>5</option><option>10</option><option>20</option><option selected>40</option><option>60</option><option>100</option></select>×</label>
+          <label>beim Steuern <select id="steerSpeedup"><option>1</option><option>2</option><option selected>5</option><option>10</option><option>20</option><option>40</option><option>60</option><option>100</option></select>×</label>
+        </div>
+        <div class="row">
+          <label>GPS-Takt <select id="rate"><option value="1">1 s</option><option value="5">5 s</option><option value="10">10 s</option></select></label>
+          <label><input type="checkbox" id="noise" checked /> GPS-Rauschen ±3 m</label>
+        </div>
+        <p class="hint" id="setup-msg"></p>
+        <div class="row">
+          <button id="go">Losfahren</button>
+          <button class="sec" id="reset" disabled>Boot zurück an den Start</button>
+        </div>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <h2>2. Erkennung</h2>
+        <div class="row" style="justify-content:space-between">
+          <div><div class="hint">Uhr</div><div class="big" id="clock">0:00:00</div></div>
+          <div><div class="hint">Zeitraffer</div><div class="row" style="margin:0;gap:4px"><button class="sec" id="slower" aria-label="langsamer">−</button><span class="big" id="factor">40×</span><button class="sec" id="faster" aria-label="schneller">+</button></div></div>
+          <div><div class="hint">Tempo</div><div class="big" id="kn">0.0 kn</div></div>
+          <div><div class="hint">Bestzeit</div><div class="big best" id="bestTime">–</div></div>
+        </div>
+        <p id="status" class="hint">Noch nicht losgefahren.</p>
+        <table><thead><tr><th>#</th><th>Start</th><th>Zeit</th><th>Bojen</th></tr></thead><tbody id="runs"></tbody></table>
+        <div id="incomplete" class="hint" style="margin-top:6px"></div>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <h2>3. Fahrt zur Auswertung speichern</h2>
+        <p class="hint">Speichert Kurs, Einstellungen, alle GPS-Positionen und das, was die Erkennung gefunden hat. So lässt sich nachprüfen, ob die Logik richtig entschieden hat.</p>
+        <label for="save-note">Was hast du erwartet? (optional)</label>
+        <textarea id="save-note" rows="2" style="width:100%;font:inherit;padding:6px;border:1px solid var(--line);border-radius:6px" placeholder="z. B. Runde 2 rückwärts gesegelt, sollte zählen"></textarea>
+        <div class="row"><button id="save" disabled>Fahrt speichern</button><span id="save-msg" class="hint"></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="js/cuplogic.js"></script>
+<script src="js/cupspiel.js"></script>
+</body>
+</html>

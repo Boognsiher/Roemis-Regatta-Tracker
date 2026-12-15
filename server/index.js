@@ -106,6 +106,12 @@ app.get('/', (req, res) => {
   res.set('Cache-Control', 'no-cache');
   res.sendFile(path.join(__dirname, '..', 'public', 'start.html'));
 });
+// Cup-Logik fuer das Segelspiel (cupspiel.html): dieselben Server-Dateien, fuer den Browser verpackt
+app.get('/js/cuplogic.js', (req, res) => {
+  res.set('Content-Type', 'application/javascript; charset=utf-8');
+  res.set('Cache-Control', 'no-cache');
+  res.send(require('./browserbundle').cupLogicBundle());
+});
 // Seiten, Skripte und Stile immer beim Server nachfragen (ETag): sonst zeigen Browser/Cloudflare nach einem Update teils tagelang den alten Stand.
 app.use(express.static(path.join(__dirname, '..', 'public'), {
   setHeaders: (res, file) => { if (/\.(html|js|css|webmanifest)$/.test(file)) res.setHeader('Cache-Control', 'no-cache'); }
@@ -328,6 +334,15 @@ app.get('/api/races/:id/results.csv', requireViewer, (req, res) => {
   res.set('Content-Type', 'text/csv; charset=utf-8');
   res.set('Content-Disposition', `attachment; filename="ergebnis-${race.name.replace(/[^\w-]+/g, '_')}.csv"`);
   res.send(regatta.toCsv(regatta.computeResults(race)));
+});
+
+// Cup: Rangliste (Bestzeit je Boot, zwei Wertungen) und CSV
+app.get('/api/cups/:id/results', requireViewer, (req, res) => res.json(regatta.computeCupResults(regatta.getCup(req.params.id))));
+app.get('/api/cups/:id/results.csv', requireViewer, (req, res) => {
+  const cup = regatta.getCup(req.params.id);
+  res.set('Content-Type', 'text/csv; charset=utf-8');
+  res.set('Content-Disposition', `attachment; filename="cup-${cup.name.replace(/[^\w-]+/g, '_')}.csv"`);
+  res.send(regatta.cupCsv(regatta.computeCupResults(cup)));
 });
 
 // Import getrackter Logs in die Historie eines Trackers (Admin). Der Browser liest die Datei ein (public/js/importlog.js) und sendet
@@ -635,6 +650,23 @@ app.post('/api/admin/races/:id/remove-name', requireAdmin, (req, res) => {
 });
 app.post('/api/admin/races/:id/official', requireAdmin, (req, res) => {
   res.json({ race: regatta.setOfficial(req.params.id, !!(req.body && req.body.official)) });
+});
+
+// Cup verwalten (Wettfahrtleitung)
+app.post('/api/admin/cups', requireAdmin, (req, res) => res.status(201).json({ cup: regatta.createCup(req.body || {}) }));
+app.patch('/api/admin/cups/:id', requireAdmin, (req, res) => res.json({ cup: regatta.updateCup(req.params.id, req.body || {}) }));
+app.delete('/api/admin/cups/:id', requireAdmin, (req, res) => { regatta.deleteCup(req.params.id); res.json({ ok: true }); });
+app.put('/api/admin/cups/:id/runs/:runId', requireAdmin, (req, res) => {
+  res.json({ cup: regatta.strikeCupRun(req.params.id, req.params.runId, req.body || {}) });
+});
+app.put('/api/admin/cups/:id/override/:trackerId', requireAdmin, (req, res) => {
+  res.json({ cup: regatta.setCupOverride(req.params.id, req.params.trackerId, req.body || {}) });
+});
+app.post('/api/admin/cups/:id/official', requireAdmin, (req, res) => {
+  res.json({ cup: regatta.setCupOfficial(req.params.id, !!(req.body && req.body.official)) });
+});
+app.post('/api/admin/cups/:id/remove-name', requireAdmin, (req, res) => {
+  res.json({ ok: true, changed: regatta.removeName(null, String((req.body && req.body.trackerId) || ''), { cupId: req.params.id }) });
 });
 
 // ---------- Seiten ----------
