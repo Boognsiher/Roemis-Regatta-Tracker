@@ -233,3 +233,22 @@ test('Cup in der Wettfahrtleitung: Bestzeit je Boot, Rangliste gesegelt und Yard
   regatta.removeName(null, annaArch.trackerId, { cupId: c.id });
   assert.strictEqual(regatta.computeCupResults(c).entries.find((e) => e.sailNo === 'SUI 1').helm, '');
 });
+
+test('Gespeicherte Spiel-Fahrt (15.12.2026, Linie in der Mitte): 3 Runden vorwaerts plus die versetzte Rueckwaerts-Runde', () => {
+  const fx = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'cupspiel-2026-12-15.json'), 'utf8'));
+  const { lat, lon, t0 } = fx.origin;
+  const kLat = (Math.PI / 180) * 6371000;
+  const kLon = kLat * Math.cos((lat * Math.PI) / 180);
+  const ll = (p) => ({ lat: lat + p.y / kLat, lon: lon + p.x / kLon });
+  const fixes = fx.track.map(([t, x, y]) => ({ ...ll({ x, y }), ts: t0 + t * 1000, speed: 5, accuracy: 3 }));
+  const [A, B] = fx.course.line;
+  const mid = { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 };
+  const linePl = timing.prepareLine({ a: ll(A), b: ll(B), mark: ll({ x: mid.x - (B.y - A.y), y: mid.y + (B.x - A.x) }) });
+  const r = cup.findRuns({ pl: linePl, fixes, marks: fx.course.marks.map(ll), options: fx.settings, now: fixes.at(-1).ts });
+  const sec = (ts) => Math.round((ts - t0) / 1000);
+  assert.deepStrictEqual(r.runs.map((x) => [x.direction, sec(x.startTs), sec(x.finishTs)]), [
+    ['vorwaerts', 393, 1133], ['rueckwaerts', 758, 1528], ['vorwaerts', 1133, 1967], ['vorwaerts', 2641, 3386]
+  ]);
+  assert.strictEqual(Math.min(...r.runs.map((x) => Math.round(x.elapsedSec))), 740);
+  assert.strictEqual(r.incomplete.length, 0);
+});
