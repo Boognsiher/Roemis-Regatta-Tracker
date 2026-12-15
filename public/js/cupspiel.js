@@ -134,7 +134,7 @@
   function renderResult() {
     const best = result.runs.length ? result.runs.reduce((a, b) => (b.elapsedSec < a.elapsedSec ? b : a)) : null;
     $('bestTime').textContent = best ? fmt(best.elapsedSec) : '–';
-    $('runs').innerHTML = result.runs.map((r, i) => `<tr class="${r === best ? 'best' : ''}"><td>${i + 1}</td><td>${clockOf(r.startTs)}</td>
+    $('runs').innerHTML = result.runs.map((r, i) => `<tr class="${r === best ? 'best' : ''}"><td>${i + 1} ${r.direction === 'rueckwaerts' ? '↩' : '→'}</td><td>${clockOf(r.startTs)}</td>
       <td>${fmt(r.elapsedSec)}</td><td>${r.marks.map((m) => `${m.n}${m.passOnly ? ' (vorbei)' : ''}${m.wideM != null ? ` <span class="bad">(weit, ${m.wideM} m)</span>` : ''}`).join(' → ') || '–'}</td></tr>`).join('')
       || '<tr><td colspan="4" class="hint">Noch keine gültige Fahrt.</td></tr>';
     const o = result.open;
@@ -205,8 +205,8 @@
       });
       g.restore();
     }
-    drawLine(course.line, '#1b8a3a', course.finish ? 'Start' : 'Start / Ziel');
-    drawLine(course.finish, '#c2185b', 'Ziel');
+    drawLine(course.line, '#1b8a3a', course.finish ? 'Start (rückwärts: Ziel)' : 'Start / Ziel');
+    drawLine(course.finish, '#c2185b', 'Ziel (rückwärts: Start)');
     if (pending) { g.fillStyle = '#f28c00'; g.beginPath(); g.arc(sx(pending.x), sy(pending.y), 6, 0, 7); g.fill(); }
     // Spur
     if (fixes.length > 1) {

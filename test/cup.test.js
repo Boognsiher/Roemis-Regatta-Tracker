@@ -298,8 +298,14 @@ function replayFixture(file) {
   const [A, B] = fx.course.line;
   const mid = { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 };
   const linePl = timing.prepareLine({ a: ll(A), b: ll(B), mark: ll({ x: mid.x - (B.y - A.y), y: mid.y + (B.x - A.x) }) });
-  const r = cup.findRuns({ pl: linePl, fixes, marks: fx.course.marks.map(ll), options: fx.settings, now: fixes.at(-1).ts });
-  return { r, sec: (ts) => Math.round((ts - t0) / 1000) };
+  let finishPl = null;
+  if (fx.course.finish) {
+    const [C, D] = fx.course.finish;
+    const fm = { x: (C.x + D.x) / 2, y: (C.y + D.y) / 2 };
+    finishPl = timing.prepareLine({ a: ll(C), b: ll(D), mark: ll({ x: fm.x - (D.y - C.y), y: fm.y + (D.x - C.x) }) });
+  }
+  const r = cup.findRuns({ pl: linePl, finishPl, fixes, marks: fx.course.marks.map(ll), options: fx.settings, now: fixes.at(-1).ts });
+  return { r, sec: (ts) => Math.round((ts - t0) / 1000), fixes };
 }
 
 test('Gespeicherte Spiel-Fahrt (15.12.2026, gemischt): vorwaerts und rueckwaerts, Manoever an der Linie und abgebrochene Runde zaehlen nicht', () => {
@@ -308,4 +314,23 @@ test('Gespeicherte Spiel-Fahrt (15.12.2026, gemischt): vorwaerts und rueckwaerts
     ['vorwaerts', 79, 885], ['rueckwaerts', 929, 1849], ['rueckwaerts', 1849, 2638], ['vorwaerts', 2928, 3700], ['vorwaerts', 4139, 4866]
   ]);
   assert.strictEqual(Math.min(...r.runs.map((x) => Math.round(x.elapsedSec))), 727);
+});
+
+test('Eigene Start- und Ziellinie: Kurs beidseitig fahrbar (Ziellinie als Start, Start-Linie als Ziel)', () => {
+  const fpl = timing.prepareLine({ a: pt(550, 500), b: pt(650, 500), mark: pt(600, 0) });
+  // ohne Bojen: hin (Start -> Ziel) und zurueck (Ziel -> Start)
+  const fixes = drive([[0, -150], [0, 200], [600, 300], [600, 700], [600, 300], [0, 200], [0, -150]], DAY, 4);
+  const r = cup.findRuns({ pl, finishPl: fpl, fixes, marks: [], options: opts });
+  assert.deepStrictEqual(r.runs.map((x) => x.direction), ['vorwaerts', 'rueckwaerts']);
+  // mit Bojen: rueckwaerts = Ziellinie, Boje 2, Boje 1, Start-Linie
+  const back = drive([[600, 700], [600, 300], [600, 1000], [0, 1000], [0, 300], [0, -150]], DAY, 4);
+  const r2 = cup.findRuns({ pl, finishPl: fpl, fixes: back, marks: MARKS, options: opts });
+  assert.strictEqual(r2.runs.length, 1);
+  assert.strictEqual(r2.runs[0].direction, 'rueckwaerts');
+  assert.deepStrictEqual(r2.runs[0].marks.map((m) => m.n), [2, 1]);
+});
+
+test('Gespeicherte Spiel-Fahrt (15.12.2026, zwei Linien ohne Bojen): Hin- und Rueckwege zaehlen alle', () => {
+  const { r } = replayFixture('cupspiel-2026-12-15-zwei-linien.json');
+  assert.deepStrictEqual(r.runs.map((x) => [x.direction, Math.round(x.elapsedSec)]), [['vorwaerts', 189], ['rueckwaerts', 221], ['vorwaerts', 180], ['rueckwaerts', 165]]);
 });
