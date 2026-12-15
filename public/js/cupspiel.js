@@ -445,8 +445,8 @@
     $('setup-msg').textContent = `Kurs „${c.name}“ geladen (${course.marks.length} Bojen, Radius ${$('radius').value} m).`;
   }
   async function initCourses() {
-    let list;
-    try { const res = await fetch('/api/public/courses'); if (!res.ok) return; list = (await res.json()).courses || []; } catch (e) { return; }
+    let list; let active = null;
+    try { const res = await fetch('/api/public/courses'); if (!res.ok) return; const j = await res.json(); list = j.courses || []; active = j.activeCourseId || null; } catch (e) { return; }
     if (!list.length) return;
     const sel = $('course-pick');
     sel.innerHTML = '<option value="">– eigener Kurs –</option>' + list.map((c) => `<option value="${String(c.id).replace(/[^a-z0-9]/gi, '')}"></option>`).join('');
@@ -456,7 +456,9 @@
       if (!sel.value) { VIEW_M = 2000; scale = W / VIEW_M; LAT0 = 47.2; LON0 = 8.8; mLon = mLat * Math.cos((LAT0 * Math.PI) / 180); preset('sketch'); return; }
       loadCourse(sel.value).catch((e) => { $('setup-msg').textContent = e.message; });
     });
-    const want = new URLSearchParams(location.search).get('course');
+    // ?course=<id> aus dem Link, sonst der in der Wettfahrtleitung gewaehlte Kurs; nur ?course=eigen startet mit eigenem Kurs
+    const param = new URLSearchParams(location.search).get('course');
+    const want = param === 'eigen' ? null : (param || active);
     if (want && list.some((c) => c.id === want)) { sel.value = want; loadCourse(want).catch((e) => { $('setup-msg').textContent = e.message; }); }
   }
 

@@ -183,7 +183,8 @@ app.get('/api/public/courses', (req, res) => {
   if (region) list = list.filter((c) => c.region === region);
   if (q) list = list.filter((c) => (c.name + ' ' + c.regionName + ' ' + c.description).toLowerCase().includes(q));
   list.sort((a, b) => (a.regionName || '~').localeCompare(b.regionName || '~', 'de') || a.name.localeCompare(b.name, 'de'));
-  res.json({ courses: list });
+  // activeCourseId: der in der Wettfahrtleitung gewaehlte Kurs (das Testspiel zeichnet ihn automatisch)
+  res.json({ courses: list, activeCourseId: regatta.publicState().activeCourseId || null });
 });
 app.get('/api/public/courses/:id', (req, res) => res.json(regatta.exportCourse(req.params.id)));
 app.get('/api/version', (req, res) => res.json(apiVersion.info()));

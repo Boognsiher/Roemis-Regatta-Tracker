@@ -995,14 +995,21 @@
     const keep = $('cup-course').value;
     $('cup-course').innerHTML = list.map((c) => `<option value="${esc(c.id)}">${esc(courseLabel(c))}</option>`).join('');
     $('cup-course').value = list.some((c) => c.id === keep) ? keep : regatta.activeCourseId;
+    setCupTestLink();
     document.querySelectorAll('.ret-days').forEach((el) => { el.textContent = retentionDays; });
     const ev = curEv();
     if (ev && !$('cup-from').value && ev.startDate) $('cup-from').value = ev.startDate;
     if (ev && !$('cup-to').value && ev.endDate) $('cup-to').value = ev.endDate;
   }
+  // Link zum Testspiel zeigt immer auf den gerade gewaehlten Kurs
+  function setCupTestLink() {
+    const id = $('cup-course').value || regatta.activeCourseId;
+    $('cup-test').href = id ? `/cupspiel.html?course=${encodeURIComponent(id)}` : '/cupspiel.html';
+  }
   $('cup-course').addEventListener('change', () => {
     const c = (regatta.courses || []).find((x) => x.id === $('cup-course').value);
     if (c) $('cup-minrun').value = c.minLapSeconds || 120;
+    setCupTestLink();
   });
   $('cup-create').addEventListener('click', guard(async () => {
     await api('/api/admin/cups', 'POST', {
