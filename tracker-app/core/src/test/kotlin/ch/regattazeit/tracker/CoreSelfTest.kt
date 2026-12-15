@@ -204,6 +204,31 @@ class CoreTest {
         assertEquals("opt", shown2.first().id)
         assertEquals("opt", BoatClass.filter(many, "boot 4", "opt").first.first().id)   // gewaehlte bleibt, auch wenn sie nicht passt
     }
+
+    fun mehrereEventsGespeichert() {
+        val cup = SavedEvent(TrackerLink("https://regattazeit.ch", "cup1", "t1"), "CupKey123", "Cup Zürichsee", "SUI 12 Hans",
+            Registration("SUI 12", "Hans Müller", "laser"), "SUI 12 · Hans · Laser", false, 100L)
+        val reg = SavedEvent(TrackerLink("https://regattazeit.ch", "reg2", "t2&x=1"), "RegKey456", "Herbstregatta\tmit Tab", null, null, null, true, 200L)
+        var list = SavedEvent.upsert(SavedEvent.upsert(emptyList(), cup), reg)
+        assertEquals(listOf("reg2", "cup1"), list.map { it.link.trackerId })          // zuletzt benutzt zuerst
+        val back = SavedEvent.parseList(SavedEvent.formatList(list))
+        assertEquals(list, back)                                                     // Sonderzeichen, null und Tab ueberleben
+        assertEquals("Cup Zürichsee · SUI 12 Hans", back[1].label)
+        assertEquals("Herbstregatta\tmit Tab", back[0].label)
+        // Gleicher Tracker ersetzt den Eintrag, kein Doppel
+        list = SavedEvent.upsert(list, cup.copy(eventName = "Cup 2027", lastUsed = 300L))
+        assertEquals(2, list.size)
+        assertEquals("Cup 2027", list[0].eventName)
+        assertEquals("cup1", SavedEvent.findByEvent(list, EventLink("https://regattazeit.ch", "CupKey123"))!!.link.trackerId)
+        assertNull(SavedEvent.findByEvent(list, EventLink("https://anderer.ch", "CupKey123")))
+        assertEquals(listOf("cup1"), SavedEvent.remove(list, TrackerLink("https://regattazeit.ch", "reg2", "egal")).map { it.link.trackerId })
+        assertEquals(1, SavedEvent.parseList("kaputt\n\n" + cup.toLine()).size)        // defekte Zeile wird uebersprungen
+        // Hoechstens MAX Eintraege, die aeltesten fallen weg
+        var many = emptyList<SavedEvent>()
+        for (i in 1..SavedEvent.MAX + 3) many = SavedEvent.upsert(many, SavedEvent(TrackerLink("https://x.ch", "t$i", "k"), lastUsed = i.toLong()))
+        assertEquals(SavedEvent.MAX, many.size)
+        assertEquals("t${SavedEvent.MAX + 3}", many[0].link.trackerId)
+    }
 }
 
 /** Startet alle Tests; bei einem Fehler Abbruch mit Meldung und Exit-Code 1. */
@@ -222,6 +247,7 @@ fun main() {
         "stoppAnweisungDerWettfahrtleitung" to t::stoppAnweisungDerWettfahrtleitung,
         "registrierungPruefenUndJson" to t::registrierungPruefenUndJson,
         "klassenOhneDsvZahlUndSuche" to t::klassenOhneDsvZahlUndSuche,
+        "mehrereEventsGespeichert" to t::mehrereEventsGespeichert,
     )
     var failed = 0
     for ((name, test) in tests) {

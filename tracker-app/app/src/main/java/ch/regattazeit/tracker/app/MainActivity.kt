@@ -20,6 +20,7 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
@@ -28,6 +29,7 @@ import ch.regattazeit.tracker.BoatClass
 import ch.regattazeit.tracker.EventLink
 import ch.regattazeit.tracker.PositionQueue
 import ch.regattazeit.tracker.Registration
+import ch.regattazeit.tracker.SavedEvent
 import ch.regattazeit.tracker.TrackerLink
 import ch.regattazeit.tracker.R
 import ch.regattazeit.tracker.looksLikeEmail
@@ -87,6 +89,11 @@ class MainActivity : Activity() {
     private var currentEventKnown = false             // true erst nach erfolgreichem Laden (bei Fehler ausblenden statt veralteten Stand zeigen)
     private var switchBusy = false
 
+    // ---- Meine Events (15.12.2026): alle Anmeldungen dieses Handys, eine davon aktiv ----
+    private lateinit var savedEventsGroup: View
+    private lateinit var savedEventsList: LinearLayout
+    private var savedEventsShown: String? = null      // zuletzt gezeichnete Liste (nur neu aufbauen, wenn sie sich aendert)
+
     // ---- Anmeldung zu einem Event (Event-QR-Code) ----
     private var pendingEvent: EventLink? = null      // gescannter Anmelde-Link; solange gesetzt, ist das Formular die Event-Anmeldung
     private var eventInfo: Net.EventInfo? = null     // Name, Klassen usw. des Events (null = wird geladen)
@@ -122,7 +129,7 @@ class MainActivity : Activity() {
         }
         findViewById<Button>(R.id.btnReset).setOnClickListener {
             if (TrackingStatus.running) stopService(Intent(this, TrackingService::class.java).setAction(TrackingService.ACTION_STOP))
-            Prefs.clearLink(this)
+            Prefs.clearLink(this, keep = linkProblem == null)       // bleibt unter "Meine Events", ausser der Link gilt nicht mehr
             regEditing = false
             linkProblem = null
             currentEventName = null
@@ -182,6 +189,9 @@ class MainActivity : Activity() {
         btnScanEvent.setOnClickListener { scanEventLink() }
         btnSwitchEvent.setOnClickListener { switchEvent() }
 
+        savedEventsGroup = findViewById(R.id.savedEventsGroup)
+        savedEventsList = findViewById(R.id.savedEventsList)
+
         handleLinkIntent(intent)
     }
 
@@ -209,9 +219,11 @@ class MainActivity : Activity() {
             return
         }
         val current = Prefs.link(this)
+        val saved = SavedEvent.find(Prefs.savedEvents(this), link)?.takeIf { it.link.token == link.token }
         when {
             current == null -> connect(text)
             current.trackerId == link.trackerId && current.token == link.token -> Toast.makeText(this, "Dieser Tracker ist schon eingerichtet", Toast.LENGTH_SHORT).show()
+            saved != null -> askSwitchTo(saved)                    // schon unter "Meine Events": nur auswaehlen
             else -> AlertDialog.Builder(this)
                 .setTitle("Anderen Tracker einrichten?")
                 .setMessage("Die App ist schon mit \"${Prefs.boatName(this) ?: current.trackerId}\" verbunden." +
@@ -245,6 +257,12 @@ class MainActivity : Activity() {
         val link = TrackerLink.parse(text)
         if (link == null) {
             Toast.makeText(this, "Das ist weder ein Tracker-Link (…/t/…?token=…) noch ein Event-Link (…/anmelden.html?k=…)", Toast.LENGTH_LONG).show()
+            return
+        }
+        val saved = SavedEvent.find(Prefs.savedEvents(this), link)
+        if (saved != null && saved.link.token == link.token && Prefs.link(this) == null) {
+            etLink.setText("")
+            switchTo(saved)                                         // bekannter Tracker: letzten Stand (Event, Registrierung) uebernehmen
             return
         }
         pendingEvent = null
@@ -284,16 +302,32 @@ class MainActivity : Activity() {
      */
     private fun openEvent(ev: EventLink) {
         val current = Prefs.link(this)
-        if (current == null) { startEvent(ev); return }
-        if (Prefs.eventKey(this) == ev.key) {
-            Toast.makeText(this, "Für dieses Event ist auf diesem Handy schon ein Boot angemeldet (${Prefs.boatName(this) ?: current.trackerId}). Für ein weiteres Boot: „Anderen Link einrichten“ und den Code nochmals scannen.", Toast.LENGTH_LONG).show()
+        // (15.12.2026) Schon fuer dieses Event angemeldet (anderer gespeicherter Tracker): dorthin wechseln statt neu anmelden
+        val saved = SavedEvent.findByEvent(Prefs.savedEvents(this), ev)
+        if (saved != null && (current == null || !SavedEvent.same(saved.link, current))) {
+            AlertDialog.Builder(this)
+                .setTitle("Schon angemeldet")
+                .setMessage("Für dieses Event ist auf diesem Handy schon ein Boot angemeldet: ${saved.label}. Dorthin wechseln?")
+                .setPositiveButton("Wechseln") { _, _ -> switchTo(saved) }
+                .setNeutralButton("Neu anmelden") { _, _ -> if (current == null) startEvent(ev) else confirmNewSignup(ev, current) }
+                .setNegativeButton("Abbrechen", null)
+                .show()
             return
         }
+        if (current == null) { startEvent(ev); return }
+        if (Prefs.eventKey(this) == ev.key) {
+            Toast.makeText(this, "Für dieses Event ist auf diesem Handy schon ein Boot angemeldet (${Prefs.boatName(this) ?: current.trackerId}). Für ein weiteres Boot: „Weiteres Event / anderen Link einrichten“ und den Code nochmals scannen.", Toast.LENGTH_LONG).show()
+            return
+        }
+        confirmNewSignup(ev, current)
+    }
+
+    private fun confirmNewSignup(ev: EventLink, current: TrackerLink) {
         AlertDialog.Builder(this)
             .setTitle("Für ein Event anmelden?")
             .setMessage("Die App ist schon mit \"${Prefs.boatName(this) ?: current.trackerId}\" verbunden." +
                 (if (TrackingStatus.running) " Der laufende Tracker wird gestoppt." else "") +
-                " Die Anmeldung legt einen neuen Tracker für dieses Event an.")
+                " Die Anmeldung legt einen neuen Tracker für dieses Event an. Der bisherige bleibt unter „Meine Events“ auswählbar.")
             .setPositiveButton("Anmelden") { _, _ ->
                 if (TrackingStatus.running) startService(Intent(this, TrackingService::class.java).setAction(TrackingService.ACTION_STOP))
                 Prefs.clearLink(this)
@@ -399,6 +433,8 @@ class MainActivity : Activity() {
                         Prefs.setRegistration(this, r, summary)
                         Prefs.setRegistrationSkipped(this, false)
                         Prefs.setBoatName(this, "${r.sailNo} ${r.helm}".trim())
+                        Prefs.rememberCurrent(this, info.name)
+                        currentEventName = info.name
                         hideKeyboard()
                         Toast.makeText(this, "Angemeldet bei \"${info.name}\": $summary" + (if (res.email != null) " - der Link ging auch an ${res.email}" else ""), Toast.LENGTH_LONG).show()
                     }
@@ -431,6 +467,7 @@ class MainActivity : Activity() {
                     Prefs.setRegistration(this, info.mine, info.mine?.summary(info.classes))
                     setClassChoices(if (regEditing || info.mine == null) typedClass ?: info.mine?.classId else info.mine.classId)
                     fillForm(info.mine, force = false)
+                    Prefs.rememberCurrent(this, info.eventName)      // aktiver Tracker steht immer in "Meine Events", mit aktuellem Namen
                     tvRegMsg.text = if (info.classes.isEmpty()) "Die Wettfahrtleitung hat noch keine Klassen angelegt - bitte dort melden oder ohne Registrierung weiter." else ""
                 }.onFailure { e ->
                     val ne = e as? Net.NetError
@@ -546,12 +583,80 @@ class MainActivity : Activity() {
                 result.onSuccess { res ->
                     currentEventName = res.eventName
                     currentEventKnown = true
+                    Prefs.setEventKey(this, key)
+                    Prefs.rememberCurrent(this, res.eventName)
                     etEventLink.setText("")
                     hideKeyboard()
                     tvSwitchEventMsg.text = if (res.changed) "Gewechselt zu „${res.eventName}“." else "Dieses Event ist schon eingestellt."
                 }.onFailure { e -> tvSwitchEventMsg.text = (e as? Net.NetError)?.message ?: "Server nicht erreichbar - Internet prüfen und erneut versuchen" }
                 render()
             }
+        }
+    }
+
+    // ---- Meine Events ----
+
+    private fun isRunning() = TrackingStatus.running || Prefs.running(this)
+
+    private fun askSwitchTo(e: SavedEvent) {
+        if (isRunning()) { Toast.makeText(this, "Erst Aufzeichnung beenden (STOPP), dann das Event wechseln.", Toast.LENGTH_LONG).show(); return }
+        AlertDialog.Builder(this)
+            .setTitle("Event wählen")
+            .setMessage(e.label)
+            .setPositiveButton("Auswählen") { _, _ -> switchTo(e) }
+            .setNeutralButton("Aus Liste entfernen") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setTitle("Entfernen?")
+                    .setMessage("„${e.label}“ von diesem Handy entfernen? Die Anmeldung beim Event bleibt bestehen; zum Zurückholen den Tracker-Link aus der Mail antippen.")
+                    .setPositiveButton("Entfernen") { _, _ -> Prefs.forgetEvent(this, e.link); render() }
+                    .setNegativeButton("Abbrechen", null)
+                    .show()
+            }
+            .setNegativeButton("Abbrechen", null)
+            .show()
+    }
+
+    /** Gespeichertes Event aktiv machen: wie ein neuer Link, aber mit dem zuletzt bekannten Stand (sofort START moeglich, auch ohne Netz). */
+    private fun switchTo(e: SavedEvent) {
+        if (isRunning()) { Toast.makeText(this, "Erst Aufzeichnung beenden (STOPP), dann das Event wechseln.", Toast.LENGTH_LONG).show(); return }
+        Prefs.activate(this, e)
+        pendingEvent = null
+        eventInfo = null
+        regEditing = false
+        linkProblem = null
+        regOffline = false
+        currentEventName = e.eventName
+        currentEventKnown = false
+        classes = emptyList()
+        etSail.setText("")
+        etHelm.setText("")
+        etClassQuery.setText("")
+        setClassChoices(null)
+        tvRegMsg.text = ""
+        tvSwitchEventMsg.text = ""
+        hideKeyboard()
+        Toast.makeText(this, "Aktiv: ${e.label}", Toast.LENGTH_SHORT).show()
+        loadRegatta()
+        render()
+    }
+
+    /** Liste "Meine Events": ein Knopf je weiterem gespeicherten Event (das aktive steht oben als "Boot: ..."). */
+    private fun renderSavedEvents(visible: Boolean) {
+        val active = Prefs.link(this)
+        val others = Prefs.savedEvents(this).filter { active == null || !SavedEvent.same(it.link, active) }
+        savedEventsGroup.visibility = if (visible && others.isNotEmpty()) View.VISIBLE else View.GONE
+        val sig = others.joinToString("\n") { it.link.trackerId + "|" + it.label }
+        if (sig == savedEventsShown) return
+        savedEventsShown = sig
+        savedEventsList.removeAllViews()
+        for (e in others) {
+            val b = Button(this)
+            b.text = e.label
+            b.isAllCaps = false
+            b.textSize = 14f
+            b.minHeight = (48 * resources.displayMetrics.density).toInt()
+            b.setOnClickListener { askSwitchTo(e) }
+            savedEventsList.addView(b, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
     }
 
@@ -625,6 +730,7 @@ class MainActivity : Activity() {
         setupGroup.visibility = if (configured || eventMode) View.GONE else View.VISIBLE
         regGroup.visibility = if (showReg) View.VISIBLE else View.GONE
         runGroup.visibility = if (configured && !showReg) View.VISIBLE else View.GONE
+        renderSavedEvents(!showReg)
         val running = TrackingStatus.running || (Prefs.running(this) && TrackingStatus.lastFixLocal > 0)
 
         // Event wechseln: nur wenn eingerichtet, registriert (ohne Registrierung lehnt der Server mit 400 ab) und der Link gilt

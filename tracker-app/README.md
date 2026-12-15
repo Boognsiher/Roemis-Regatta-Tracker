@@ -6,12 +6,13 @@ Stark vereinfachte reine Tracker-App: sendet die GPS-Position des Handys im Hint
 1. **Verbinden:** Tracker-Link der Wettfahrtleitung (`https://regattazeit.ch/t/<id>?token=…`) einfügen oder QR-Code scannen.
 2. **Boot registrieren:** Segelnummer, Steuermann/-frau (freiwillig) und Klasse wählen – die Klassen kommen vom Server. Nur registrierte Boote kommen in die Wertung. „Ohne Registrierung weiter“ ist für Training möglich; dann steht über START rot „Nicht registriert“. Ändern jederzeit über „Registrierung ändern“; Änderungen der Wettfahrtleitung im Admin-Bereich übernimmt die App beim nächsten Öffnen.
 3. START drücken, Standort erlauben, Akku-Optimierung ausschalten (einmaliger Hinweis).
-4. Läuft als Vordergrunddienst (Benachrichtigung mit „Stopp“), auch bei ausgeschaltetem Bildschirm. Ohne Netz wird gepuffert (max. 20 000 Positionen) und nachgesendet.
+4. **Mehrere Events (Meine Events):** Jede Anmeldung bzw. jeder Tracker-Link bleibt auf dem Handy gespeichert, auch wenn man sich bei einem weiteren Event anmeldet (z. B. Cup über Monate und daneben eine Regatta). Oben in der App stehen die weiteren Events als Knöpfe; antippen und „Auswählen“ macht das Event aktiv (nur bei gestopptem Tracker). Ein erneut gescannter Event-Code oder Tracker-Link eines gespeicherten Events wechselt dorthin statt neu anzumelden. Ungesendete Positionen bleiben beim jeweiligen Tracker und werden gesendet, sobald er wieder läuft. „Aus Liste entfernen“ vergisst nur den Eintrag auf dem Handy, die Anmeldung beim Event bleibt.
+5. Läuft als Vordergrunddienst (Benachrichtigung mit „Stopp“), auch bei ausgeschaltetem Bildschirm. Ohne Netz wird gepuffert (max. 20 000 Positionen) und nachgesendet.
 
 Server-Schnittstellen (alle mit `Authorization: Bearer <token>`): `POST /api/trackers/:id/positions`, `GET /api/regatta` (Klassen, Registrierungen), `PUT /api/trackers/:id/registration`.
 
 ## Aufbau
-- `core/` – reine Kotlin-Logik (Link, Fix, Warteschlange, Uploader), ohne Android. Test: `cd core && gradle selfTest` (7 Tests).
+- `core/` – reine Kotlin-Logik (Link, Fix, Warteschlange, Uploader), ohne Android. Test: `cd core && gradle selfTest` (13 Tests).
 - `app/` – Android-Teil (`MainActivity`, `TrackingService`, `Prefs`, `Net`); bindet `core/src/main` ein.
 
 ## Bauen
