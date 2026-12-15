@@ -101,6 +101,13 @@
         <table><thead><tr><th>#</th><th>Start</th><th>Zeit</th><th>Bojen</th></tr></thead><tbody id="runs"></tbody></table>
         <div id="incomplete" class="hint" style="margin-top:6px"></div>
       </div>
+      <div class="card" style="margin-top:12px">
+        <h2>3. Fahrt zur Auswertung speichern</h2>
+        <p class="hint">Speichert Kurs, Einstellungen, alle GPS-Positionen und das, was die Erkennung gefunden hat. So lässt sich nachprüfen, ob die Logik richtig entschieden hat.</p>
+        <label for="save-note">Was hast du erwartet? (optional)</label>
+        <textarea id="save-note" rows="2" style="width:100%;font:inherit;padding:6px;border:1px solid var(--line);border-radius:6px" placeholder="z. B. Runde 2 rückwärts gesegelt, sollte zählen"></textarea>
+        <div class="row"><button id="save" disabled>Fahrt speichern</button><span id="save-msg" class="hint"></span></div>
+      </div>
     </div>
   </div>
 </div>

@@ -315,6 +315,56 @@
   hold($('k-right'), 'right');
   $('k-pause').addEventListener('click', () => { if (sailing) paused = !paused; });
 
+  // ---------- Fahrt speichern (Artifact-Datenbank, sonst als JSON in die Zwischenablage) ----------
+  let db = null;
+  try { if (window.claude && window.claude.use) window.claude.use('db').then((d) => { db = d; }).catch(() => {}); } catch (e) { /* ohne Datenbank */ }
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const toM = (f) => [r2((f.ts - T0) / 1000), r2((f.lon - LON0) * mLon), r2((f.lat - LAT0) * mLat)];
+  function snapshot() {
+    evaluate();
+    const rel = (ts) => r2((ts - T0) / 1000);
+    return {
+      savedAt: new Date().toISOString(),
+      note: $('save-note').value.trim().slice(0, 1000),
+      settings: { windFrom: windFrom(), radiusM: parseFloat($('radius').value) || 60, minRunSeconds: parseFloat($('minrun').value) || 120,
+        gpsRateS: parseFloat($('rate').value) || 1, noise: $('noise').checked, speedup: parseFloat($('speedup').value) || 1 },
+      course: { line: course.line, finish: course.finish, marks: course.marks },
+      origin: { lat: LAT0, lon: LON0, t0: T0 },
+      points: fixes.length,
+      found: {
+        runs: result.runs.map((r) => ({ start: rel(r.startTs), finish: rel(r.finishTs), elapsedSec: r2(r.elapsedSec), direction: r.direction, marks: r.marks.map((m) => m.n) })),
+        open: result.open ? { ...result.open, startTs: rel(result.open.startTs), firstMarkTs: result.open.firstMarkTs == null ? null : rel(result.open.firstMarkTs) } : null,
+        incomplete: result.incomplete.map((x) => ({ start: rel(x.startTs), direction: x.direction, marksDone: x.marksDone, reason: x.reason }))
+      }
+    };
+  }
+  $('save').addEventListener('click', async () => {
+    if (!fixes.length) return;
+    const meta = snapshot();
+    const track = fixes.map(toM);                                 // [Sekunden seit Start, x Ost m, y Nord m]
+    const CHUNK = 4000;
+    $('save').disabled = true;
+    $('save-msg').textContent = 'Speichere …';
+    try {
+      if (!db) {
+        await navigator.clipboard.writeText(JSON.stringify({ ...meta, track }));
+        $('save-msg').textContent = 'Keine Datenbank hier: Fahrt als JSON in die Zwischenablage kopiert.';
+        return;
+      }
+      const id = `${meta.savedAt.replace(/[^0-9]/g, '').slice(0, 14)}-${Math.random().toString(36).slice(2, 6)}`;
+      const parts = Math.ceil(track.length / CHUNK);
+      for (let i = 0; i < parts; i += 1) await db.doc(`fahrten/${id}/teile/${i}`).set({ n: i, track: track.slice(i * CHUNK, (i + 1) * CHUNK) });
+      await db.doc(`fahrten/${id}`).set({ ...meta, parts });
+      $('save-msg').textContent = `Gespeichert (${fixes.length} Positionen, ${meta.found.runs.length} Runden). Sag Claude Bescheid, dann wird sie ausgewertet.`;
+      $('save-note').value = '';
+    } catch (e) {
+      $('save-msg').textContent = `Speichern fehlgeschlagen: ${e && e.message ? e.message : e}`;
+    } finally {
+      $('save').disabled = !fixes.length;
+    }
+  });
+  setInterval(() => { if (fixes.length && $('save').disabled && $('save-msg').textContent !== 'Speichere …') $('save').disabled = false; }, 1000);
+
   preset('sketch');
   requestAnimationFrame(loop);
 })();
