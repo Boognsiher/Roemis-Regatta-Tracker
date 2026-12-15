@@ -222,7 +222,9 @@
     const dtReal = lastFrame == null ? 0 : Math.min(0.1, (t - lastFrame) / 1000);
     lastFrame = t;
     if (sailing && !paused && dtReal > 0) {
-      const factor = parseFloat($('speedup').value) || 1;
+      const steering = keys.left || keys.right;                        // beim Steuern Echtzeit, danach wieder der eingestellte Zeitraffer
+      const factor = steering ? 1 : parseFloat($('speedup').value) || 1;
+      $('factor').textContent = steering ? '1× (steuern)' : `${$('speedup').value}×`;
       let rest = dtReal * factor;
       const sub = rest / Math.ceil(rest / 0.5);
       while (rest > 1e-9) { const d = Math.min(sub, rest); step({ sim: d, real: (d / (dtReal * factor)) * dtReal }); rest -= d; }
