@@ -43,7 +43,7 @@
 
   // ---------- Boot ----------
   const WIND_KN = 12;
-  const VMAX = 3.2;                                  // m/s bei halbem Wind (~6 kn)
+  const VMAX = 6.4;                                  // m/s bei halbem Wind (~12 kn)
   const boat = { x: 0, y: 0, hdg: 0, v: 0 };
   let simTs = Date.UTC(2027, 4, 1, 8, 0, 0);
   const T0 = simTs;
@@ -201,7 +201,8 @@
       // Segel: Baum zeigt nach Lee
       const rel = ((windFrom() - boat.hdg + 540) % 360) - 180;     // Wind von links (<0) oder rechts (>0)
       const twa = Math.abs(rel);
-      const boom = Math.min(80, Math.max(8, (twa - 30) * 0.6)) * (rel > 0 ? -1 : 1);
+      // Baum auf die Lee-Seite: Wind von rechts -> Baum nach links (positive Drehung schwenkt das hintere Ende nach Backbord)
+      const boom = Math.min(80, Math.max(8, (twa - 30) * 0.6)) * (rel > 0 ? 1 : -1);
       g.rotate((boom * Math.PI) / 180);
       g.strokeStyle = boat.v < 0.3 ? '#b35c00' : '#0b63c5'; g.lineWidth = 3;
       g.beginPath(); g.moveTo(0, -4); g.lineTo(0, 14); g.stroke();
