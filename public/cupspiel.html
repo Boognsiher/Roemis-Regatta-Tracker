@@ -106,12 +106,30 @@
         <table><thead><tr><th>#</th><th>Start</th><th>Zeit</th><th>Bojen</th></tr></thead><tbody id="runs"></tbody></table>
         <div id="incomplete" class="hint" style="margin-top:6px"></div>
       </div>
+      <div class="card" style="margin-top:12px" id="film">
+        <h2>3. Fahrt als Film abspielen</h2>
+        <p class="hint">Spielt eine gefahrene Strecke ab, mit Einblendungen für Start, Bojen und Ziel. Gut, um den Kurs zu erklären.</p>
+        <div class="row">
+          <button class="sec" id="f-last" disabled>Diese Fahrt abspielen</button>
+          <label class="sec" style="cursor:pointer;color:var(--accent);border:1px solid var(--accent);border-radius:7px;padding:6px 10px;font-size:1rem">Fahrt-Datei laden<input type="file" id="f-file" accept=".json,application/json" style="display:none" /></label>
+        </div>
+        <div id="f-ctrl" style="display:none">
+          <div class="row">
+            <button id="f-play" aria-label="Abspielen oder anhalten">⏸ Pause</button>
+            <label>Tempo <select id="f-speed"><option>5</option><option>10</option><option selected>20</option><option>40</option><option>60</option><option>100</option></select>×</label>
+            <button class="sec" id="f-end">Film beenden</button>
+          </div>
+          <input type="range" id="f-pos" min="0" max="1000" value="0" style="width:100%" aria-label="Zeitleiste" />
+          <div class="hint" id="f-info"></div>
+        </div>
+        <p class="hint" id="f-msg"></p>
+      </div>
       <div class="card" style="margin-top:12px">
-        <h2>3. Fahrt zur Auswertung speichern</h2>
+        <h2>4. Fahrt speichern</h2>
         <p class="hint">Speichert Kurs, Einstellungen, alle GPS-Positionen und das, was die Erkennung gefunden hat. So lässt sich nachprüfen, ob die Logik richtig entschieden hat.</p>
         <label for="save-note">Was hast du erwartet? (optional)</label>
         <textarea id="save-note" rows="2" style="width:100%;font:inherit;padding:6px;border:1px solid var(--line);border-radius:6px" placeholder="z. B. Runde 2 rückwärts gesegelt, sollte zählen"></textarea>
-        <div class="row"><button id="save" disabled>Fahrt speichern</button><span id="save-msg" class="hint"></span></div>
+        <div class="row"><button id="save" disabled>Fahrt speichern</button><button class="sec" id="save-file" disabled>Als Datei herunterladen</button><span id="save-msg" class="hint"></span></div>
       </div>
     </div>
   </div>
