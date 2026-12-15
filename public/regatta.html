@@ -15,26 +15,32 @@
       <a href="admin.html">Admin-Bereich</a> anmelden.</p>
 
     <div id="main" style="display:none">
+      <div class="card top-bar">
+        <div class="field top-ev"><label for="ev-sel">Event</label><select id="ev-sel"></select></div>
+        <span id="ev-kind-badge" class="badge"></span>
+        <button id="wz-open">＋ Neues Event</button>
+        <label class="mode-switch" title="Zeigt alle Bereiche und Optionen, wie bisher (Yardstick-Import, Kurs-Details, Export, Log-Import)"><input type="checkbox" id="expert-toggle" /> Experten-Modus</label>
+      </div>
+      <section id="wizard" class="card wizard" style="display:none" aria-live="polite"></section>
+
       <details class="card sect" open>
-        <summary>Event <span class="sect-sum" id="ev-sum"></span></summary>
+        <summary>Übersicht <span class="sect-sum" id="ev-sum"></span></summary>
         <div class="sect-body">
-        <p class="hint">Ein Event (z. B. eine Regatta oder Trainingswoche) bündelt Boote und Wettfahrten: Eine Wettfahrt wertet nur die Boote
+        <p class="hint" data-expert>Ein Event (z. B. eine Regatta oder Trainingswoche) bündelt Boote und Wettfahrten: Eine Wettfahrt wertet nur die Boote
           ihres Events, Zuschauer wählen das Event auf Karte und Ergebnisseite. Die Boote-Liste und die Wettfahrten unten zeigen das hier
           gewählte Event, neue Wettfahrten kommen in dieses Event. Skipper melden sich über den Anmelde-Link selbst an und bekommen
           ihren Tracker-Link per Mail.</p>
-        <div class="row">
-          <div class="field" style="flex:1 1 260px"><label for="ev-sel">Gewähltes Event</label><select id="ev-sel" style="width:100%"></select></div>
-        </div>
         <div id="ev-detail"></div>
-        <div id="ev-courses"></div>
+        <div id="ev-courses" data-kind="regatta"></div>
         </div>
       </details>
 
-      <details class="card sect new-event">
-        <summary>＋ Neues Event eröffnen <span class="sect-sum">getrennt vom gewählten Event</span></summary>
+      <details class="card sect new-event" data-expert>
+        <summary>＋ Neues Event direkt eröffnen <span class="sect-sum">ohne Assistent, getrennt vom gewählten Event</span></summary>
         <div class="sect-body">
           <p class="hint" style="margin-top:0">Legt ein weiteres Event an. Das gewählte Event oben bleibt unverändert; danach wird das neue Event ausgewählt.</p>
           <div class="row">
+            <div class="field"><label for="ev-kind">Art</label><select id="ev-kind" style="width:auto"><option value="regatta">Normale Wettfahrt</option><option value="cup">Cup</option></select></div>
             <div class="field" style="flex:1 1 240px"><label for="ev-name">Name</label><input type="text" id="ev-name" placeholder="z. B. Herbstregatta 2026" /></div>
             <div class="field"><label for="ev-start">Von</label><input type="date" id="ev-start" /></div>
             <div class="field"><label for="ev-end">Bis</label><input type="date" id="ev-end" /></div>
@@ -43,8 +49,8 @@
         </div>
       </details>
 
-      <details class="card sect">
-        <summary>1. Yardstick-Liste <span class="sect-sum" id="ys-sum"></span></summary>
+      <details class="card sect" data-expert>
+        <summary>Yardstick-Liste <span class="sect-sum" id="ys-sum"></span></summary>
         <div class="sect-body">
         <p class="hint">Liste einfuegen (eine Klasse pro Zeile: <span class="mono">Name;Zahl</span>, auch
           Komma oder Tab, z.B. aus Excel kopiert) oder einzelne Klasse hinzufuegen. Jede Klasse kann eine Zahl je Liste haben
@@ -70,15 +76,15 @@
       </details>
 
       <details class="card sect" open>
-        <summary>2. Boote und Tracker <span class="sect-sum" id="boats-sum"></span></summary>
+        <summary>Boote und Tracker <span class="sect-sum" id="boats-sum"></span></summary>
         <div class="sect-body">
         <p class="hint">Nur Boote des oben gewählten Events. Skipper koennen das auch selbst auf ihrer Tracker-Seite tun; über „Event“ verschiebst du ein Boot in ein anderes Event.</p>
         <div id="boats"></div>
         </div>
       </details>
 
-      <details class="card sect" open>
-        <summary>3. Kurs wählen <span class="sect-sum" id="cs-sum"></span></summary>
+      <details class="card sect" open data-kind="regatta">
+        <summary>Kurs <span class="sect-sum" id="cs-sum"></span></summary>
         <div class="sect-body">
         <p class="hint">Kurse zeichnest und speicherst du im <a href="kurse.html">Kurs-Editor</a> (öffentlich ansehbar, mit Bild-Export für die Ausschreibung).
           Hier suchst du einen gespeicherten Kurs nach Name oder Region und wählst ihn aus.</p>
@@ -87,7 +93,7 @@
           <div class="field" style="flex:1 1 200px"><label for="cs-region">Region</label><select id="cs-region" style="width:100%"></select></div>
         </div>
         <div id="cs-library" class="course-lib"></div>
-        <details id="cs-expert" class="expert"><summary class="hint" style="cursor:pointer;margin:0.8rem 0">Erweitert: Kurs im Detail bearbeiten (Bojen, Linie, Regeln)</summary>
+        <details id="cs-expert" class="expert" data-expert><summary class="hint" style="cursor:pointer;margin:0.8rem 0">Erweitert: Kurs im Detail bearbeiten (Bojen, Linie, Regeln)</summary>
         <div class="row">
           <div class="field" style="flex:1;min-width:240px"><label for="cs-select">Kurs (waehlt Geometrie und Zaehllogik)</label>
             <select id="cs-select"></select></div>
@@ -180,8 +186,8 @@
         </div>
       </details>
 
-      <details class="card sect" open>
-        <summary>4. Wettfahrten <span class="sect-sum" id="races-sum"></span></summary>
+      <details class="card sect" open data-kind="regatta">
+        <summary>Wettfahrten <span class="sect-sum" id="races-sum"></span></summary>
         <div class="sect-body">
         <p class="hint">Neue Wettfahrt anlegen. <b>Nachtraeglich:</b> Startzeit eintragen - dann wird die Wettfahrt sofort aus den
           vorhandenen Aufzeichnungen ausgewertet (Linie und Kurs gelten wie aktuell gespeichert). Ohne Startzeit startest du sie spaeter
@@ -193,17 +199,17 @@
           <div class="field"><label for="race-laps">Runden</label><input type="number" id="race-laps" value="2" min="1" max="10" style="width:80px" /></div>
           <div class="field"><label for="race-start">Startzeit (optional, sekundengenau)</label><input type="datetime-local" step="1" id="race-start" /></div>
           <div class="field"><label for="race-cutoff">Zielschluss (Min.)</label><input type="number" id="race-cutoff" value="180" min="10" max="1440" style="width:90px" /></div>
-          <div class="field"><label for="race-mode">Linie pro Runde</label>
+          <div class="field" data-expert><label for="race-mode">Linie pro Runde</label>
             <select id="race-mode" style="width:auto">
               <option value="loop">immer in dieselbe Richtung (Richtung Boje 1) - Rundkurs</option>
               <option value="bounce">hin und zurueck (2x pro Runde, gegenlaeufig)</option>
               <option value="distance">Langstrecke: Start - Bojen - Ziel (1 Wertung)</option>
             </select></div>
           <div class="field"><label for="race-hc">Wertungssystem</label><select id="race-hc" class="hc-sys" style="width:auto"></select></div>
-          <div class="field"><label for="race-factor">Faktor</label><input type="number" id="race-factor" class="hc-factor" min="0.01" step="any" value="100" style="width:90px" /></div>
+          <div class="field" data-expert><label for="race-factor">Faktor</label><input type="number" id="race-factor" class="hc-factor" min="0.01" step="any" value="100" style="width:90px" /></div>
           <div class="field hc-list-field" style="display:none"><label for="race-hclist">Zahlen aus Liste</label><select id="race-hclist" class="hc-list" style="width:auto"></select></div>
           <label style="margin:0 0.6rem 0 0" title="Kein Startsignal noetig: Startzeit je Klasse und Ende werden aus den Positionen erkannt. Laeuft ab jetzt."><input type="checkbox" id="race-auto" /> Start und Ende automatisch erkennen</label>
-          <label style="margin:0 0.6rem 0 0"><input type="checkbox" id="race-ext" /> Erster Start darf in der Verlaengerung der Linie liegen</label>
+          <label style="margin:0 0.6rem 0 0" data-expert><input type="checkbox" id="race-ext" /> Erster Start darf in der Verlaengerung der Linie liegen</label>
           <button id="race-create">Wettfahrt anlegen</button>
         </div>
         <p id="race-hc-note" class="warn-text" style="display:none"></p>
@@ -212,10 +218,12 @@
         </div>
       </details>
 
-      <details class="card sect">
-        <summary>5. Cup (Bestzeit über Wochen) <span class="sect-sum" id="cups-sum"></span></summary>
+      <details class="card sect" open data-kind="cup">
+        <summary>Cup-Rangliste (Bestzeit über Wochen) <span class="sect-sum" id="cups-sum"></span></summary>
         <div class="sect-body">
-        <p class="hint">Ein Cup läuft über einen Zeitraum auf einem festen Kurs. Jedes Boot des Events schaltet seinen Tracker ein, wann es will, und
+        <p class="hint" data-simple>Jedes Boot fährt den Kurs im Cup-Zeitraum so oft es will, vorwärts oder rückwärts; es zählt die schnellste gültige Fahrt.
+          Hier siehst du die Ranglisten, streichst Fahrten von Hand und gibst die Rangliste am Schluss frei.</p>
+        <p class="hint" data-expert>Ein Cup läuft über einen Zeitraum auf einem festen Kurs. Jedes Boot des Events schaltet seinen Tracker ein, wann es will, und
           fährt den Kurs ab, so oft es will. <b>Start</b> = Durchgang durch die Start-Linie zwischen den Marken (beide Richtungen),
           dann alle Bojen der Reihe nach, vorwärts oder rückwärts (innerhalb des Suchradius; beide Richtungen in derselben Rangliste), <b>Ziel</b> = nächster Durchgang durch die Ziellinie (eigene Ziellinie des Kurses
           oder die Start-Linie, beide Richtungen). Jeder Durchgang startet zusätzlich eine neue Runde; kreuzt die Bahn die Linie mitten im Kurs, läuft die
@@ -239,8 +247,8 @@
         </div>
       </details>
 
-      <details class="card sect">
-        <summary>6. Aufzeichnungen und Export <span class="sect-sum" id="hist-sum"></span></summary>
+      <details class="card sect" data-expert>
+        <summary>Aufzeichnungen und Export <span class="sect-sum" id="hist-sum"></span></summary>
         <div class="sect-body">
         <p class="hint">Alle empfangenen Positionen werden dauerhaft gespeichert. Hier siehst du, welche Zeitraeume vorhanden sind, und
           kannst sie als CSV (Excel) oder GPX (Karten-Apps) herunterladen. Fuer eine einzelne Wettfahrt gibt es die Links in der
@@ -257,8 +265,8 @@
         </div>
       </details>
 
-      <details class="card sect">
-        <summary>7. Logs importieren</summary>
+      <details class="card sect" data-expert>
+        <summary>Logs importieren</summary>
         <div class="sect-body">
         <p class="hint">Getrackte Logs nachtraeglich in die Aufzeichnung einfuegen, zum Beispiel wenn Pakete fehlten oder ein Tracker nur im Flash mitgeschrieben hat.
           Erkannt werden: <b>Flash-Log eines Trackers</b> (CSV aus dem Befehl <span class="mono">d</span>), <b>Server-Export</b> (positionen-*.csv),

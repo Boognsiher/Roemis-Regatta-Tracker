@@ -307,17 +307,74 @@ function purgeAt(ev) {
   return Date.parse(`${ev.endDate}T23:59:59Z`) + RETENTION_DAYS * 86400000;
 }
 
-function createEvent({ name, startDate, endDate } = {}) {
+const EVENT_KINDS = ['regatta', 'cup'];
+function parseKind(v) {
+  if (v === undefined || v === null || v === '') return null;
+  if (!EVENT_KINDS.includes(v)) throw httpError(400, 'Art des Events ungueltig (regatta oder cup)');
+  return v;
+}
+
+/** Vorgaben fuer neue Wettfahrten eines Events (aus dem Assistenten): Runden, Zielschluss, Wertung. null = keine. */
+function parseRaceDefaults(v) {
+  if (v === undefined) return undefined;
+  if (v === null || v === '') return null;
+  const out = {};
+  const laps = Number(v.laps);
+  if (v.laps != null && v.laps !== '') { if (!Number.isInteger(laps) || laps < 1 || laps > 10) throw httpError(400, 'Runden: 1 bis 10'); out.laps = laps; }
+  const cut = Number(v.cutoffMin);
+  if (v.cutoffMin != null && v.cutoffMin !== '') { if (!Number.isFinite(cut) || cut < 10 || cut > 1440) throw httpError(400, 'Zielschluss: 10 bis 1440 Minuten'); out.cutoffMin = Math.round(cut); }
+  if (v.handicap != null) out.handicap = handicap.normalize(v.handicap);
+  return out;
+}
+
+/** Art eines Events: gespeichert, sonst "cup", wenn ein Cup daran haengt (aeltere Events), sonst "regatta". */
+function eventKind(ev) {
+  if (!ev) return 'regatta';
+  if (ev.kind) return ev.kind;
+  return (state.cups || []).some((c) => c.eventId === ev.id) ? 'cup' : 'regatta';
+}
+
+/**
+ * Neues Event. kind: 'regatta' (normale Wettfahrt) oder 'cup'. Der Einrichtungs-Assistent gibt zusaetzlich courseId (Kurs des Events),
+ * signupOpen / allowNoEmail und bei einem Cup die Angaben fuer den Cup mit (cup: { name, minRunSeconds, handicap }); der Cup laeuft dann
+ * ueber die Daten des Events. Alles wird zuerst geprueft, damit bei einem Fehler kein halbes Event uebrig bleibt.
+ */
+function createEvent({ name, startDate, endDate, kind, courseId, signupOpen, allowNoEmail, cup, raceDefaults } = {}) {
   const n = String(name || '').trim().slice(0, 80);
   if (!n) throw httpError(400, 'Name fehlt');
   const sd = parseDay(startDate, 'Startdatum');
   const ed = parseDay(endDate, 'Enddatum');
   if (sd && ed && ed < sd) throw httpError(400, 'Enddatum liegt vor dem Startdatum');
+  const k = parseKind(kind);
+  if (courseId && !courseById(courseId)) throw httpError(404, 'Kurs unbekannt');
+  if (cup && k !== 'cup') throw httpError(400, 'Cup-Angaben nur bei einem Cup-Event');
+  const rd = parseRaceDefaults(raceDefaults);
+  if (k === 'cup' && cup) {
+    if (!courseId) throw httpError(400, 'Kurs waehlen');
+    if (!sd || !ed) throw httpError(400, 'Zeitraum (von/bis) angeben');
+  }
   // allowNoEmail: Anmeldung auch ohne Mail-Adresse (Event-QR-Code scannen, Tracker oeffnet sich direkt auf dem Handy)
-  const ev = { id: genId(), name: n, signupKey: genKey(), signupOpen: true, allowNoEmail: true, startDate: sd, endDate: ed, createdAt: Date.now() };
+  const ev = {
+    id: genId(), name: n, signupKey: genKey(),
+    signupOpen: signupOpen === undefined ? true : signupOpen === true || signupOpen === 'true',
+    allowNoEmail: allowNoEmail === undefined ? true : allowNoEmail === true || allowNoEmail === 'true',
+    startDate: sd, endDate: ed, createdAt: Date.now()
+  };
+  if (k) ev.kind = k;
+  if (courseId) ev.courseId = courseId;
+  if (rd) ev.raceDefaults = rd;
   state.events.push(ev);
+  let createdCup = null;
+  if (k === 'cup' && cup) {
+    try {
+      createdCup = createCup({ name: cup.name || n, eventId: ev.id, courseId, fromDate: sd, toDate: ed, minRunSeconds: cup.minRunSeconds, handicap: cup.handicap });
+    } catch (e) {
+      state.events = state.events.filter((x) => x.id !== ev.id);
+      throw e;
+    }
+  }
   save();
-  return ev;
+  return createdCup ? { ...ev, cupId: createdCup.id } : ev;
 }
 
 /** Startgruppen eines Events pruefen: Name, Klassen (nur bekannte, jede Klasse hoechstens in einer Gruppe), Kurs. */
@@ -354,6 +411,8 @@ function updateEvent(id, patch = {}) {
     ev.courseId = patch.courseId || null;
   }
   if (patch.groups !== undefined) ev.groups = normGroups(patch.groups, ev.groups);
+  if (patch.raceDefaults !== undefined) { const rd = parseRaceDefaults(patch.raceDefaults); if (rd) ev.raceDefaults = rd; else delete ev.raceDefaults; }
+  if (patch.kind !== undefined) { const k = parseKind(patch.kind); if (k) ev.kind = k; else delete ev.kind; }
   // Windrichtung (Grad, woher der Wind weht; leer = unbekannt, die Karte schaetzt sie dann aus dem Kurs)
   if (patch.windDeg !== undefined) {
     if (patch.windDeg === null || patch.windDeg === '') ev.windDeg = null;
@@ -1892,7 +1951,7 @@ module.exports = {
   listCourses, courseSummary, allRegions, addRegion, courseLengthM, createCourse, exportCourse, importCourse, updateCourse, activateCourse, deleteCourse, courseById, activeCourse,
   exportSelection, computeLive, getLive, getLiveAt, raceView, raceStats, isRunning, runningRaces,
   flush, state, STATUS_CODES, httpError, publicState,
-  createEvent, updateEvent, deleteEvent, eventById, eventByKey, trackerStop, purgeEvent, removeName, purgeAt, RETENTION_DAYS,
+  createEvent, updateEvent, deleteEvent, eventKind, eventById, eventByKey, trackerStop, purgeEvent, removeName, purgeAt, RETENTION_DAYS,
   setCourse, setFinishLine, setLiveCourse, setEventCourse, raceBoats, resolveFinishLine, applyGeometry, raceEnd, windowFixes,
   addClass, importClasses, setClassYardstick, deleteClass, mergeClasses, registerBoat, unregisterBoat, setLine,
   getRace, tickAuto, createRace, updateRace, deleteRace, startRace, clearStart, setOverride, setOfficial,
