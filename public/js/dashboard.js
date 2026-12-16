@@ -408,7 +408,7 @@
     if (raceMode) lives = [{ live: { name: raceMode.view.race.name, line: raceMode.view.course.line, finishLine: raceMode.view.course.finishLine, marks: raceMode.view.course.marks, laps: raceMode.view.race.laps, lapMode: raceMode.view.race.lapMode }, group: null }];
     else {
       EventPick.setReg(reg);
-      if (EventPick.hasEvents()) lives = ((reg.eventCourses || {})[EventPick.current()] || []).map((x) => ({ live: x.course, group: x.groupName }));
+      if (EventPick.hasEvents()) lives = ((reg.eventCourses || {})[EventPick.current()] || []).map((x) => ({ live: x.course, group: x.groupName, cup: !!x.cup }));
       else lives = reg.liveCourse ? [{ live: reg.liveCourse, group: null }] : [];
     }
     if (!lives.length) { setStatus('Kein Kurs aufgeschaltet (die Wettfahrtleitung schaltet ihn auf).'); return; }
@@ -416,7 +416,7 @@
     const COLORS = ['#ffffff', '#ffd54f', '#80deea', '#ce93d8', '#a5d6a7', '#ffab91', '#90caf9', '#f48fb1'];
     const status = [];
     const allPts = [];
-    lives.forEach(({ live, group }, idx) => {
+    lives.forEach(({ live, group, cup }, idx) => {
       const marks = live.marks || [];
       const line = live.line;
       const f = live.finishLine;
@@ -424,9 +424,9 @@
       if (!(line && line.a) && !marks.length) { status.push(`${tag}Kurs "${live.name}" hat noch keine Linie und keine Bojen.`); return; }
       status.push(`${raceMode ? 'Wettfahrt' : tag + 'Aufgeschaltet'}: ${live.name} (${line ? 'Linie' : 'ohne Linie'}, ${marks.length} Boje(n)/Tor(e))`);
       if (line && line.a && line.b) {
-        L.polyline([ll(line.a), ll(line.b)], { color: '#e6194b', weight: 4 }).bindTooltip(`${group ? `${group}: ` : ''}Start${f ? '' : ' / Ziel'}`, { permanent: true, direction: 'top', className: 'tip-mini' }).addTo(courseLayer);
+        L.polyline([ll(line.a), ll(line.b)], { color: '#e6194b', weight: 4 }).bindTooltip(`${group ? `${group}: ` : ''}Start${f && !cup ? '' : ' / Ziel'}`, { permanent: true, direction: 'top', className: 'tip-mini' }).addTo(courseLayer);
       }
-      if (f && f.a && f.b) L.polyline([ll(f.a), ll(f.b)], { color: '#3cb44b', weight: 4 }).bindTooltip('Ziel', { permanent: true, direction: 'bottom', className: 'tip-mini' }).addTo(courseLayer);
+      if (f && f.a && f.b) L.polyline([ll(f.a), ll(f.b)], { color: '#3cb44b', weight: 4 }).bindTooltip(cup ? `${group ? `${group}: ` : ''}Start / Ziel` : 'Ziel', { permanent: true, direction: 'bottom', className: 'tip-mini' }).addTo(courseLayer);
       marks.forEach((m, i) => {
         if (m.a && m.b) {
           L.polyline([ll(m.a), ll(m.b)], { color: '#f58231', weight: 4 }).addTo(courseLayer);

@@ -196,6 +196,19 @@ test('Cup in der Wettfahrtleitung: Bestzeit je Boot, Rangliste gesegelt und Yard
   assert.strictEqual(best.id, byName.Anna.bestRunId);
   assert.ok(regatta.publicState().cups.some((p) => p.id === c.id));
   assert.match(regatta.cupCsv(res), /Mai-Cup[\s\S]*SUI 2/);
+  // Alle Fahrten nummeriert (aelteste = 1), mit Start-/Zielzeit in Schweizer Zeit (Mai: UTC+2), Richtung und Status
+  assert.deepStrictEqual(byName.Anna.attempts.map((x) => [x.nr, x.state, x.direction]), [[1, 'gueltig', 'vorwaerts'], [2, 'gueltig', 'vorwaerts']]);
+  assert.strictEqual(byName.Anna.attemptCount, 2);
+  assert.strictEqual(byName.Anna.bestNr, 2);
+  assert.ok(byName.Anna.attempts[1].best);
+  const csv = regatta.cupCsv(res);
+  assert.match(csv, /"Alle Fahrten"/);
+  const st = regatta.swissTime(byName.Anna.attempts[0].startTs);
+  assert.strictEqual(st.day, '01.05.2027');
+  assert.match(st.time, /^10:0\d:\d\d$/);                                  // 08:0x UTC = 10:0x Sommerzeit
+  assert.ok(csv.includes(`"SUI 1";"Anna";"Anna";"1";"01.05.2027";"${st.time}";"${regatta.swissTime(byName.Anna.attempts[0].finishTs).time}";"vorwärts";"gültig"`));
+  assert.ok(!csv.includes('UTC'));
+  assert.strictEqual(regatta.swissTime(Date.UTC(2026, 11, 16, 13, 5, 9)).time, '14:05:09');    // Winterzeit UTC+1
 
   // Beste Fahrt streichen: die andere zaehlt
   regatta.strikeCupRun(c.id, best.id, { struck: true, note: 'Boje 2 nicht korrekt' });

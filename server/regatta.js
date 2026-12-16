@@ -1368,10 +1368,12 @@ function eventCourses() {
   const fallback = courseById(state.liveCourseId);
   for (const ev of state.events) {
     const list = [];
+    // Cup: Kurs in beide Richtungen fahrbar, jede Linie ist je nach Richtung Start oder Ziel (Karte beschriftet beide mit "Start / Ziel")
+    const cup = eventKind(ev) === 'cup';
     const main = courseById(ev.courseId);
-    if (main) list.push({ groupId: null, groupName: null, course: liveShape(main) });
-    for (const g of ev.groups || []) { const c = courseById(g.courseId); if (c) list.push({ groupId: g.id, groupName: g.name, course: liveShape(c) }); }
-    if (!list.length && fallback) list.push({ groupId: null, groupName: null, course: liveShape(fallback) });
+    if (main) list.push({ groupId: null, groupName: null, cup, course: liveShape(main) });
+    for (const g of ev.groups || []) { const c = courseById(g.courseId); if (c) list.push({ groupId: g.id, groupName: g.name, cup, course: liveShape(c) }); }
+    if (!list.length && fallback) list.push({ groupId: null, groupName: null, cup, course: liveShape(fallback) });
     out[ev.id] = list;
   }
   return out;
@@ -1787,9 +1789,41 @@ function cupHead(cup, hc, extra = {}) {
  * Cup-Rangliste. Je Boot alle erkannten Fahrten (gestrichene markiert), die beste gueltige Fahrt, Rang nach gesegelter Zeit (rankElapsed)
  * und nach berechneter Zeit (rank). Freigegeben: eingefrorener Stand; archiviert (Loeschfrist): gespeicherter Stand.
  */
+/**
+ * Alle Fahrten eines Boots der Reihe nach, nummeriert ab 1 (aelteste zuerst): gueltige, gestrichene, ungueltige (abgebrochene Versuche) und die
+ * laufende. Schreibt e.attempts, e.attemptCount, e.validCount und die Nummer auch in e.runs[].nr. Auch fuer eingefrorene/archivierte Staende,
+ * die das Feld noch nicht hatten (wird aus runs/incomplete/open gebildet).
+ */
+function addCupAttempts(data) {
+  for (const e of (data && data.entries) || []) {
+    const list = [];
+    for (const r of e.runs || []) {
+      list.push({ runId: r.id, startTs: r.startTs, finishTs: r.finishTs, direction: r.direction || 'vorwaerts', elapsedSec: r.elapsedSec, correctedSec: r.correctedSec,
+        state: r.struck ? 'gestrichen' : 'gueltig', best: !!r.best, note: r.struck ? (r.strikeNote || '') : (r.warnings || []).join('; ') });
+    }
+    for (const x of e.incomplete || []) {
+      list.push({ runId: null, startTs: x.startTs, finishTs: null, direction: x.direction || 'vorwaerts', elapsedSec: null, correctedSec: null,
+        state: 'ungueltig', best: false, note: `${x.reason || ''}${x.of != null ? ` (${x.marksDone} von ${x.of} Bojen)` : ''}` });
+    }
+    if (e.open) {
+      list.push({ runId: null, startTs: e.open.startTs, finishTs: null, direction: e.open.direction || 'vorwaerts', elapsedSec: null, correctedSec: null,
+        state: 'unterwegs', best: false, note: `${e.open.marksDone} von ${e.open.of} Bojen` });
+    }
+    list.sort((a, b) => a.startTs - b.startTs);
+    list.forEach((a, i) => { a.nr = i + 1; });
+    const nrOf = new Map(list.filter((a) => a.runId).map((a) => [a.runId, a.nr]));
+    (e.runs || []).forEach((r) => { r.nr = nrOf.get(r.id) || null; });
+    e.attempts = list;
+    e.attemptCount = list.length;
+    e.validCount = list.filter((a) => a.state === 'gueltig').length;
+    e.bestNr = e.bestRunId ? nrOf.get(e.bestRunId) || null : null;
+  }
+  return data;
+}
+
 function computeCupResults(cup, now = Date.now(), { fresh = false } = {}) {
-  if (cup.archive) return clone(cup.archive.results);
-  if (cup.official && cup.frozen) return clone(cup.frozen.results);
+  if (cup.archive) return addCupAttempts(clone(cup.archive.results));
+  if (cup.official && cup.frozen) return addCupAttempts(clone(cup.frozen.results));
   const cached = cupCache.get(cup.id);
   if (!fresh && cached && now - cached.at < CUP_TTL_MS) return clone(cached.data);
   const hc = handicap.describe(cup.handicap);
@@ -1842,9 +1876,21 @@ function computeCupResults(cup, now = Date.now(), { fresh = false } = {}) {
   const order = (e) => (e.rank != null ? e.rank : e.rankElapsed != null ? 5e5 + e.rankElapsed : 1e6);
   entries.sort((x, y) => order(x) - order(y) || x.name.localeCompare(y.name, 'de'));
   const data = { cup: cupHead(cup, hc, { running: now >= w.from && now <= w.to, warnings: headWarnings, updatedAt: now }), entries };
+  addCupAttempts(data);
   cupCache.set(cup.id, { at: now, data });
   return clone(data);
 }
+
+/** Zeitpunkt in Schweizer Zeit (Europe/Zurich, Sommer-/Winterzeit automatisch): { day: '16.12.2026', time: '14:03:27' }. */
+function swissTime(ts) {
+  if (ts == null) return { day: '', time: '' };
+  const parts = {};
+  for (const p of new Intl.DateTimeFormat('de-CH', { timeZone: 'Europe/Zurich', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ts))) parts[p.type] = p.value;
+  return { day: `${parts.day}.${parts.month}.${parts.year}`, time: `${parts.hour}:${parts.minute}:${parts.second}` };
+}
+
+const CUP_STATE_LABEL = { gueltig: 'gültig', gestrichen: 'gestrichen', ungueltig: 'ungültig', unterwegs: 'unterwegs' };
+const CUP_DIR_LABEL = { vorwaerts: 'vorwärts', rueckwaerts: 'rückwärts' };
 
 function cupCsv(results) {
   const fmt = (s) => {
@@ -1853,19 +1899,30 @@ function cupCsv(results) {
     return `${Math.floor(t / 3600)}:${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
   };
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const iso = (ts) => (ts == null ? '' : new Date(ts).toISOString().replace('T', ' ').slice(0, 19) + ' UTC');
+  const local = (ts) => { const t = swissTime(ts); return t.day ? `${t.day} ${t.time}` : ''; };
+  addCupAttempts(results);
   const c = results.cup || {};
   const hc = c.handicap || handicap.describe(null);
   const rows = [
     ['Cup', c.name || ''],
     ['Zeitraum', `${c.fromDate || ''} bis ${c.toDate || ''}`],
     ['Wertung', hc.label],
+    ['Zeiten', 'Schweizer Zeit'],
     [],
-    ['Rang Yardstick', 'Rang gesegelt', 'Segelnr', 'Boot', 'Steuermann', 'Klasse', `YS (${hc.listLabel})`, 'Status', 'Beste gesegelte Zeit', 'Beste berechnete Zeit', 'Start der besten Fahrt', 'Fahrten', 'Bemerkung']
+    ['Rang Yardstick', 'Rang gesegelt', 'Segelnr', 'Boot', 'Steuermann', 'Klasse', `YS (${hc.listLabel})`, 'Status', 'Beste gesegelte Zeit', 'Beste berechnete Zeit', 'Beste Fahrt Nr.', 'Start der besten Fahrt', 'Fahrten', 'davon gültig', 'Bemerkung']
   ];
   for (const e of results.entries) {
     rows.push([e.rank ?? '', e.rankElapsed ?? '', e.sailNo, e.name, e.helm, e.className, e.yardstick ?? 'fehlt', e.status,
-      fmt(e.elapsedSec), fmt(e.correctedSec), iso(e.bestStartTs), e.runCount, e.note]);
+      fmt(e.elapsedSec), fmt(e.correctedSec), e.bestNr ?? '', local(e.bestStartTs), e.attemptCount, e.validCount, e.note]);
+  }
+  rows.push([], ['Alle Fahrten'],
+    ['Segelnr', 'Boot', 'Steuermann', 'Fahrt Nr.', 'Datum', 'Startzeit', 'Zielzeit', 'Richtung', 'Status', 'Gesegelte Zeit', 'Berechnete Zeit', 'Bestzeit', 'Hinweis']);
+  for (const e of results.entries) {
+    for (const a of e.attempts) {
+      const st = swissTime(a.startTs);
+      rows.push([e.sailNo, e.name, e.helm, a.nr, st.day, st.time, (() => { const f = swissTime(a.finishTs); return f.day && f.day !== st.day ? `${f.day} ${f.time}` : f.time; })(), CUP_DIR_LABEL[a.direction] || a.direction, CUP_STATE_LABEL[a.state] || a.state,
+        fmt(a.elapsedSec), fmt(a.correctedSec), a.best ? 'ja' : '', a.note]);
+    }
   }
   return '﻿' + rows.map((r) => r.map(q).join(';')).join('\r\n') + '\r\n';
 }
@@ -1956,5 +2013,5 @@ module.exports = {
   addClass, importClasses, setClassYardstick, deleteClass, mergeClasses, registerBoat, unregisterBoat, setLine,
   getRace, tickAuto, createRace, updateRace, deleteRace, startRace, clearStart, setOverride, setOfficial,
   computeResults, toCsv,
-  getCup, createCup, updateCup, deleteCup, strikeCupRun, setCupOverride, setCupOfficial, computeCupResults, cupCsv, cupWindow
+  getCup, createCup, updateCup, deleteCup, strikeCupRun, setCupOverride, setCupOfficial, computeCupResults, cupCsv, cupWindow, swissTime
 };

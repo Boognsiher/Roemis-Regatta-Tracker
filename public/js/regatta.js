@@ -1059,15 +1059,15 @@
     const key = `${c.id}:${e.trackerId}`;
     if (!openCupBoats.has(key)) return '';
     const runs = e.runs.map((r) => `<tr class="${r.struck ? 'hint' : ''}">
-        <td>${r.best ? '<b>beste</b>' : ''}${r.struck ? 'gestrichen' : ''}<div class="hint">${r.direction === 'rueckwaerts' ? 'rückwärts' : 'vorwärts'}</div></td>
-        <td>${esc(fmtDay(r.startTs))}</td>
+        <td>${r.nr ? `<b>Fahrt ${r.nr}</b> ` : ''}${r.best ? '<b>beste</b>' : ''}${r.struck ? 'gestrichen' : ''}<div class="hint">${r.direction === 'rueckwaerts' ? 'rückwärts' : 'vorwärts'}</div></td>
+        <td>${esc(fmtDay(r.startTs))}<div class="hint">Ziel ${esc(fmtClock(r.finishTs))}</div></td>
         <td class="num">${r.struck ? `<s>${fmtDur(r.elapsedSec)}</s>` : fmtDur(r.elapsedSec)}<span class="hint"> ±${(r.uncertaintyMs / 2000).toFixed(1)}s</span></td>
         <td class="num">${fmtDur(r.correctedSec)}</td>
         <td>${r.warnings.length ? `<div class="warn-text">${r.warnings.map(esc).join('<br>')}</div>` : ''}${r.strikeNote ? `<div class="hint">${esc(r.strikeNote)}</div>` : ''}</td>
         <td>${c.official ? '' : r.struck
           ? `<button class="secondary cup-unstrike" data-run="${esc(r.id)}">wieder zählen</button>`
           : `<input type="text" class="cup-note" placeholder="Grund" style="width:140px" /> <button class="secondary cup-strike" data-run="${esc(r.id)}">streichen</button>`}</td></tr>`).join('');
-    const inc = (e.incomplete || []).map((x) => `<tr class="hint"><td>ungültig</td><td>${esc(fmtDay(x.startTs))}</td><td colspan="4">${esc(x.reason)} (${x.marksDone} von ${x.of} Bojen)</td></tr>`).join('');
+    const inc = (e.incomplete || []).map((x) => `<tr class="hint"><td>ungültig<div class="hint">${x.direction === 'rueckwaerts' ? 'rückwärts' : 'vorwärts'}</div></td><td>${esc(fmtDay(x.startTs))}</td><td colspan="4">${esc(x.reason)} (${x.marksDone} von ${x.of} Bojen)</td></tr>`).join('');
     const ov = c.overrides[e.trackerId] || {};
     const form = c.official ? '' : `<div class="row" data-t="${esc(e.trackerId)}">
         <div class="field"><label>Boot ausschliessen</label><select class="cup-ov-status"><option value="">(nein)</option>
@@ -1114,7 +1114,7 @@
             ${e.open ? `<div class="hint">unterwegs seit ${esc(fmtClock(e.open.startTs))} · ${e.open.marksDone} von ${e.open.of} Bojen</div>` : ''}
             ${e.warnings.length ? `<div class="warn-text">${e.warnings.map(esc).join('<br>')}</div>` : ''}${e.note ? `<div class="hint">${esc(e.note)}</div>` : ''}</td>
           <td>${esc(e.className)} / ${e.yardstick != null ? e.yardstick : '<span class="warn-text">fehlt</span>'}</td>
-          <td class="num">${e.runCount}${(e.incomplete || []).length ? `<span class="hint"> (+${e.incomplete.length} ungültig)</span>` : ''}</td>
+          <td class="num">${e.attemptCount ?? e.runCount}${e.validCount != null && e.validCount !== e.attemptCount ? `<span class="hint"> (${e.validCount} gültig)</span>` : ''}</td>
           <td class="num">${fmtDur(e.elapsedSec)}${e.bestStartTs ? `<div class="hint">${esc(fmtDay(e.bestStartTs))}</div>` : ''}</td>
           <td class="num"><b>${fmtDur(e.correctedSec)}</b></td>
           <td><a href="#" class="cup-open" data-key="${esc(`${c.id}:${e.trackerId}`)}" style="color:var(--accent)">${openCupBoats.has(`${c.id}:${e.trackerId}`) ? 'zuklappen' : 'Fahrten'}</a></td></tr>

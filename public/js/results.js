@@ -24,7 +24,29 @@
     // Cups: zwei Ranglisten (schnellstes Boot nach gesegelter Zeit und nach Yardstick), je Boot die beste Fahrt im Zeitraum
     for (const c of (reg.cups || []).filter((x) => EventPick.raceVisible(x)).reverse()) {
       const res = await (await fetch(`/api/cups/${c.id}/results`)).json();
-      const day = (ts) => (ts ? new Date(ts).toLocaleDateString('de-CH') : '');
+      const TZ = { timeZone: 'Europe/Zurich' };
+      const day = (ts) => (ts ? new Date(ts).toLocaleDateString('de-CH', { ...TZ, day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
+      const clock = (ts) => (ts ? new Date(ts).toLocaleTimeString('de-CH', { ...TZ, hour12: false }) : '–');
+      const STATE = { gueltig: 'gültig', gestrichen: 'gestrichen', ungueltig: 'ungültig', unterwegs: 'unterwegs' };
+      const DIR = { vorwaerts: 'vorwärts', rueckwaerts: 'rückwärts' };
+      // Alle Fahrten je Boot, nummeriert (1 = erste Fahrt), mit Start- und Zielzeit (Schweizer Zeit), Richtung und Status
+      const allRuns = () => {
+        const boats = res.entries.filter((e) => (e.attempts || []).length);
+        if (!boats.length) return '';
+        const rows = boats.map((e) => e.attempts.map((a, i) => `<tr class="${a.state === 'gueltig' ? '' : 'hint'}">
+            ${i === 0 ? `<td rowspan="${e.attempts.length}">${esc(boatLabel(e))}<div class="hint">${esc(e.helm)}</div></td>` : ''}
+            <td class="num">${a.nr}</td>
+            <td style="white-space:nowrap">${esc(day(a.startTs))}</td>
+            <td class="num">${esc(clock(a.startTs))}</td>
+            <td class="num">${a.finishTs ? esc(clock(a.finishTs)) + (day(a.finishTs) !== day(a.startTs) ? `<div class="hint">${esc(day(a.finishTs))}</div>` : '') : '–'}</td>
+            <td style="white-space:nowrap">${esc(DIR[a.direction] || a.direction)}</td>
+            <td class="num">${a.best ? `<b>${fmt(a.elapsedSec)}</b>` : a.state === 'gestrichen' ? `<s>${fmt(a.elapsedSec)}</s>` : fmt(a.elapsedSec)}</td>
+            <td class="num">${fmt(a.correctedSec)}</td>
+            <td>${esc(STATE[a.state] || a.state)}${a.best ? ' · <b>Bestzeit</b>' : ''}${a.note ? `<div class="hint" style="white-space:normal;min-width:12rem">${esc(a.note)}</div>` : ''}</td></tr>`).join('')).join('');
+        return `<h3 style="margin:0.8rem 0 0.3rem">Alle Fahrten</h3>
+          <div style="overflow-x:auto"><table class="results" style="white-space:nowrap"><thead><tr><th>Boot</th><th>Nr.</th><th>Datum</th><th>Start</th><th>Ziel</th><th>Richtung</th><th>Gesegelt</th><th>Berechnet</th><th>Status</th></tr></thead>
+          <tbody>${rows}</tbody></table></div>`;
+      };
       const table = (key, rankKey, title) => {
         const list = res.entries.filter((e) => e[rankKey] != null).sort((a, b) => a[rankKey] - b[rankKey]);
         return `<h3 style="margin:0.8rem 0 0.3rem">${title}</h3>
@@ -32,9 +54,9 @@
           ${list.map((e) => `<tr><td class="num"><b>${e[rankKey]}</b></td>
             <td>${esc(boatLabel(e))}<div class="hint">${esc(e.helm)}</div></td>
             <td>${esc(e.className)} (${e.yardstick != null ? e.yardstick : 'Zahl fehlt'})</td>
-            <td class="num">${key === 'elapsedSec' ? `<b>${fmt(e.elapsedSec)}</b>` : fmt(e.elapsedSec)}<div class="hint">${esc(day(e.bestStartTs))}</div></td>
+            <td class="num">${key === 'elapsedSec' ? `<b>${fmt(e.elapsedSec)}</b>` : fmt(e.elapsedSec)}<div class="hint">${e.bestNr ? `Fahrt ${e.bestNr} · ` : ''}${esc(day(e.bestStartTs))}</div></td>
             <td class="num">${key === 'correctedSec' ? `<b>${fmt(e.correctedSec)}</b>` : fmt(e.correctedSec)}</td>
-            <td class="num">${e.runCount}</td></tr>`).join('') || '<tr><td colspan="6" class="hint">Noch keine gültige Fahrt.</td></tr>'}
+            <td class="num">${e.attemptCount ?? e.runCount}${e.validCount != null && e.validCount !== e.attemptCount ? `<div class="hint">${e.validCount} gültig</div>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="hint">Noch keine gültige Fahrt.</td></tr>'}
           </tbody></table>`;
       };
       const cup = res.cup || c;
@@ -46,6 +68,7 @@
           <a href="/api/cups/${c.id}/results.csv" style="color:var(--accent)">CSV</a></div>
         ${table('correctedSec', 'rank', 'Schnellstes Schiff nach Yardstick (berechnete Zeit)')}
         ${table('elapsedSec', 'rankElapsed', 'Schnellstes Schiff nach gesegelter Zeit')}
+        ${allRuns()}
         </div>`);
     }
     for (const r of races) {
