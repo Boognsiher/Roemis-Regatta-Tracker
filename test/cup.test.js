@@ -209,6 +209,16 @@ test('Cup in der Wettfahrtleitung: Bestzeit je Boot, Rangliste gesegelt und Yard
   assert.ok(csv.includes(`"SUI 1";"Anna";"Anna";"1";"01.05.2027";"${st.time}";"${regatta.swissTime(byName.Anna.attempts[0].finishTs).time}";"vorwärts";"gültig"`));
   assert.ok(!csv.includes('UTC'));
   assert.strictEqual(regatta.swissTime(Date.UTC(2026, 11, 16, 13, 5, 9)).time, '14:05:09');    // Winterzeit UTC+1
+  // Abspielen/Vergleichen: zwei Fahrten von verschiedenen Tagen auf denselben Start gelegt
+  const keys = byName.Anna.attempts.map((x) => `${a.id}-${Math.round(x.startTs / 1000)}`);
+  const view = regatta.cupView(c.id, keys, { now });
+  assert.strictEqual(view.boats.length, 2);
+  assert.ok(view.race.cup && view.race.aligned);
+  assert.ok(Math.abs(view.boats[0].points[0].ts - view.boats[1].points[0].ts) < 1500);   // beide ab ca. 30 s vor dem eigenen Start (1 Fix/s)
+  assert.strictEqual(view.boats[1].realStartTs, byName.Anna.attempts[1].startTs);
+  assert.notStrictEqual(view.boats[0].color, view.boats[1].color);
+  assert.throws(() => regatta.cupView(c.id, ['nix'], { now }), (e) => e.status === 400);
+  assert.throws(() => regatta.cupView(c.id, [`${a.id}-1`], { now }), (e) => e.status === 404);
 
   // Beste Fahrt streichen: die andere zaehlt
   regatta.strikeCupRun(c.id, best.id, { struck: true, note: 'Boje 2 nicht korrekt' });

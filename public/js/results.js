@@ -13,6 +13,30 @@
   // Bootsbezeichnung ohne doppelte Segelnummer (selbst angemeldete Tracker heissen schon "SUI 7 Anna")
   const boatLabel = (e) => { const n = String(e.name || ''), s = String(e.sailNo || ''); return !s ? n : n.startsWith(s) ? n : `${s} ${n}`.trim(); };
 
+  // Cup: zum Vergleich angekreuzte Fahrten je Cup (bleibt beim Neuladen der Seite alle 15 s erhalten)
+  const picked = {};
+  const pickSet = (cupId) => (picked[cupId] = picked[cupId] || new Set());
+  const mapUrl = (cupId, keys) => `/index.html?cupRuns=${encodeURIComponent(cupId)}:${keys.map(encodeURIComponent).join(',')}`;
+  function syncCompare(cupId) {
+    const btn = document.querySelector(`.cup-compare[data-cup="${CSS.escape(cupId)}"]`);
+    if (!btn) return;
+    const n = pickSet(cupId).size;
+    btn.disabled = n === 0;
+    btn.textContent = n > 1 ? `${n} Fahrten auf der Karte vergleichen` : n === 1 ? '1 Fahrt auf der Karte abspielen' : 'Fahrten ankreuzen zum Abspielen / Vergleichen';
+  }
+  document.addEventListener('change', (ev) => {
+    const cb = ev.target.closest && ev.target.closest('.cup-pick');
+    if (!cb) return;
+    const set = pickSet(cb.dataset.cup);
+    if (cb.checked) set.add(cb.dataset.key); else set.delete(cb.dataset.key);
+    syncCompare(cb.dataset.cup);
+  });
+  document.addEventListener('click', (ev) => {
+    const btn = ev.target.closest && ev.target.closest('.cup-compare');
+    if (!btn || btn.disabled) return;
+    location.href = mapUrl(btn.dataset.cup, [...pickSet(btn.dataset.cup)]);
+  });
+
   async function load() {
     const regRes = await fetch('/api/regatta');
     if (regRes.status === 401) { location.replace('/login.html?next=/results.html'); return; }
@@ -33,8 +57,13 @@
       const allRuns = () => {
         const boats = res.entries.filter((e) => (e.attempts || []).length);
         if (!boats.length) return '';
-        const rows = boats.map((e) => e.attempts.map((a, i) => `<tr class="${a.state === 'gueltig' ? '' : 'hint'}">
+        const set = pickSet(c.id);
+        const rows = boats.map((e) => e.attempts.map((a, i) => {
+          const key = `${e.trackerId}-${Math.round(a.startTs / 1000)}`;
+          return `<tr class="${a.state === 'gueltig' ? '' : 'hint'}">
             ${i === 0 ? `<td rowspan="${e.attempts.length}">${esc(boatLabel(e))}<div class="hint">${esc(e.helm)}</div></td>` : ''}
+            <td style="white-space:nowrap">${c.archived ? '' : `<input type="checkbox" class="cup-pick" data-cup="${esc(c.id)}" data-key="${esc(key)}" ${set.has(key) ? 'checked' : ''} title="zum Vergleich ankreuzen" />
+              <a href="${esc(mapUrl(c.id, [key]))}" title="Diese Fahrt auf der Karte abspielen" style="color:var(--accent);text-decoration:none">▶</a>`}</td>
             <td class="num">${a.nr}</td>
             <td style="white-space:nowrap">${esc(day(a.startTs))}</td>
             <td class="num">${esc(clock(a.startTs))}</td>
@@ -42,9 +71,11 @@
             <td style="white-space:nowrap">${esc(DIR[a.direction] || a.direction)}</td>
             <td class="num">${a.best ? `<b>${fmt(a.elapsedSec)}</b>` : a.state === 'gestrichen' ? `<s>${fmt(a.elapsedSec)}</s>` : fmt(a.elapsedSec)}</td>
             <td class="num">${fmt(a.correctedSec)}</td>
-            <td>${esc(STATE[a.state] || a.state)}${a.best ? ' · <b>Bestzeit</b>' : ''}${a.note ? `<div class="hint" style="white-space:normal;min-width:12rem">${esc(a.note)}</div>` : ''}</td></tr>`).join('')).join('');
-        return `<h3 style="margin:0.8rem 0 0.3rem">Alle Fahrten</h3>
-          <div style="overflow-x:auto"><table class="results" style="white-space:nowrap"><thead><tr><th>Boot</th><th>Nr.</th><th>Datum</th><th>Start</th><th>Ziel</th><th>Richtung</th><th>Gesegelt</th><th>Berechnet</th><th>Status</th></tr></thead>
+            <td>${esc(STATE[a.state] || a.state)}${a.best ? ' · <b>Bestzeit</b>' : ''}${a.note ? `<div class="hint" style="white-space:normal;min-width:12rem">${esc(a.note)}</div>` : ''}</td></tr>`;
+        }).join('')).join('');
+        return `<div class="row" style="margin:0.8rem 0 0.3rem"><h3 style="margin:0">Alle Fahrten</h3>
+            ${c.archived ? '' : `<button type="button" class="secondary cup-compare" data-cup="${esc(c.id)}"></button>`}</div>
+          <div style="overflow-x:auto"><table class="results" style="white-space:nowrap"><thead><tr><th>Boot</th><th title="▶ abspielen, ankreuzen zum Vergleichen">Karte</th><th>Nr.</th><th>Datum</th><th>Start</th><th>Ziel</th><th>Richtung</th><th>Gesegelt</th><th>Berechnet</th><th>Status</th></tr></thead>
           <tbody>${rows}</tbody></table></div>`;
       };
       const table = (key, rankKey, title) => {
@@ -87,6 +118,8 @@
         </tbody></table></div>`);
     }
     document.getElementById('races').innerHTML = out.join('') || '<p class="hint">Noch keine gestartete Wettfahrt und kein Cup.</p>';
+    Object.keys(picked).forEach(syncCompare);
+    document.querySelectorAll('.cup-compare').forEach((b) => syncCompare(b.dataset.cup));
   }
   load().catch(() => {});
   setInterval(() => load().catch(() => {}), 15000);
