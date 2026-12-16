@@ -213,8 +213,8 @@
       });
       g.restore();
     }
-    drawLine(course.line, '#1b8a3a', course.finish ? 'Start (rückwärts: Ziel)' : 'Start / Ziel');
-    drawLine(course.finish, '#c2185b', 'Ziel (rückwärts: Start)');
+    drawLine(course.line, '#1b8a3a', 'Start / Ziel');
+    drawLine(course.finish, '#c2185b', 'Start / Ziel');
     if (pending) { g.fillStyle = '#f28c00'; g.beginPath(); g.arc(sx(pending.x), sy(pending.y), 6, 0, 7); g.fill(); }
     // Spur (im Film: ganze Strecke blass, der schon gefahrene Teil rot)
     if (replay && replay.all.length > 1) {
