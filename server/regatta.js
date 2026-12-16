@@ -1881,6 +1881,60 @@ function computeCupResults(cup, now = Date.now(), { fresh = false } = {}) {
   return clone(data);
 }
 
+const CUP_VIEW_COLORS = ['#e6194b', '#4363d8', '#3cb44b', '#f58231', '#911eb4', '#42d4f4', '#f032e6', '#9a6324', '#000075', '#808000'];
+
+/**
+ * Ausgewaehlte Cup-Fahrten zum Abspielen auf der Karte (gleiche Form wie raceView). keys: Fahrt-Kennungen "<trackerId>-<Start-Sekunde>"
+ * (wie runId, auch fuer ungueltige/laufende). Alle Fahrten werden auf denselben Start gelegt (ts = Start der ersten + Zeit seit eigenem Start),
+ * damit man Fahrten von verschiedenen Tagen direkt vergleichen kann; realStartTs nennt den echten Start.
+ */
+function cupView(id, keys, { max = 3000, now = Date.now() } = {}) {
+  const cup = getCup(id);
+  if (cup.archive) throw httpError(410, 'Cup archiviert - die Spuren sind geloescht');
+  const want = [...new Set((keys || []).map(String).filter((k) => /^[a-z0-9]+-\d+$/i.test(k)))].slice(0, 12);
+  if (!want.length) throw httpError(400, 'Keine Fahrt gewaehlt');
+  const res = computeCupResults(cup, now);
+  const w = cupWindow(cup);
+  const picked = [];
+  for (const k of want) {
+    const m = k.match(/^(.+)-(\d+)$/);
+    const e = res.entries.find((x) => x.trackerId === m[1]);
+    const a = e && (e.attempts || []).find((x) => Math.round(x.startTs / 1000) === Number(m[2]));
+    if (a) picked.push({ e, a });
+  }
+  if (!picked.length) throw httpError(404, 'Fahrt nicht gefunden');
+  const base = picked[0].a.startTs;
+  const perBoat = {};
+  picked.forEach(({ e }) => { perBoat[e.trackerId] = (perBoat[e.trackerId] || 0) + 1; });
+  const DIR = { vorwaerts: 'vorwärts', rueckwaerts: 'rückwärts' };
+  const boats = [];
+  picked.forEach(({ e, a }, i) => {
+    const tracker = store.getTracker(e.trackerId);
+    if (!tracker) return;
+    const end = Math.min(a.finishTs != null ? a.finishTs + 30000 : a.startTs + 3 * 3600000, w.to, now);
+    const pts = timing.normalizeFixes(store.readHistoryCached(e.trackerId).filter((f) => f.ts >= a.startTs - 30000 && f.ts <= end));
+    if (!pts.length) return;
+    const step = Math.max(1, Math.ceil((pts.length * picked.length) / max));
+    const thin = pts.filter((_, j) => j % step === 0 || j === pts.length - 1)
+      .map((f) => ({ ts: base + (f.ts - a.startTs), lat: f.lat, lon: f.lon, speed: f.speed ?? null }));
+    const color = perBoat[e.trackerId] > 1 || picked.length > 1 ? CUP_VIEW_COLORS[i % CUP_VIEW_COLORS.length] : tracker.color;
+    const t = swissTime(a.startTs);
+    boats.push({
+      trackerId: `${e.trackerId}-${Math.round(a.startTs / 1000)}`, name: `Fahrt ${a.nr}`, color, sailNo: e.sailNo || tracker.name, helm: e.helm,
+      className: `${t.day} ${t.time.slice(0, 5)} · ${DIR[a.direction] || a.direction} · ${a.elapsedSec != null ? `${Math.floor(a.elapsedSec / 60)}:${String(Math.round(a.elapsedSec % 60)).padStart(2, '0')} min` : (a.state === 'unterwegs' ? 'unterwegs' : 'ungültig')}`,
+      startTs: base, realStartTs: a.startTs, elapsedSec: a.elapsedSec, state: a.state, points: thin
+    });
+  });
+  const all = boats.flatMap((b) => [b.points[0].ts, b.points[b.points.length - 1].ts]);
+  return {
+    race: { id: `cup:${cup.id}:${want.join(',')}`, name: `${cup.name}: ${boats.length === 1 ? `${boats[0].sailNo} Fahrt ${boats[0].name.slice(6)}` : `${boats.length} Fahrten im Vergleich`}`,
+      startTs: base, official: !!cup.official, running: false, lapMode: 'distance', laps: 1, classes: [], cup: true, aligned: boats.length > 1 },
+    course: { line: cup.line || null, finishLine: cup.finishLine || null, marks: (cup.course && cup.course.marks) || [], radiusM: (cup.course && cup.course.radiusM) || null },
+    window: all.length ? { from: Math.min(...all), to: Math.max(...all) } : null,
+    boats
+  };
+}
+
 /** Zeitpunkt in Schweizer Zeit (Europe/Zurich, Sommer-/Winterzeit automatisch): { day: '16.12.2026', time: '14:03:27' }. */
 function swissTime(ts) {
   if (ts == null) return { day: '', time: '' };
@@ -2013,5 +2067,5 @@ module.exports = {
   addClass, importClasses, setClassYardstick, deleteClass, mergeClasses, registerBoat, unregisterBoat, setLine,
   getRace, tickAuto, createRace, updateRace, deleteRace, startRace, clearStart, setOverride, setOfficial,
   computeResults, toCsv,
-  getCup, createCup, updateCup, deleteCup, strikeCupRun, setCupOverride, setCupOfficial, computeCupResults, cupCsv, cupWindow, swissTime
+  getCup, createCup, updateCup, deleteCup, strikeCupRun, setCupOverride, setCupOfficial, computeCupResults, cupCsv, cupWindow, swissTime, cupView
 };

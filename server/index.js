@@ -339,6 +339,7 @@ app.get('/api/races/:id/results.csv', requireViewer, (req, res) => {
 
 // Cup: Rangliste (Bestzeit je Boot, zwei Wertungen) und CSV
 app.get('/api/cups/:id/results', requireViewer, (req, res) => res.json(regatta.computeCupResults(regatta.getCup(req.params.id))));
+app.get('/api/cups/:id/view', requireViewer, (req, res) => res.json(regatta.cupView(req.params.id, String(req.query.runs || '').split(','), { max: Math.min(6000, Math.max(200, parseInt(req.query.max, 10) || 3000)) })));
 app.get('/api/cups/:id/results.csv', requireViewer, (req, res) => {
   const cup = regatta.getCup(req.params.id);
   res.set('Content-Type', 'text/csv; charset=utf-8');

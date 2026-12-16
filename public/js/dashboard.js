@@ -405,7 +405,7 @@
     const statusEl = document.getElementById('course-status');
     const setStatus = (t) => { if (statusEl) statusEl.textContent = t; };
     let lives;
-    if (raceMode) lives = [{ live: { name: raceMode.view.race.name, line: raceMode.view.course.line, finishLine: raceMode.view.course.finishLine, marks: raceMode.view.course.marks, laps: raceMode.view.race.laps, lapMode: raceMode.view.race.lapMode }, group: null }];
+    if (raceMode) lives = [{ live: { name: raceMode.view.race.name, line: raceMode.view.course.line, finishLine: raceMode.view.course.finishLine, marks: raceMode.view.course.marks, laps: raceMode.view.race.laps, lapMode: raceMode.view.race.lapMode }, group: null, cup: !!raceMode.view.race.cup }];
     else {
       EventPick.setReg(reg);
       if (EventPick.hasEvents()) lives = ((reg.eventCourses || {})[EventPick.current()] || []).map((x) => ({ live: x.course, group: x.groupName, cup: !!x.cup }));
@@ -558,7 +558,7 @@
     const hc = live.race && live.race.handicap;
     const hcTxt = hc ? `${escHtml(hc.label)}${hc.provisional ? ' ⚠' : ''}` : 'Yardstick';
     rankBox.innerHTML = `<div class="rank-head"><b>${raceMode ? '' : escHtml(live.race ? live.race.name : '')}</b>${racePickerHtml()} <span class="hint" title="${escHtml((hc && hc.note) || '')}">${state} · ${hcTxt}</span><span class="rank-arrow">${rankCollapsed ? '&#9662;' : '&#9652;'}</span></div>`
-      + `<div class="rank-body">${rows.length ? rows.map((e) => `<div class="rank-row${e.trackerId === selectedRankId ? ' sel' : ''}" data-id="${escHtml(e.trackerId)}" title="Klick: Details"><span class="rank-n">${e.rank}</span><span class="rank-boat">${escHtml([e.sailNo, e.name].filter(Boolean).join(' '))}<span class="hint"> ${escHtml(e.className || '')}</span></span><span class="rank-t">${e.status === 'FIN' ? fmtRankTime(e.correctedSec) : (e.gapCorrectedSec ? fmtRankGap(e.gapCorrectedSec) : 'vorn')}${e.status === 'FIN' ? '' : `<span class="hint"> ${Math.round(e.progressPct || 0)}%</span>`}</span></div>`).join('') : '<div class="hint">Noch keine Wertung.</div>'}${sel ? rankDetailHtml(sel) : '<div class="hint" style="margin-top:0.2rem">berechnete Zeit (Yardstick); unterwegs: Rueckstand auf den Ersten. Boot anklicken fuer Details.</div>'}${bestOfHtml()}</div>`;
+      + `<div class="rank-body">${rows.length ? rows.map((e) => `<div class="rank-row${e.trackerId === selectedRankId ? ' sel' : ''}" data-id="${escHtml(e.trackerId)}" title="Klick: Details"><span class="rank-n">${e.rank}</span><span class="rank-boat">${escHtml([e.sailNo, e.name].filter(Boolean).join(' '))}<span class="hint"> ${escHtml(e.className || '')}</span></span><span class="rank-t">${e.status === 'FIN' ? fmtRankTime(e.correctedSec) : (e.gapCorrectedSec ? fmtRankGap(e.gapCorrectedSec) : 'vorn')}${e.status === 'FIN' ? '' : `<span class="hint"> ${Math.round(e.progressPct || 0)}%</span>`}</span></div>`).join('') : '<div class="hint">Noch keine Wertung.</div>'}${sel ? rankDetailHtml(sel) : (raceMode && raceMode.view.race.cup ? '<div class="hint" style="margin-top:0.2rem">gesegelte Zeit der Fahrten; alle starten zur gleichen Zeit, ▶ unten spielt sie gemeinsam ab.</div>' : '<div class="hint" style="margin-top:0.2rem">berechnete Zeit (Yardstick); unterwegs: Rueckstand auf den Ersten. Boot anklicken fuer Details.</div>')}${bestOfHtml()}</div>`;
     rankBox.classList.toggle('collapsed', rankCollapsed);
     rankBox.style.display = 'block';
   }
@@ -610,14 +610,16 @@
     const order = { laeuft: 0, wartet: 1, beendet: 2, offiziell: 2 };
     return racesList.slice().sort((a, b) => (order[raceState(a)] - order[raceState(b)]) || ((b.startTs || 0) - (a.startTs || 0)));
   }
+  /** Abgespielte Cup-Fahrten stehen als eigene Auswahl in der Liste (sonst springt die Auswahl auf Live). */
+  const cupOption = () => (raceMode && raceMode.view.race.cup ? `<option value="${escHtml(raceMode.id)}" selected>${escHtml(raceMode.view.race.name)}</option>` : '');
   function racePickerHtml() {
     const cur = raceMode ? raceMode.id : '';
-    return `<select class="rank-race" title="Wettfahrt waehlen">${'<option value="">Live (aktuell)</option>'}${raceOptions().map((r) => `<option value="${escHtml(r.id)}"${r.id === cur ? ' selected' : ''}>${escHtml(r.name)} (${raceState(r)})</option>`).join('')}</select>`;
+    return `<select class="rank-race" title="Wettfahrt waehlen">${'<option value="">Live (aktuell)</option>'}${cupOption()}${raceOptions().map((r) => `<option value="${escHtml(r.id)}"${r.id === cur ? ' selected' : ''}>${escHtml(r.name)} (${raceState(r)})</option>`).join('')}</select>`;
   }
   function syncRacePickers() {
     if (!raceSelectEl) return;
     const cur = raceMode ? raceMode.id : '';
-    raceSelectEl.innerHTML = `<option value="">Live (aktuell)</option>${raceOptions().map((r) => `<option value="${escHtml(r.id)}">${escHtml(r.name)} (${raceState(r)})</option>`).join('')}`;
+    raceSelectEl.innerHTML = `<option value="">Live (aktuell)</option>${cupOption()}${raceOptions().map((r) => `<option value="${escHtml(r.id)}">${escHtml(r.name)} (${raceState(r)})</option>`).join('')}`;
     raceSelectEl.value = cur;
   }
   if (raceSelectEl) raceSelectEl.addEventListener('change', () => selectRace(raceSelectEl.value || null));
@@ -678,7 +680,7 @@
     tlRange.value = String(Math.round(((T - raceMode.tMin) / Math.max(1, raceMode.tMax - raceMode.tMin)) * 1000));
     const startTs = raceMode.view.race.startTs;
     const rel = startTs != null ? Math.round((T - startTs) / 1000) : null;
-    tlLabel.textContent = `${fmtTod(T)}${rel != null ? ` · ${rel < 0 ? '−' : '+'}${Math.floor(Math.abs(rel) / 60)}:${String(Math.abs(rel) % 60).padStart(2, '0')}` : ''}`;
+    tlLabel.textContent = `${raceMode.view.race.aligned ? 'seit Start' : fmtTod(T)}${rel != null ? ` · ${rel < 0 ? '−' : '+'}${Math.floor(Math.abs(rel) / 60)}:${String(Math.abs(rel) % 60).padStart(2, '0')}` : ''}`;
     const nowMs = performance.now();
     if (!raceMode.listAt || nowMs - raceMode.listAt > 500) { raceMode.listAt = nowMs; renderRaceList(); }
     scheduleRankAt();
@@ -689,7 +691,7 @@
     if (rankAtTimer) return;
     rankAtTimer = setTimeout(async () => {
       rankAtTimer = null;
-      if (!raceMode) return;
+      if (!raceMode || raceMode.view.race.cup) return;
       const mode = raceMode;
       try {
         const atEnd = mode.t >= mode.tMax - 500 && mode.view.race.running;
@@ -830,15 +832,29 @@
     if (!id) { leaveRace(); return; }
     if (raceMode && raceMode.id === id) return;
     try {
-      const res = await fetch(`/api/races/${encodeURIComponent(id)}/view`);
-      if (res.status === 401) { location.replace('/login.html?next=/index.html'); return; }
+      // Cup-Fahrten: "cup:<cupId>:<fahrt>,<fahrt>" (aus Ergebnisse -> Alle Fahrten)
+      const cupM = /^cup:([^:]+):(.+)$/.exec(id);
+      const res = await fetch(cupM ? `/api/cups/${encodeURIComponent(cupM[1])}/view?runs=${encodeURIComponent(cupM[2])}` : `/api/races/${encodeURIComponent(id)}/view`);
+      if (res.status === 401) { location.replace(`/login.html?next=${encodeURIComponent(location.pathname + location.search)}`); return; }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       selectedRankId = null;
-      await enterRace(await res.json());
+      const view = await res.json();
+      await enterRace(view);
+      if (view.race.cup) showCupRank(view);
     } catch (err) {
       console.error('Wettfahrt nicht geladen', err);
       syncRacePickers();
     }
+  }
+
+  /** Cup-Fahrten im Vergleich: Rangliste-Kasten nach gesegelter Zeit (ungueltige ohne Rang). */
+  function showCupRank(view) {
+    const done = view.boats.filter((b) => b.elapsedSec != null && b.state !== 'ungueltig').sort((a, b) => a.elapsedSec - b.elapsedSec);
+    lastLive = {
+      race: { name: view.race.name, startTs: view.race.startTs, official: view.race.official, running: false, handicap: { label: 'gesegelte Zeit' } },
+      entries: done.map((b, i) => ({ rank: i + 1, trackerId: b.trackerId, sailNo: b.sailNo, name: b.name, className: b.className, status: 'FIN', correctedSec: b.elapsedSec }))
+    };
+    renderRankBox();
   }
 
   /** Boote der gewaehlten Wettfahrt in der Seitenleiste: Klasse und Tempo zur Zeit der Zeitleiste. */
@@ -864,7 +880,7 @@
 
   // Best-of der gewaehlten Wettfahrt (Server: /api/races/:id/stats), nur Boote im Ziel
   async function loadRaceStats() {
-    if (!raceMode) return;
+    if (!raceMode || raceMode.view.race.cup) return;
     const mode = raceMode;
     try {
       const res = await fetch(`/api/races/${mode.id}/stats`);
@@ -967,5 +983,8 @@
     started = true;
     loadInitial();
     connectWs();
+    // Aufruf aus den Ergebnissen: index.html?cupRuns=<cupId>:<fahrt>,<fahrt> spielt diese Cup-Fahrten ab
+    const cupRuns = new URLSearchParams(location.search).get('cupRuns');
+    if (cupRuns && /^[^:]+:.+$/.test(cupRuns)) selectRace(`cup:${cupRuns}`);
   })();
 })();
