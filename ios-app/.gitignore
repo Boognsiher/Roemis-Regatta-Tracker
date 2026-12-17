@@ -1,0 +1,9 @@
+# erzeugt von XcodeGen bzw. Xcode/SwiftPM
+RegattaTracker.xcodeproj/
+App/Info.plist
+App/RegattaTracker.entitlements
+TrackerCore/.build/
+TrackerCore/.swiftpm/
+build/
+DerivedData/
+*.xcarchive

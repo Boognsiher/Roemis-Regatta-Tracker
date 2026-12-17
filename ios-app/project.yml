@@ -1,0 +1,61 @@
+# XcodeGen-Beschreibung des Xcode-Projekts (das .xcodeproj wird daraus erzeugt und liegt nicht im Repository):
+#   brew install xcodegen && xcodegen generate
+name: RegattaTracker
+options:
+  bundleIdPrefix: ch.regattazeit
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+packages:
+  TrackerCore:
+    path: TrackerCore
+settings:
+  base:
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+targets:
+  RegattaTracker:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+    dependencies:
+      - package: TrackerCore
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Regatta-Tracker
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.sports
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIBackgroundModes: [location]
+        ITSAppUsesNonExemptEncryption: false
+        NSLocationWhenInUseUsageDescription: "Während der Regatta sendet die App die Position deines Boots an den Regatta-Server – für die Live-Karte und die Zeitmessung. Nur nach START, bis STOPP."
+        NSLocationAlwaysAndWhenInUseUsageDescription: "Während der Regatta sendet die App die Position deines Boots an den Regatta-Server, auch bei gesperrtem Bildschirm – für die Live-Karte und die Zeitmessung. Nur nach START, bis STOPP."
+        NSCameraUsageDescription: "Zum Scannen des QR-Codes der Wettfahrtleitung (Tracker-Link oder Anmeldung)."
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    entitlements:
+      path: App/RegattaTracker.entitlements
+      properties:
+        com.apple.developer.associated-domains:
+          - applinks:regattazeit.ch
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ch.regattazeit.tracker
+        PRODUCT_NAME: RegattaTracker
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_PREVIEWS: YES
+schemes:
+  RegattaTracker:
+    build:
+      targets:
+        RegattaTracker: all
+    archive:
+      config: Release
