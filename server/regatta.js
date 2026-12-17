@@ -314,6 +314,17 @@ function parseKind(v) {
   return v;
 }
 
+/**
+ * Kartensymbol der Teilnehmer eines Events (17.12.2026): boat (Segelboot, Standard und fuer alle bestehenden Events), car (Auto),
+ * bike (Velo), walk (zu Fuss). Gespeichert wird nur ein abweichendes Symbol.
+ */
+const EVENT_ICONS = ['boat', 'car', 'bike', 'walk'];
+function parseIcon(v) {
+  if (v === undefined || v === null || v === '') return null;
+  if (!EVENT_ICONS.includes(v)) throw httpError(400, 'Symbol ungueltig (boat, car, bike oder walk)');
+  return v === 'boat' ? null : v;
+}
+
 /** Vorgaben fuer neue Wettfahrten eines Events (aus dem Assistenten): Runden, Zielschluss, Wertung. null = keine. */
 function parseRaceDefaults(v) {
   if (v === undefined) return undefined;
@@ -339,13 +350,14 @@ function eventKind(ev) {
  * signupOpen / allowNoEmail und bei einem Cup die Angaben fuer den Cup mit (cup: { name, minRunSeconds, handicap }); der Cup laeuft dann
  * ueber die Daten des Events. Alles wird zuerst geprueft, damit bei einem Fehler kein halbes Event uebrig bleibt.
  */
-function createEvent({ name, startDate, endDate, kind, courseId, signupOpen, allowNoEmail, cup, raceDefaults } = {}) {
+function createEvent({ name, startDate, endDate, kind, courseId, signupOpen, allowNoEmail, cup, raceDefaults, icon } = {}) {
   const n = String(name || '').trim().slice(0, 80);
   if (!n) throw httpError(400, 'Name fehlt');
   const sd = parseDay(startDate, 'Startdatum');
   const ed = parseDay(endDate, 'Enddatum');
   if (sd && ed && ed < sd) throw httpError(400, 'Enddatum liegt vor dem Startdatum');
   const k = parseKind(kind);
+  const ic = parseIcon(icon);
   if (courseId && !courseById(courseId)) throw httpError(404, 'Kurs unbekannt');
   if (cup && k !== 'cup') throw httpError(400, 'Cup-Angaben nur bei einem Cup-Event');
   const rd = parseRaceDefaults(raceDefaults);
@@ -361,6 +373,7 @@ function createEvent({ name, startDate, endDate, kind, courseId, signupOpen, all
     startDate: sd, endDate: ed, createdAt: Date.now()
   };
   if (k) ev.kind = k;
+  if (ic) ev.icon = ic;
   if (courseId) ev.courseId = courseId;
   if (rd) ev.raceDefaults = rd;
   state.events.push(ev);
@@ -413,6 +426,7 @@ function updateEvent(id, patch = {}) {
   if (patch.groups !== undefined) ev.groups = normGroups(patch.groups, ev.groups);
   if (patch.raceDefaults !== undefined) { const rd = parseRaceDefaults(patch.raceDefaults); if (rd) ev.raceDefaults = rd; else delete ev.raceDefaults; }
   if (patch.kind !== undefined) { const k = parseKind(patch.kind); if (k) ev.kind = k; else delete ev.kind; }
+  if (patch.icon !== undefined) { const ic = parseIcon(patch.icon); if (ic) ev.icon = ic; else delete ev.icon; }
   // Windrichtung (Grad, woher der Wind weht; leer = unbekannt, die Karte schaetzt sie dann aus dem Kurs)
   if (patch.windDeg !== undefined) {
     if (patch.windDeg === null || patch.windDeg === '') ev.windDeg = null;
@@ -1391,7 +1405,7 @@ function publicState() {
     activeCourseId: state.activeCourseId,
     liveCourseId: state.liveCourseId || null,
     // Events oeffentlich nur mit Name (der Anmelde-Schluessel bleibt bei der Wettfahrtleitung)
-    events: state.events.map((e) => ({ id: e.id, name: e.name, startDate: e.startDate || null, endDate: e.endDate || null, createdAt: e.createdAt, courseId: e.courseId || null, windDeg: e.windDeg == null ? null : e.windDeg, groups: (e.groups || []).map((g) => ({ id: g.id, name: g.name, classIds: g.classIds || [], courseId: g.courseId || null })) })),
+    events: state.events.map((e) => ({ id: e.id, name: e.name, startDate: e.startDate || null, endDate: e.endDate || null, createdAt: e.createdAt, courseId: e.courseId || null, windDeg: e.windDeg == null ? null : e.windDeg, icon: e.icon || 'boat', groups: (e.groups || []).map((g) => ({ id: g.id, name: g.name, classIds: g.classIds || [], courseId: g.courseId || null })) })),
     eventCourses: eventCourses(),
     liveCourse: (() => { const c = courseById(state.liveCourseId); return c ? liveShape(c) : null; })(),
     cups: publicCups(),

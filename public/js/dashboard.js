@@ -81,13 +81,21 @@
    * Windrichtung (Grad, woher der Wind weht) fuer die Icons: Eingabe der Wettfahrtleitung (Event), sonst geschaetzt aus dem Kurs
    * (vom Start zur ersten Boje = Luv). Ohne beides null (Icons zeigen dann immer das Grosssegel).
    */
+  /** Event der gewaehlten Wettfahrt bzw. der Cup-Fahrten im Vergleich (id "cup:<cupId>:..."); null, wenn unbekannt. */
+  function raceEventId() {
+    if (!regData || !raceMode) return null;
+    const cupM = /^cup:([^:]+):/.exec(String(raceMode.id));
+    const r = cupM ? (regData.cups || []).find((c) => c.id === cupM[1]) : (regData.races || []).find((x) => x.id === raceMode.id);
+    return r ? r.eventId || '' : null;
+  }
+
   function windDeg() {
     if (!regData) return null;
     let evId = EventPick.current();
     let course = null;
     if (raceMode) {
-      const r = (regData.races || []).find((x) => x.id === raceMode.id);
-      if (r) evId = r.eventId || '';
+      const re = raceEventId();
+      if (re != null) evId = re;
       course = raceMode.view && raceMode.view.course;
     } else {
       const list = (regData.eventCourses || {})[evId] || [];
@@ -137,6 +145,57 @@
     });
   }
 
+  /**
+   * Kartensymbol je Event (17.12.2026, Wettfahrtleitung waehlt es im Assistenten): boat (Segelboot, Standard), car, bike, walk.
+   * Live: das Event des Trackers (sonst das gewaehlte); Wiedergabe/Vergleich: das Event der Wettfahrt bzw. des Cups.
+   */
+  const ICON_KINDS = ['boat', 'car', 'bike', 'walk'];
+  function eventIconKind(evId) {
+    const ev = ((regData && regData.events) || []).find((e) => e.id === evId);
+    return ev && ICON_KINDS.includes(ev.icon) ? ev.icon : 'boat';
+  }
+  function trackerIconKind(id) {
+    const b = regData && regData.boats && regData.boats[id];
+    return eventIconKind((b && b.eventId) || EventPick.current());
+  }
+  function raceIconKind() {
+    const re = raceEventId();
+    return eventIconKind(re != null ? re : EventPick.current());
+  }
+
+  /** Weisse Bildchen (viewBox 0 0 24 24, aufrecht, nicht gedreht) fuer Auto, Velo und zu Fuss. */
+  const PICTO = {
+    car: `<path d="M4.5 15.5v-3.2l2.3-4.3h10.4l2.3 4.3v3.2z" fill="#fff"/><path d="M8 11.6l1.3-2.4h5.4l1.3 2.4z" fill="COLOR"/>
+      <circle cx="8.2" cy="15.8" r="2" fill="#fff" stroke="COLOR" stroke-width="1"/><circle cx="15.8" cy="15.8" r="2" fill="#fff" stroke="COLOR" stroke-width="1"/>`,
+    bike: `<g fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="6.5" cy="15" r="3.3"/><circle cx="17.5" cy="15" r="3.3"/>
+      <path d="M6.5 15L9.6 9.6H15.2L17.5 15M9.6 9.6L12 15H6.5M12 15L15.2 9.6M8.6 8.2H10.8M15.2 9.6L14.6 7.2H16.4"/></g>`,
+    walk: `<circle cx="13.2" cy="4.6" r="2" fill="#fff"/><g fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12.6 8.2L11 13.4L13.4 16.4L13.8 20.2M11 13.4L9 16.6L7.4 19.6M12.4 9L9.6 11.2M12.4 9L14.6 11.6L16.4 12.2"/></g>`
+  };
+
+  /** Rundes Symbol in der Tracker-Farbe mit Bildchen; ein Zacken am Rand zeigt die Fahrtrichtung (ohne Richtung keiner). */
+  function badgeIcon(kind, color, stale, heading) {
+    color = vis(color);
+    const edge = stale ? '#888' : '#fff';
+    const pointer = Number.isFinite(heading)
+      ? `<g transform="rotate(${Math.round(heading)} 20 20)"><path d="M20 1.5L25 8.5H15Z" fill="${color}" stroke="${edge}" stroke-width="1.5" stroke-linejoin="round"/></g>` : '';
+    return L.divIcon({
+      className: '',
+      html: `<svg width="40" height="40" viewBox="0 0 40 40" style="opacity:${stale ? 0.55 : 1};filter:drop-shadow(0 0 1.5px rgba(0,0,0,0.55));overflow:visible">
+        ${pointer}<circle cx="20" cy="20" r="13.5" fill="${color}" stroke="${edge}" stroke-width="2"/>
+        <g transform="translate(9.2 9.2) scale(0.9)">${PICTO[kind].replace(/COLOR/g, color)}</g>
+      </svg>`,
+      iconSize: [40, 40],
+      iconAnchor: [20, 20]
+    });
+  }
+
+  function markerIcon(kind, color, stale, heading, wind) {
+    return kind === 'boat' || !PICTO[kind] ? boatIcon(color, stale, heading, wind) : badgeIcon(kind, color, stale, heading);
+  }
+  const labelOffset = (kind) => [kind === 'boat' ? 26 : 16, 0];
+
   function upsertBoat(t) {
     // Nur Boote des gewaehlten Events (js/eventpick.js); ohne Events alle
     if (!EventPick.trackerVisible(t.id)) { if (boats.has(t.id)) removeBoat(t.id); return; }
@@ -158,14 +217,15 @@
 
     if (!entry.marker) {
       entry.hdg = headingFrom(t.trail || entry.trail, (t.trail || entry.trail).length - 1, latest) ?? entry.hdg;
-      entry.marker = L.marker(latlng, { icon: boatIcon(t.color, t.stale, entry.hdg, windDeg()) })
-        .bindTooltip(t.name, { permanent: true, direction: 'right', offset: [26, 0], className: 'boat-label' });
+      const kind = trackerIconKind(t.id);
+      entry.marker = L.marker(latlng, { icon: markerIcon(kind, t.color, t.stale, entry.hdg, windDeg()) })
+        .bindTooltip(t.name, { permanent: true, direction: 'right', offset: labelOffset(kind), className: 'boat-label' });
       entry.line = L.polyline([], { color: vis(t.color), weight: 4, opacity: 0.9, className: 'boat-trail' });
       if (!raceMode) { entry.marker.addTo(map); entry.line.addTo(map); }
     } else {
       entry.marker.setLatLng(latlng);
       { const tr = Array.isArray(t.trail) ? t.trail : entry.trail; entry.hdg = headingFrom(tr, tr.length - 1, latest) ?? entry.hdg; }
-      entry.marker.setIcon(boatIcon(t.color, t.stale, entry.hdg, windDeg()));
+      entry.marker.setIcon(markerIcon(trackerIconKind(t.id), t.color, t.stale, entry.hdg, windDeg()));
       entry.marker.setTooltipContent(t.name);
     }
 
@@ -361,7 +421,7 @@
       const entry = boats.get(id);
       if (!entry || entry.data.stale === stale) continue;
       entry.data.stale = stale;
-      if (entry.marker && entry.data.latest) entry.marker.setIcon(boatIcon(entry.data.color, stale, entry.hdg, windDeg()));
+      if (entry.marker && entry.data.latest) entry.marker.setIcon(markerIcon(trackerIconKind(id), entry.data.color, stale, entry.hdg, windDeg()));
     }
     renderList();
   }
@@ -672,7 +732,7 @@
       if (!p) { if (it.marker && raceMode.layer.hasLayer(it.marker)) raceMode.layer.removeLayer(it.marker); it.trail.setLatLngs([]); continue; }
       if (!raceMode.layer.hasLayer(it.marker)) it.marker.addTo(raceMode.layer);
       it.marker.setLatLng([p.lat, p.lon]);
-      { const h = headingFrom(it.pts, p.idx, it.pts[p.idx]); if (h != null && (it.hdg == null || Math.abs(((h - it.hdg + 540) % 360) - 180) >= 4)) { it.hdg = h; it.marker.setIcon(boatIcon(it.b.color, false, h, windDeg())); } }
+      { const h = headingFrom(it.pts, p.idx, it.pts[p.idx]); if (h != null && (it.hdg == null || Math.abs(((h - it.hdg + 540) % 360) - 180) >= 4)) { it.hdg = h; it.marker.setIcon(markerIcon(raceIconKind(), it.b.color, false, h, windDeg())); } }
       const prefix = it.pts.slice(0, p.idx + 1);
       prefix.push({ lat: p.lat, lon: p.lon });
       it.trail.setLatLngs(smoothOn ? smoothTrack(prefix) : prefix.map((q) => [q.lat, q.lon]));
@@ -749,11 +809,12 @@
   function buildRaceLayers(view, keepTime) {
     const prev = raceMode;
     const layer = L.layerGroup().addTo(map);
+    const kind = raceIconKind();
     const items = view.boats.map((b) => {
       const full = L.polyline(smoothOn ? smoothTrack(b.points) : b.points.map((q) => [q.lat, q.lon]), { color: vis(b.color), weight: 3, opacity: 0.4, className: 'boat-trail' }).addTo(layer);
       const trail = L.polyline([], { color: vis(b.color), weight: 5, opacity: 0.95, className: 'boat-trail' }).addTo(layer);
-      const marker = L.marker([b.points[0].lat, b.points[0].lon], { icon: boatIcon(b.color, false) })
-        .bindTooltip(escHtml([b.sailNo, b.name].filter(Boolean).join(' ')), { permanent: true, direction: 'right', offset: [26, 0], className: 'boat-label' });
+      const marker = L.marker([b.points[0].lat, b.points[0].lon], { icon: markerIcon(kind, b.color, false) })
+        .bindTooltip(escHtml([b.sailNo, b.name].filter(Boolean).join(' ')), { permanent: true, direction: 'right', offset: labelOffset(kind), className: 'boat-label' });
       return { b, pts: b.points, full, trail, marker };
     });
     const all = view.boats.flatMap((b) => b.points.map((p) => p.ts));

@@ -59,6 +59,8 @@
   const EXPERT_KEY = 'regatta-tracker:admin-expert';
   let expert = (() => { try { return localStorage.getItem(EXPERT_KEY) === '1'; } catch { return false; } })();
   const KIND_LABEL = { regatta: 'Normale Wettfahrt', cup: 'Cup' };
+  // Kartensymbol der Teilnehmer je Event (Live-Karte und Wiedergabe); bestehende Events bleiben beim Schiff
+  const ICON_LABEL = { boat: '⛵ Schiff', car: '🚗 Auto', bike: '🚲 Velo', walk: '🚶 zu Fuss' };
   const curKind = () => { const ev = events.find((e) => e.id === curEvent); return (ev && ev.kind) || 'regatta'; };
   function applyMode() {
     document.body.classList.toggle('expert', expert);
@@ -132,10 +134,14 @@
         <span class="badge ${ev.signupOpen ? 'official' : 'warn'}">${ev.signupOpen ? 'Anmeldung offen' : 'Anmeldung geschlossen'}</span>
         <button class="secondary" id="ev-toggle">${ev.signupOpen ? 'Anmeldung schliessen' : 'Anmeldung öffnen'}</button>
       </div>
-      <details id="ev-more"${(moreOpen ?? expert) ? ' open' : ''}><summary><b>Weitere Einstellungen</b> <span class="hint">Art, Wind, Tracker stoppen, Anmelde-Link erneuern, Umbenennen, Löschen</span></summary>
+      <details id="ev-more"${(moreOpen ?? expert) ? ' open' : ''}><summary><b>Weitere Einstellungen</b> <span class="hint">Art, Symbol, Wind, Tracker stoppen, Anmelde-Link erneuern, Umbenennen, Löschen</span></summary>
       <div class="row" style="margin-top:0.6rem">
         <div class="field"><label for="ev-kind-sel">Art des Events</label><select id="ev-kind-sel" style="width:auto">${Object.entries(KIND_LABEL).map(([k, l]) => `<option value="${k}"${(ev.kind || 'regatta') === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
         <span class="hint" style="max-width:420px">Bestimmt, was die einfache Ansicht zeigt: Kurs und Wettfahrten oder die Cup-Rangliste. Daten gehen dabei nicht verloren.</span>
+      </div>
+      <div class="row">
+        <div class="field"><label for="ev-icon-sel">Symbol auf der Karte</label><select id="ev-icon-sel" style="width:auto">${Object.entries(ICON_LABEL).map(([k, l]) => `<option value="${k}"${(ev.icon || 'boat') === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+        <span class="hint" style="max-width:420px">So erscheinen die Teilnehmer dieses Events auf der Live-Karte und beim Abspielen.</span>
       </div>
       <div class="row">
         <button class="secondary" id="ev-newkey" title="Der bisherige Anmelde-Link gilt danach nicht mehr (z. B. wenn er in falsche Hände geraten ist). Bereits verschickte Tracker-Links bleiben gültig.">Neuen Anmelde-Link erzeugen</button>
@@ -187,6 +193,7 @@
     $('ev-signups').addEventListener('toggle', () => { signupsOpen = $('ev-signups').open; });
     $('ev-more').addEventListener('toggle', () => { moreOpen = $('ev-more').open; });
     $('ev-kind-sel').addEventListener('change', guard(async () => { await api(`/api/admin/events/${ev.id}`, 'PATCH', { kind: $('ev-kind-sel').value }); await load(); }));
+    $('ev-icon-sel').addEventListener('change', guard(async () => { await api(`/api/admin/events/${ev.id}`, 'PATCH', { icon: $('ev-icon-sel').value }); await load(); }));
     const keep = () => { msgDraft.subject = $('ev-msg-subj').value; msgDraft.text = $('ev-msg-text').value; msgDraft.attach = $('ev-msg-links').checked; };
     ['ev-msg-subj', 'ev-msg-text', 'ev-msg-links'].forEach((i) => { $(i).addEventListener('input', keep); $(i).addEventListener('change', keep); });
     $('ev-msg-send').addEventListener('click', guard(async () => {
@@ -1570,7 +1577,7 @@
     return ['Art', 'Name und Daten', 'Kurs', 'Wertung', 'Anmeldung', 'Fertig'];
   }
   function openWizard() {
-    wz = { step: 0, kind: null, name: '', start: todayStr(), end: '', courseId: null, q: '', laps: null, cutoff: null, minRun: null,
+    wz = { step: 0, kind: null, icon: 'boat', name: '', start: todayStr(), end: '', courseId: null, q: '', laps: null, cutoff: null, minRun: null,
       hc: { system: 'dsv', factor: '', list: '' }, signupOpen: true, allowNoEmail: true, created: null };
     document.body.classList.add('wz-open');
     $('wizard').style.display = '';
@@ -1633,6 +1640,8 @@
           <div class="field"><label for="wz-start">Von</label><input type="date" id="wz-start" value="${esc(wz.start)}" /></div>
           <div class="field"><label for="wz-end">Bis</label><input type="date" id="wz-end" value="${esc(wz.end)}" /></div>
         </div>
+        <div class="field"><label>Teilnehmer auf der Karte als</label>
+          <div class="wz-icons">${Object.entries(ICON_LABEL).map(([k, l]) => `<button type="button" class="secondary wz-icon${wz.icon === k ? ' sel' : ''}" data-wzicon="${k}" aria-pressed="${wz.icon === k}">${l}</button>`).join(' ')}</div></div>
         <p class="hint">${cup ? 'Der Cup läuft genau über diese Tage: Fahrten ausserhalb zählen nicht. ' : ''}Datenschutz: Spuren und Mail-Adressen werden ${retentionDays} Tage nach dem Enddatum automatisch gelöscht${cup ? ', die Cup-Rangliste bleibt' : ', die Ergebnisse bleiben'}.</p>`;
       case 2: {
         const q = wz.q.trim().toLowerCase();
@@ -1669,6 +1678,7 @@
         <table class="wz-sum"><tbody>
           <tr><th>Art</th><td>${KIND_LABEL[wz.kind]}</td></tr>
           <tr><th>Name</th><td>${esc(wz.name)}</td></tr>
+          <tr><th>Symbol</th><td>${ICON_LABEL[wz.icon] || ICON_LABEL.boat}</td></tr>
           <tr><th>Daten</th><td>${esc(wz.start || wz.end)} bis ${esc(wz.end)}</td></tr>
           <tr><th>Kurs</th><td>${c ? esc(c.name) : '<span class="hint">noch keiner</span>'}</td></tr>
           <tr><th>Wertung</th><td>${esc(hcSys ? hcSys.label : wz.hc.system)}${wz.hc.factor !== '' ? `, Faktor ${esc(wz.hc.factor)}` : ''}${cup ? `, Mindestdauer ${esc(wz.minRun)} s` : `, ${esc(wz.laps)} Runde${Number(wz.laps) === 1 ? '' : 'n'}, Zielschluss ${esc(wz.cutoff)} Min.`}</td></tr>
@@ -1725,6 +1735,11 @@
       wz.step = 1;
       renderWizard();
     }));
+    $('wizard').querySelectorAll('.wz-icon').forEach((b) => b.addEventListener('click', () => {
+      wzRead();
+      wz.icon = b.dataset.wzicon;
+      renderWizard();
+    }));
     $('wizard').querySelectorAll('.wz-pick').forEach((b) => b.addEventListener('click', () => {
       wz.courseId = b.closest('.course-card').dataset.id;
       wz.laps = wz.cutoff = wz.minRun = null;
@@ -1742,7 +1757,7 @@
       wzRead();
       const body = {
         name: wz.name, kind: wz.kind, startDate: wz.start || wz.end, endDate: wz.end, courseId: wz.courseId || undefined,
-        signupOpen: wz.signupOpen, allowNoEmail: wz.allowNoEmail
+        signupOpen: wz.signupOpen, allowNoEmail: wz.allowNoEmail, icon: wz.icon
       };
       if (wz.kind === 'cup') body.cup = { minRunSeconds: wz.minRun, handicap: wz.hc };
       else body.raceDefaults = { laps: wz.laps, cutoffMin: wz.cutoff, handicap: wz.hc };

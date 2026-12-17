@@ -441,6 +441,8 @@ body.wz-open .card.sect { display: none !important; }
 .wz-kind b { display: block; font-size: 1.05rem; margin-bottom: 0.3rem; }
 .wz-kind .hint { margin: 0; }
 .wz-kind.sel { border-color: var(--accent); box-shadow: inset 4px 0 0 var(--accent); }
+.wz-icons { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.wz-icon.sel { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); font-weight: 600; }
 .wz-nav { display: flex; gap: 0.6rem; justify-content: space-between; margin-top: 1rem; flex-wrap: wrap; }
 .wz-nav .wz-right { display: flex; gap: 0.6rem; margin-left: auto; }
 .wz-courses { display: grid; gap: 0.4rem; max-height: 22rem; overflow-y: auto; margin: 0.5rem 0; }
