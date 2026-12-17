@@ -254,7 +254,7 @@
       }
     }
     redrawLine(entry);
-    if (!raceMode && followId === t.id) followPan(true);
+    if (!raceMode && followId === t.id) { followPan(true); if (ghostOn) ghostUpdate(); }
 
     if (!hasFitOnce && !raceMode) {
       hasFitOnce = true;
@@ -422,7 +422,8 @@
     const d = L.DomUtil.create('div', 'leaflet-bar follow-ctl');
     d.innerHTML = '<label title="Karte bleibt auf dem gewählten Boot und fährt mit. Karte von Hand verschieben beendet das Folgen.">'
       + '<span class="follow-ico" aria-hidden="true">&#8982;</span><select id="follow-select" aria-label="Karte folgt Boot"><option value="">Boot folgen …</option></select></label>'
-      + '<button type="button" class="follow-stop" title="Folgen beenden" aria-label="Folgen beenden">&times;</button>';
+      + '<button type="button" class="follow-stop" title="Folgen beenden" aria-label="Folgen beenden">&times;</button>'
+      + '<button type="button" class="follow-ghost" aria-pressed="false" title="Geist: Sobald das verfolgte Boot über die Linie fährt, fährt die schnellste Runde (im Cup die Bestzeit) halbdurchsichtig mit.">&#128123; Geist</button>';
     L.DomEvent.disableClickPropagation(d);
     L.DomEvent.disableScrollPropagation(d);
     return d;
@@ -472,11 +473,153 @@
     map.options.touchZoom = followId ? 'center' : true;
     renderFollowSelect();
     markFollowedCard();
+    ghostReset();
     if (lastLive && selectedRankId) renderRankBox();
     const p = followPos();
     if (p) map.setView(p, Math.max(map.getZoom(), 15));
   }
   function toggleFollow(id) { setFollow(followId === id ? null : id); }
+
+  // ---- Geist (17.12.2026): schnellste Runde bzw. Cup-Bestzeit faehrt ab dem Linien-Durchgang des verfolgten Boots halbdurchsichtig mit ----
+  // Server: /api/trackers/:id/ghost (laufende Runde des Boots = trigger, schnellste Runde = ghost mit Spur). Live gilt die Zeit der letzten
+  // Position des Boots (Geist und Boot zur selben Zeit, unabhaengig von der Uhr des Handys), in der Wiedergabe die Zeit der Zeitleiste.
+  let ghostOn = false;
+  try { ghostOn = localStorage.getItem('ghostOn') === '1'; } catch (e) { /* Standard aus */ }
+  const ghostBtn = followBox.querySelector('.follow-ghost');
+  // Anzeige unten auf der Karte (oben rechts liegt die Rangliste, oben links ist auf dem Handy kein Platz fuer eine Zeile Text)
+  const ghostInfoEl = document.createElement('div');
+  ghostInfoEl.id = 'ghost-info';
+  ghostInfoEl.hidden = true;
+  document.getElementById('map').appendChild(ghostInfoEl);
+  const ghostLayer = L.layerGroup().addTo(map);
+  let ghost = { ctx: '', info: null, path: null, key: null, busy: false, fetchedAt: 0, marker: null, trail: null, hdg: null };
+
+  /** Rahmen fuer die Abfrage: Tracker, Parameter und die Zeit, zu der Boot und Geist verglichen werden (null = noch keine Position). */
+  function ghostCtx() {
+    if (!followId) return null;
+    if (raceMode) {
+      const it = raceMode.items.find((x) => x.b.trackerId === followId);
+      if (!it) return null;
+      const cupM = /^cup:([^:]+):/.exec(String(raceMode.id));
+      if (cupM) {
+        // Cup-Vergleich: alle Fahrten auf denselben Start gelegt; echte Zeit = eigener Start + Zeit seit dem gemeinsamen Start
+        const real = it.b.realStartTs != null ? it.b.realStartTs + (raceMode.t - it.b.startTs) : null;
+        const p = posAt(it.pts, raceMode.t);
+        return real == null ? null : { tracker: followId.replace(/-\d+$/, ''), q: `cup=${encodeURIComponent(cupM[1])}`, t: real, pos: p, key: `cup|${raceMode.id}|${followId}` };
+      }
+      return { tracker: followId, q: `race=${encodeURIComponent(raceMode.id)}`, t: raceMode.t, pos: posAt(it.pts, raceMode.t), key: `race|${raceMode.id}|${followId}` };
+    }
+    const e = boats.get(followId);
+    const last = e && e.data && e.data.latest;
+    return last ? { tracker: followId, q: '', t: last.ts, pos: last, key: `live|${followId}`, live: true } : null;
+  }
+
+  function ghostClear() {
+    ghostLayer.clearLayers();
+    ghost.marker = null;
+    ghost.trail = null;
+  }
+  function ghostReset() {
+    ghostClear();
+    ghost = { ctx: '', info: null, path: null, key: null, busy: false, fetchedAt: 0, marker: null, trail: null, hdg: null };
+    ghostUpdate();
+  }
+
+  /** Passt die letzte Antwort noch zur Zeit t? (Wiedergabe: innerhalb der Runde, fuer die sie gilt) */
+  function ghostFresh(c) {
+    const i = ghost.info;
+    if (!i) return false;
+    if (c.live) return Date.now() - ghost.fetchedAt < 8000;
+    const tr = i.trigger;
+    if (tr && c.t >= tr.startTs && (tr.untilTs != null ? c.t < tr.untilTs : Math.abs(c.t - i.at) < 5000)) return true;
+    return !tr && Math.abs(c.t - i.at) < 2000;
+  }
+
+  async function ghostFetch(c) {
+    if (ghost.busy || Date.now() - ghost.fetchedAt < 1000) return;
+    ghost.busy = true;
+    const mine = ghost;
+    try {
+      const qs = [c.q, c.live ? '' : `at=${Math.round(c.t)}`, mine.key ? `have=${encodeURIComponent(mine.key)}` : ''].filter(Boolean).join('&');
+      const res = await fetch(`/api/trackers/${encodeURIComponent(c.tracker)}/ghost${qs ? `?${qs}` : ''}`);
+      if (ghost !== mine) return;                                  // inzwischen anderes Boot oder andere Wettfahrt
+      const data = res.ok ? await res.json() : { reason: `Geist nicht verfügbar (HTTP ${res.status})`, trigger: null, ghost: null, at: c.t };
+      mine.fetchedAt = Date.now();
+      if (data.ghost) {
+        if (data.ghost.path) { mine.path = data.ghost.path; mine.key = data.ghost.key; ghostClear(); }
+        else if (data.ghost.key !== mine.key) { mine.path = null; mine.key = null; }
+      }
+      mine.info = data;
+    } catch (err) {
+      mine.fetchedAt = Date.now();
+    } finally {
+      mine.busy = false;
+    }
+    if (ghost === mine) ghostRender(ghostCtx());
+  }
+
+  /** Bei jeder neuen Position (live) bzw. jeder Zeit der Zeitleiste: Geist nachfuehren, wenn noetig neu abfragen. */
+  function ghostUpdate() {
+    ghostBtn.classList.toggle('on', ghostOn);
+    ghostBtn.setAttribute('aria-pressed', String(ghostOn));
+    ghostBtn.hidden = !followId;
+    const c = ghostOn ? ghostCtx() : null;
+    if (!c) { ghostClear(); ghostInfoEl.hidden = true; ghostInfoEl.textContent = ''; return; }
+    if (ghost.ctx !== c.key) { ghostClear(); ghost = { ctx: c.key, info: null, path: null, key: null, busy: false, fetchedAt: 0, marker: null, trail: null, hdg: null }; }
+    if (!ghostFresh(c)) ghostFetch(c);
+    ghostRender(c);
+  }
+
+  function ghostRender(c) {
+    if (!c || !ghostOn) return;
+    const i = ghost.info;
+    ghostInfoEl.hidden = false;
+    ghostInfoEl.classList.toggle('with-tl', !!raceMode);
+    if (!i) { ghostInfoEl.textContent = 'Geist: lädt …'; return; }
+    const g = i.ghost;
+    if (!i.trigger || !g || !ghost.path || g.key !== ghost.key) {
+      ghostClear();
+      ghostInfoEl.textContent = `Geist: ${i.reason || 'wartet'}`;
+      return;
+    }
+    const elapsed = c.t - i.trigger.startTs;
+    const p = GhostCalc.posAt(ghost.path, elapsed);
+    if (!p) { ghostClear(); return; }
+    const kind = raceMode ? raceIconKind() : trackerIconKind(followId);
+    const h = GhostCalc.headingAt(ghost.path, elapsed);
+    const who = g.self ? 'du selbst' : boatLabel(g);
+    const what = i.kind === 'cup' ? `Bestzeit${g.nr ? ` (Fahrt ${g.nr})` : ''}` : `schnellste Runde${g.lap ? ` (R${g.lap})` : ''}`;
+    if (!ghost.marker) {
+      ghost.trail = L.polyline([], { color: '#5f6b75', weight: 3, opacity: 0.55, dashArray: '6 6', interactive: false }).addTo(ghostLayer);
+      ghost.marker = L.marker([p.lat, p.lon], { icon: markerIcon(kind, '#78909c', false, h, windDeg()), opacity: 0.55, interactive: false, zIndexOffset: -500, keyboard: false })
+        .bindTooltip(`👻 ${escapeHtml(g.sailNo || g.name || 'Geist')}`, { permanent: true, direction: 'right', offset: labelOffset(kind), className: 'boat-label ghost-label' })
+        .addTo(ghostLayer);
+      ghost.hdg = h;
+    } else {
+      ghost.marker.setLatLng([p.lat, p.lon]);
+      if (h != null && (ghost.hdg == null || Math.abs(((h - ghost.hdg + 540) % 360) - 180) >= 4)) { ghost.hdg = h; ghost.marker.setIcon(markerIcon(kind, '#78909c', false, h, windDeg())); }
+    }
+    const upto = ghost.path.slice(0, p.idx + 1).map((q) => [q.lat, q.lon]);
+    upto.push([p.lat, p.lon]);
+    ghost.trail.setLatLngs(upto);
+    const gap = GhostCalc.gapSec(ghost.path, c.pos, elapsed);
+    const lapTxt = i.kind === 'cup' ? '' : ` · Runde ${i.trigger.lap}`;
+    const gapTxt = GhostCalc.gapText(gap);
+    const state = p.done
+      ? `Geist im Ziel${gapTxt ? ` · ${gapTxt}` : ` seit ${GhostCalc.fmt(elapsed / 1000 - g.sec)}`}`
+      : gapTxt || `${GhostCalc.fmt(elapsed / 1000)} seit der Linie`;
+    ghostInfoEl.textContent = `👻 ${what}: ${who} ${GhostCalc.fmt(g.sec)}${lapTxt} · ${state}`;
+    ghostInfoEl.classList.toggle('ahead', gap != null && gap < -0.5 && !p.done);
+    ghostInfoEl.classList.toggle('behind', (gap != null && gap > 0.5) || (p.done && elapsed / 1000 > g.sec));
+  }
+
+  ghostBtn.addEventListener('click', () => {
+    ghostOn = !ghostOn;
+    try { localStorage.setItem('ghostOn', ghostOn ? '1' : '0'); } catch (e) { /* egal */ }
+    ghostReset();
+  });
+  // Live: alle 8 s nachfragen (neue Runde, neue Bestzeit), auch wenn das Boot gerade keine Position schickt
+  setInterval(() => { if (ghostOn && followId && !raceMode) ghostUpdate(); }, 8000);
 
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, (c) => ({
@@ -819,7 +962,7 @@
     tlLabel.textContent = `${raceMode.view.race.aligned ? 'seit Start' : fmtTod(T)}${rel != null ? ` · ${rel < 0 ? '−' : '+'}${Math.floor(Math.abs(rel) / 60)}:${String(Math.abs(rel) % 60).padStart(2, '0')}` : ''}`;
     const nowMs = performance.now();
     if (!raceMode.listAt || nowMs - raceMode.listAt > 500) { raceMode.listAt = nowMs; renderRaceList(); }
-    if (followId) followPan(!raceMode.playing);
+    if (followId) { followPan(!raceMode.playing); if (ghostOn) ghostUpdate(); }
     scheduleRankAt();
   }
 
@@ -964,6 +1107,7 @@
     syncRacePickers();
     drawCourse();
     if (followId) { const e = boats.get(followId); if (e && e.marker) followPan(false); else setFollow(null); }
+    ghostReset();
     renderList();
     lastLive = null;
     refreshRanking();

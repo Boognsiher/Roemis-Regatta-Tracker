@@ -16,6 +16,7 @@ const autostart = require('./autostart');
 const quality = require('./quality');
 const handicap = require('./handicap');
 const cupLib = require('./cup');
+const ghostLib = require('./ghost');
 
 const FILE = path.join(store.DATA_DIR, 'regatta.json');
 // Anonymisierte Spuren geloeschter Events (je Wettfahrt eine Datei, damit regatta.json klein bleibt)
@@ -1949,6 +1950,94 @@ function cupView(id, keys, { max = 3000, now = Date.now() } = {}) {
   };
 }
 
+// ---------- Geist (Ghost-Modus der Karte): schnellste Runde bzw. Cup-Bestzeit faehrt ab dem eigenen Linien-Durchgang mit ----------
+
+const GHOST_TTL_MS = 5000;
+const ghostResultsCache = new Map();
+const GHOST_CUP_LOOKBACK_MS = 12 * 3600000;     // laufende Cup-Fahrt: nur die letzten 12 h des verfolgten Boots neu erkennen (schnell, live)
+
+/** computeResults, je Wettfahrt hoechstens alle 5 s neu (viele Zuschauer mit Geist, Abfrage alle paar Sekunden). */
+function ghostRaceResults(race, now) {
+  const c = ghostResultsCache.get(race.id);
+  if (c && now - c.at < GHOST_TTL_MS) return c.data;
+  const data = computeResults(race, now);
+  ghostResultsCache.set(race.id, { at: now, data });
+  return data;
+}
+
+/** Zeitraum, in dem eine Wettfahrt als Rahmen fuer den Geist gilt: 15 min vor dem Start bis Zielschluss. */
+function raceSpan(race) {
+  const end = raceEnd(race) ?? (race.startTs == null ? null : race.startTs + (race.cutoffMinutes || 180) * 60000);
+  return race.startTs == null || end == null ? null : { from: race.startTs - 15 * 60000, to: end };
+}
+
+function ghostTrack(trackerId, startTs, endTs) {
+  return ghostLib.ghostPath(timing.normalizeFixes(store.readHistoryCached(trackerId).filter((f) => f.ts >= startTs - 5000 && f.ts <= endTs + 5000)), startTs, endTs);
+}
+
+/**
+ * Geist fuer ein verfolgtes Boot zur Zeit at (ms; live: jetzt). Rahmen: raceId oder cupId, sonst automatisch der Cup des Events (Zeitraum
+ * enthaelt at) bzw. die Wettfahrt des Boots, die zu dieser Zeit laeuft. have: Kennung des Geists, den der Browser schon hat (dann ohne Spur).
+ * Rueckgabe: { kind, name, at, trigger, ghost, reason } - trigger = laufende Runde/Fahrt des Boots (null: wartet auf Linie oder im Ziel),
+ * ghost = schnellste Runde/Fahrt mit Spur (t = ms seit ihrem eigenen Start-Durchgang).
+ */
+function ghostFor({ trackerId, raceId = null, cupId = null, at = null, have = null, now = Date.now() } = {}) {
+  if (!trackerId || !store.getTracker(trackerId)) throw httpError(404, 'Tracker unbekannt');
+  const t = Number.isFinite(at) ? Math.min(at, now) : now;
+  const boat = state.boats[trackerId] || null;
+  let cup = cupId ? getCup(cupId) : null;
+  let race = raceId ? getRace(raceId) : null;
+  if (!cup && !race) {
+    cup = (state.cups || []).find((c) => !c.archive && boat && c.eventId && c.eventId === boat.eventId && (() => { const w = cupWindow(c); return t >= w.from && t <= w.to; })()) || null;
+    if (!cup) {
+      race = state.races.filter((r) => !r.archive && boat && boatInRace(r, boat)).filter((r) => { const s = raceSpan(r); return s && t >= s.from && t <= s.to; })
+        .sort((a, b) => b.startTs - a.startTs)[0] || null;
+    }
+  }
+  const out = (kind, name, extra) => ({ kind, name, at: t, trigger: null, ghost: null, reason: null, ...extra });
+  const withPath = (g) => {
+    const key = `${g.trackerId}-${Math.round(g.startTs)}`;
+    const tr = store.getTracker(g.trackerId);
+    const reg = state.boats[g.trackerId] || {};
+    return { key, trackerId: g.trackerId, name: tr ? tr.name : '', sailNo: reg.sailNo || '', color: tr ? tr.color : '#888', startTs: g.startTs, endTs: g.endTs, sec: g.sec,
+      self: g.trackerId === trackerId, lap: g.lap || null, nr: g.nr || null, direction: g.direction || null, path: have === key ? null : ghostTrack(g.trackerId, g.startTs, g.endTs) };
+  };
+
+  if (cup) {
+    if (cup.archive) return out('cup', cup.name, { reason: 'Cup archiviert - Spuren gelöscht' });
+    const w = cupWindow(cup);
+    const pl = timing.prepareLine(cup.line);
+    if (!pl) return out('cup', cup.name, { reason: 'Cup hat keine gültige Start-Linie' });
+    const from = Math.max(w.from, t - GHOST_CUP_LOOKBACK_MS);
+    const fixes = store.readHistoryCached(trackerId).filter((f) => f.ts >= from - 60000 && f.ts <= t);
+    const found = cupLib.findRuns({ pl, finishPl: cupFinishPl(cup), fixes, marks: (cup.course && cup.course.marks) || [], from, to: Math.min(t, w.to), now: t,
+      options: { minRunSeconds: cup.minRunSeconds, radiusM: (cup.course && cup.course.radiusM) || DEFAULT_RADIUS_M } });
+    const trigger = ghostLib.cupTrigger([...found.runs, ...(found.open ? [found.open] : [])], t);
+    if (!trigger) return out('cup', cup.name, { reason: 'Geist startet, sobald das Boot die Start-Linie überquert' });
+    const res = computeCupResults(cup, now);
+    const best = ghostLib.cupBest(res.entries, { direction: trigger.direction, exclude: { trackerId, startTs: trigger.startTs } });
+    if (!best) return out('cup', cup.name, { trigger, reason: 'Noch keine gültige Fahrt im Cup' });
+    return out('cup', cup.name, { trigger, ghost: withPath(best) });
+  }
+  if (race) {
+    if (race.archive) return out('race', race.name, { reason: 'Wettfahrt archiviert - Spuren gelöscht' });
+    if (race.startTs == null) return out('race', race.name, { reason: 'Wettfahrt noch nicht gestartet' });
+    const res = ghostRaceResults(race, now);
+    const entry = res.entries.find((e) => e.trackerId === trackerId);
+    if (!entry) return out('race', race.name, { reason: 'Boot fährt in dieser Wettfahrt nicht mit' });
+    const trigger = ghostLib.raceTrigger(entry, t, race.laps);
+    if (!trigger) {
+      return out('race', race.name, { reason: entry.startCrossingTs == null || t < entry.startCrossingTs ? 'Geist startet, sobald das Boot über die Linie fährt' : 'Im Ziel' });
+    }
+    // Schnellste Runde: live nur bereits gesegelte Runden, in der Wiedergabe alle der Wettfahrt (ohne die Runde, die das Boot gerade selbst faehrt)
+    const segs = ghostLib.raceSegments(res.entries, { minLapSeconds: race.minLapSeconds || 0 }).filter((s) => s.endTs <= now);
+    const best = ghostLib.fastest(segs, { trackerId, startTs: trigger.startTs });
+    if (!best) return out('race', race.name, { trigger, reason: 'Noch keine Runde gesegelt' });
+    return out('race', race.name, { trigger, ghost: withPath(best) });
+  }
+  return out(null, null, { reason: 'Keine laufende Wettfahrt und kein Cup für dieses Boot' });
+}
+
 /** Zeitpunkt in Schweizer Zeit (Europe/Zurich, Sommer-/Winterzeit automatisch): { day: '16.12.2026', time: '14:03:27' }. */
 function swissTime(ts) {
   if (ts == null) return { day: '', time: '' };
@@ -2081,5 +2170,5 @@ module.exports = {
   addClass, importClasses, setClassYardstick, deleteClass, mergeClasses, registerBoat, unregisterBoat, setLine,
   getRace, tickAuto, createRace, updateRace, deleteRace, startRace, clearStart, setOverride, setOfficial,
   computeResults, toCsv,
-  getCup, createCup, updateCup, deleteCup, strikeCupRun, setCupOverride, setCupOfficial, computeCupResults, cupCsv, cupWindow, swissTime, cupView
+  getCup, createCup, updateCup, deleteCup, strikeCupRun, setCupOverride, setCupOfficial, computeCupResults, cupCsv, cupWindow, swissTime, cupView, ghostFor
 };
