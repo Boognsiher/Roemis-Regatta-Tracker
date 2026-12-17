@@ -720,6 +720,14 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
   res.json([{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: 'ch.regattazeit.tracker', sha256_cert_fingerprints: APP_CERTS } }]);
 });
 
+// iPhone-App (Universal Links): bestaetigt iOS, dass die Tracker-App Links auf /t/... und /anmelden... oeffnen darf.
+// APPLE_TEAM_ID = Team-ID des Apple-Entwicklerkontos (10 Zeichen, kein Geheimnis; steht in jeder App). Ohne sie: 404, Links oeffnen im Browser.
+const APPLE_APP_IDS = (process.env.APPLE_TEAM_ID || '').split(',').map((s) => s.trim()).filter((s) => /^[A-Z0-9]{10}$/.test(s)).map((t) => `${t}.ch.regattazeit.tracker`);
+app.get(['/.well-known/apple-app-site-association', '/apple-app-site-association'], (req, res) => {
+  if (!APPLE_APP_IDS.length) return res.status(404).json({ error: 'iPhone-App nicht eingerichtet' });
+  res.type('application/json').send(JSON.stringify({ applinks: { details: [{ appIDs: APPLE_APP_IDS, components: [{ '/': '/t/*' }, { '/': '/anmelden*' }] }] } }));
+});
+
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 
 

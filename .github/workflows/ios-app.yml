@@ -1,0 +1,153 @@
+# iPhone-Tracker-App (ios-app/) ohne eigenen Mac bauen.
+# - Bei jedem Push/PR mit Aenderungen in ios-app/: Kern-Tests + Build fuer Simulator und Geraet (unsigniert).
+# - Von Hand ("Run workflow", Haken "TestFlight"): signiertes Archiv bauen und zu App Store Connect / TestFlight hochladen.
+#   Braucht die Repository-Secrets ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 und APPLE_TEAM_ID (siehe ios-app/README.md).
+#   Signiert wird automatisch ueber den App-Store-Connect-API-Schluessel (Zertifikat und Profil verwaltet Apple), kein .p12 noetig.
+name: iPhone-App
+
+on:
+  push:
+    paths: ['ios-app/**', '.github/workflows/ios-app.yml']
+  pull_request:
+    paths: ['ios-app/**', '.github/workflows/ios-app.yml']
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: 'Signieren und zu TestFlight hochladen (braucht die Apple-Secrets)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: ios-app-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Kern-Tests und Build (unsigniert)
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ios-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode-Version
+        run: xcodebuild -version && swift --version
+
+      - name: Kern-Tests (TrackerCore)
+        run: swift test --package-path TrackerCore
+
+      - name: Xcode-Projekt erzeugen (XcodeGen)
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build fuer den Simulator
+        run: |
+          xcodebuild -project RegattaTracker.xcodeproj -scheme RegattaTracker -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build > sim-build.log 2>&1 \
+            || { grep -E 'error:' sim-build.log | sort -u | head -60; tail -40 sim-build.log; exit 1; }
+          grep -E 'warning:' sim-build.log | grep -v '/SourcePackages/' | sort -u | head -40 || true
+          tail -2 sim-build.log
+
+      - name: Build fuer das Geraet (Release, unsigniert)
+        run: |
+          xcodebuild -project RegattaTracker.xcodeproj -scheme RegattaTracker -configuration Release \
+            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build > device-build.log 2>&1 \
+            || { grep -E 'error:' device-build.log | sort -u | head -60; tail -40 device-build.log; exit 1; }
+          tail -2 device-build.log
+
+      - name: Build-Protokolle aufheben
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-logs
+          path: ios-app/*.log
+          if-no-files-found: ignore
+
+  testflight:
+    name: Signieren und zu TestFlight hochladen
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.testflight
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ios-app
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Secrets pruefen
+        run: |
+          missing=0
+          for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID; do
+            if [ -z "${!v}" ]; then echo "::error::Repository-Secret $v fehlt (Settings > Secrets and variables > Actions)"; missing=1; fi
+          done
+          exit $missing
+
+      - name: API-Schluessel ablegen (nur fuer diesen Lauf)
+        run: |
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey.p8"
+          chmod 600 "$RUNNER_TEMP/asc/AuthKey.p8"
+
+      - name: Xcode-Projekt erzeugen (XcodeGen)
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Archiv bauen und signieren
+        run: |
+          xcodebuild -project RegattaTracker.xcodeproj -scheme RegattaTracker -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/RegattaTracker.xcarchive" archive \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey.p8" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            > archive.log 2>&1 || { grep -E 'error:' archive.log | sort -u | head -60; tail -60 archive.log; exit 1; }
+          tail -3 archive.log
+
+      - name: Zu App Store Connect hochladen (erscheint danach in TestFlight)
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/RegattaTracker.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey.p8" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            > export.log 2>&1 || { grep -E 'error' export.log | sort -u | head -60; tail -60 export.log; exit 1; }
+          tail -5 export.log
+          echo "Hochgeladen: Version $(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleShortVersionString' "$RUNNER_TEMP/RegattaTracker.xcarchive/Info.plist") (Build $BUILD_NUMBER). Nach der Verarbeitung durch Apple (meist 5-30 Min.) in TestFlight sichtbar."
+
+      - name: API-Schluessel loeschen
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"
+
+      - name: Protokolle aufheben
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-testflight-logs
+          path: ios-app/*.log
+          if-no-files-found: ignore
