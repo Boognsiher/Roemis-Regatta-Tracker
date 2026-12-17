@@ -20,12 +20,14 @@
   let cups = [];
   let cupData = null;
   const RACE_HEAD = $('table').tHead.innerHTML;
-  const CUP_HEAD = '<tr><th>Rang</th><th>Boot</th><th>Klasse</th><th>Beste Zeit</th><th>Berechnet</th><th>Fahrten</th><th>Jetzt</th></tr>';
+  const CUP_HEAD = '<tr><th class="rk">Rang</th><th class="bt">Boot</th><th class="col-cls">Klasse</th><th>Beste Zeit</th><th>Berechnet</th><th>Fahrten</th><th>Jetzt</th></tr>';
   const fmtClockCH = (ts) => new Date(ts).toLocaleTimeString('de-CH', { timeZone: 'Europe/Zurich', hour12: false, hour: '2-digit', minute: '2-digit' });
   const fmtDayCH = (ts) => new Date(ts).toLocaleDateString('de-CH', { timeZone: 'Europe/Zurich', day: '2-digit', month: '2-digit', year: 'numeric' });
   const cupRunning = (c) => { const d = new Date().toISOString().slice(0, 10); return !c.official && c.fromDate <= d && d <= c.toDate; };
   // Bootsbezeichnung ohne doppelte Segelnummer (selbst angemeldete Tracker heissen schon "SUI 7 Anna")
   const boatLabel = (e) => { const n = String(e.name || ''), s = String(e.sailNo || ''); return !s ? n : n.startsWith(s) ? n : `${s} ${n}`.trim(); };
+  // Klasse unter dem Bootsnamen: nur auf dem Handy sichtbar, dort ist die Spalte Klasse ausgeblendet (style.css .col-cls / .cls-sub)
+  const clsSub = (e, missing = '') => `<div class="hint cls-sub">${esc(e.className)} (${e.yardstick != null ? e.yardstick : `<span class="warn-text">Zahl fehlt${missing}</span>`})</div>`;
   let currentId = null;
   let events = [];
   // Tempo in km/h, wenn das Event Auto, Velo oder zu Fuss als Kartensymbol hat (sonst Knoten)
@@ -64,9 +66,9 @@
     const rows = d.entries.map((e) => {
       const open = e.open ? `<b>unterwegs</b> seit ${fmtClockCH(e.open.startTs)}<div class="hint">${e.open.marksDone} von ${e.open.of} Bojen${e.open.direction ? ` · ${DIR[e.open.direction] || ''}` : ''}</div>` : '';
       return `<tr>
-        <td class="num"><b>${e.rank ?? (e.status !== 'OK' && e.status !== 'NORUN' ? esc(e.status) : '–')}</b></td>
-        <td><span class="boat-dot" style="display:inline-block;width:10px;height:10px;background:${esc(e.color || '#888')};margin-right:6px"></span>${esc(boatLabel(e))}<div class="hint">${esc(e.helm)}</div></td>
-        <td>${esc(e.className)} (${e.yardstick != null ? e.yardstick : '<span class="warn-text">Zahl fehlt</span>'})</td>
+        <td class="num rk"><b>${e.rank ?? (e.status !== 'OK' && e.status !== 'NORUN' ? esc(e.status) : '–')}</b></td>
+        <td class="bt"><span class="boat-dot" style="display:inline-block;width:10px;height:10px;background:${esc(e.color || '#888')};margin-right:6px"></span>${esc(boatLabel(e))}<div class="hint">${esc(e.helm)}</div>${clsSub(e)}</td>
+        <td class="col-cls">${esc(e.className)} (${e.yardstick != null ? e.yardstick : '<span class="warn-text">Zahl fehlt</span>'})</td>
         <td class="num">${fmtDur(e.elapsedSec)}${e.bestStartTs ? `<div class="hint">${e.bestNr ? `Fahrt ${e.bestNr} · ` : ''}${esc(fmtDayCH(e.bestStartTs))}</div>` : ''}</td>
         <td class="num"><b>${fmtDur(e.correctedSec)}</b></td>
         <td class="num">${e.attemptCount ?? e.runCount}${e.validCount != null && e.validCount !== e.attemptCount ? `<div class="hint">${e.validCount} gültig</div>` : ''}</td>
@@ -99,11 +101,11 @@
       const status = e.status === 'PRESTART' ? 'Vorstart' : e.status === 'NODATA' ? 'keine Daten' : '';
       const old = e.lastFixAgeSec != null && e.lastFixAgeSec > 30 && e.status !== 'FIN' ? `<div class="warn-text">Daten ${Math.round(e.lastFixAgeSec)} s alt</div>` : '';
       return `<tr>
-        <td class="num"><b>${e.rank ?? '–'}</b></td>
-        <td><span class="boat-dot" style="display:inline-block;width:10px;height:10px;background:${esc(e.color || '#888')};margin-right:6px"></span>${esc(boatLabel(e))}
-          <div class="hint">${esc(e.helm)} ${status ? `· ${status}` : ''}</div>${old}</td>
-        <td>${esc(e.className)} (${e.yardstick != null ? e.yardstick : '<span class="warn-text">Zahl fehlt - keine Wertung</span>'})</td>
-        <td style="min-width:140px"><div class="bar"><div style="width:${Math.round(e.progressPct)}%"></div></div>
+        <td class="num rk"><b>${e.rank ?? '–'}</b></td>
+        <td class="bt"><span class="boat-dot" style="display:inline-block;width:10px;height:10px;background:${esc(e.color || '#888')};margin-right:6px"></span>${esc(boatLabel(e))}
+          <div class="hint">${esc(e.helm)} ${status ? `· ${status}` : ''}</div>${clsSub(e, ' - keine Wertung')}${old}</td>
+        <td class="col-cls">${esc(e.className)} (${e.yardstick != null ? e.yardstick : '<span class="warn-text">Zahl fehlt - keine Wertung</span>'})</td>
+        <td class="prog"><div class="bar"><div style="width:${Math.round(e.progressPct)}%"></div></div>
           <div class="hint">${lap} · ${Math.round(e.progressPct)} %</div></td>
         <td class="num">${time}</td>
         <td class="num">${e.gapCorrectedSec == null ? '–' : fmtGap(e.gapCorrectedSec)}</td>
