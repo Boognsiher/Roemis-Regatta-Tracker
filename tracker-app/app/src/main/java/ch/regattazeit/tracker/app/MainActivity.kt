@@ -640,22 +640,24 @@ class MainActivity : Activity() {
         render()
     }
 
-    /** Liste "Meine Events": ein Knopf je weiterem gespeicherten Event (das aktive steht oben als "Boot: ..."). */
+    /** Liste "Meine Events": ein Knopf je gespeichertem Event, das aktive deutlich markiert und nicht antippbar (echte Auswahl statt Einzelknopf). */
     private fun renderSavedEvents(visible: Boolean) {
         val active = Prefs.link(this)
-        val others = Prefs.savedEvents(this).filter { active == null || !SavedEvent.same(it.link, active) }
-        savedEventsGroup.visibility = if (visible && others.isNotEmpty()) View.VISIBLE else View.GONE
-        val sig = others.joinToString("\n") { it.link.trackerId + "|" + it.label }
+        val all = Prefs.savedEvents(this)
+        savedEventsGroup.visibility = if (visible && all.size > 1) View.VISIBLE else View.GONE
+        val sig = (active?.trackerId ?: "") + "||" + all.joinToString("\n") { it.link.trackerId + "|" + it.label }
         if (sig == savedEventsShown) return
         savedEventsShown = sig
         savedEventsList.removeAllViews()
-        for (e in others) {
+        for (e in all) {
+            val isActive = active != null && SavedEvent.same(e.link, active)
             val b = Button(this)
-            b.text = e.label
+            b.text = if (isActive) "✓ ${e.label} (aktiv)" else e.label
             b.isAllCaps = false
             b.textSize = 14f
             b.minHeight = (48 * resources.displayMetrics.density).toInt()
-            b.setOnClickListener { askSwitchTo(e) }
+            b.isEnabled = !isActive
+            if (!isActive) b.setOnClickListener { askSwitchTo(e) }
             savedEventsList.addView(b, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
     }
