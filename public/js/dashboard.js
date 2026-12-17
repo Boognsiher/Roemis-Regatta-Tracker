@@ -30,9 +30,11 @@
     return `vor ${Math.round(s / 3600)}h`;
   }
 
-  function fmtSpeed(mps) {
+  /** Tempo: Knoten fuer Schiffe, km/h fuer Auto, Velo und zu Fuss (Kartensymbol des Events). */
+  const kmh = (kind) => !!kind && kind !== 'boat';
+  function fmtSpeed(mps, kind) {
     if (mps == null) return '–';
-    return `${(mps * 1.94384).toFixed(1)} kn`;
+    return kmh(kind) ? `${(mps * 3.6).toFixed(1)} km/h` : `${(mps * 1.94384).toFixed(1)} kn`;
   }
 
   /** Farbe fuer die helle Karte: zu helle/blasse Tracker-Farben (Gelbgruen, Rosa, Hellblau ...) werden abgedunkelt und gesaettigt, der Farbton bleibt. */
@@ -391,7 +393,7 @@
           <div class="boat-name">${escapeHtml(t.name)}</div>
           <div class="boat-meta">
             ${t.noFix ? `online, kein GPS-Fix${gpsStateText(t.status)}${t.status && t.status.battery != null ? ` · Akku ${Math.round(t.status.battery * 100)}%` : ''}${t.latest ? ` · letzte Position ${fmtAge(t.latest.ts)}` : ''}`
-              : t.latest ? `${fmtAge(t.latest.ts)} · ${fmtSpeed(t.latest.speed)}${t.online ? '' : ' · offline'}` : (t.online ? 'online, noch keine Position' : 'offline')}
+              : t.latest ? `${fmtAge(t.latest.ts)} · ${fmtSpeed(t.latest.speed, trackerIconKind(t.id))}${t.online ? '' : ' · offline'}` : (t.online ? 'online, noch keine Position' : 'offline')}
           </div>
         </div>
       </div>
@@ -550,7 +552,8 @@
   let lastLive = null;          // zuletzt geladene Live-Rangliste (fuer Neuzeichnen beim Klick)
   let selectedRankId = null;    // Boot, dessen Details gezeigt werden
   const fmtDist = (m) => (m == null ? '–' : m >= 1000 ? `${(m / 1000).toFixed(2).replace('.', ',')} km` : `${Math.round(m)} m`);
-  const fmtKn = (v) => (v == null ? '–' : `${v.toFixed(1).replace('.', ',')} kn`);
+  const fmtKn = (v, kind) => (v == null ? '–' : kmh(kind) ? `${(v * 1.852).toFixed(1).replace('.', ',')} km/h` : `${v.toFixed(1).replace('.', ',')} kn`);
+  const rankIconKind = (trackerId) => (raceMode ? raceIconKind() : trackerIconKind(trackerId));
   const fmtGapSec = (s) => `${Math.floor(Math.abs(s) / 60)}:${String(Math.round(Math.abs(s)) % 60).padStart(2, '0')}`;
 
   // ---- Datenqualitaet je Boot (server/quality.js) in den Boots-Details ----
@@ -586,11 +589,11 @@
       row('Gesegelt', fmtRankTime(e.elapsedSec));
       row('Berechnet (Yardstick)', fmtRankTime(e.correctedSec));
     } else {
-      row('Geschwindigkeit', fmtKn(e.speedKn));
+      row('Geschwindigkeit', fmtKn(e.speedKn, rankIconKind(e.trackerId)));
       row('Kurs', e.headingDeg != null ? `${e.headingDeg}°` : '–');
       if (e.nextMark) {
         row(`Naechste: ${escHtml(e.nextMark.label)}`, `${fmtDist(e.nextMark.distM)} · Peilung ${e.nextMark.bearingDeg}°`);
-        row('VMG zur Marke', e.vmgKn != null ? `${fmtKn(e.vmgKn)}${e.vmgKn < 0 ? ' (faehrt weg)' : ''}` : '–');
+        row('VMG zur Marke', e.vmgKn != null ? `${fmtKn(e.vmgKn, rankIconKind(e.trackerId))}${e.vmgKn < 0 ? ' (faehrt weg)' : ''}` : '–');
       }
       row('Fortschritt', `${Math.round(e.progressPct || 0)} % · Runde ${e.lapNow}`);
       if (e.elapsedSec != null) row('Zeit seit Start', fmtRankTime(e.elapsedSec));
@@ -928,7 +931,7 @@
     boatListEl.innerHTML = head + raceMode.items.map((it) => {
       const sp = speedAtKn(it.pts, raceMode.t);
       const p = posAt(it.pts, raceMode.t);
-      return `<div class="boat-card" data-id="${escHtml(it.b.trackerId)}"><div class="boat-dot" style="background:${vis(it.b.color)}"></div><div class="boat-info"><div class="boat-name">${escHtml([it.b.sailNo, it.b.name].filter(Boolean).join(' '))}</div><div class="boat-meta">${escHtml(it.b.className || '')}${p ? ` · ${sp != null ? sp.toFixed(1).replace('.', ',') + ' kn' : '–'}` : ' · noch nicht gestartet'}</div></div></div>`;
+      return `<div class="boat-card" data-id="${escHtml(it.b.trackerId)}"><div class="boat-dot" style="background:${vis(it.b.color)}"></div><div class="boat-info"><div class="boat-name">${escHtml([it.b.sailNo, it.b.name].filter(Boolean).join(' '))}</div><div class="boat-meta">${escHtml(it.b.className || '')}${p ? ` · ${fmtKn(sp, raceIconKind())}` : ' · noch nicht gestartet'}</div></div></div>`;
     }).join('') || '<p class="empty-state">Keine Boote mit Spuren in dieser Wettfahrt.</p>';
     boatListEl.querySelectorAll('.boat-card').forEach((el) => {
       el.addEventListener('click', () => {
@@ -952,7 +955,7 @@
   }
   function awardValue(a) {
     if (a.unit === 's') return fmtRankTime(a.value);
-    if (a.unit === 'kn') return fmtKn(a.value);
+    if (a.unit === 'kn') return fmtKn(a.value, raceIconKind());
     if (a.unit === 'm') return fmtDist(a.value);
     return String(a.value);
   }
