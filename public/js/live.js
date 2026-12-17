@@ -27,6 +27,9 @@
   // Bootsbezeichnung ohne doppelte Segelnummer (selbst angemeldete Tracker heissen schon "SUI 7 Anna")
   const boatLabel = (e) => { const n = String(e.name || ''), s = String(e.sailNo || ''); return !s ? n : n.startsWith(s) ? n : `${s} ${n}`.trim(); };
   let currentId = null;
+  let events = [];
+  // Tempo in km/h, wenn das Event Auto, Velo oder zu Fuss als Kartensymbol hat (sonst Knoten)
+  const raceKmh = () => { const r = races.find((x) => x.id === currentId); const ev = r && events.find((e) => e.id === r.eventId); return !!(ev && ev.icon && ev.icon !== 'boat'); };
   let ranking = null;
 
   async function getJson(url) {
@@ -89,6 +92,7 @@
         : `Bojen: ${found} von ${r.marks.length} aus den Aufzeichnungen erkannt${found < r.marks.length ? ' (sonst gezeichnete Position)' : ''}${lenTxt}`;
     }
     if (hcTxt) $('notice').append(document.createTextNode(`${$('notice').textContent ? '' : 'Wertung'}${hcTxt}`));
+    const kmh = raceKmh();
     const rows = r.entries.map((e) => {
       const lap = e.status === 'FIN' ? 'Ziel' : `Runde ${e.lapNow || Math.min(e.lapsDone + 1, r.race.laps)}/${r.race.laps}${e.lapUncertain ? ' ⚠' : ''}`;
       const time = e.status === 'FIN' ? `<b>${fmtDur(e.correctedSec)}</b>` : (e.projectedCorrectedSec != null ? `&asymp; ${fmtDur(e.projectedCorrectedSec)}` : '–');
@@ -104,7 +108,7 @@
         <td class="num">${time}</td>
         <td class="num">${e.gapCorrectedSec == null ? '–' : fmtGap(e.gapCorrectedSec)}</td>
         <td class="num">${e.gapM == null ? '–' : (e.gapM < 1 ? 'vorne' : `${Math.round(e.gapM)} m`)}</td>
-        <td class="num">${e.speedKn == null ? '–' : `${e.speedKn.toFixed(1)} kn`}</td></tr>`;
+        <td class="num">${e.speedKn == null ? '–' : kmh ? `${(e.speedKn * 1.852).toFixed(1)} km/h` : `${e.speedKn.toFixed(1)} kn`}</td></tr>`;
     });
     $('rows').innerHTML = rows.join('') || '<tr><td colspan="8" class="hint">Keine registrierten Boote.</td></tr>';
     tick();
@@ -144,6 +148,7 @@
     const reg = await getJson('/api/regatta');
     EventPick.setReg(reg);
     EventPick.mount($('event-select'), () => { ranking = null; init().catch(() => {}); }, $('event-wrap'));
+    events = reg.events || [];
     races = reg.races.filter((r) => r.startTs != null && EventPick.raceVisible(r));
     cups = (reg.cups || []).filter((c) => EventPick.raceVisible(c));
     $('race-select').innerHTML = cups.map((c) => `<option value="cup:${esc(c.id)}">Cup ${esc(c.name)}</option>`).join('')
