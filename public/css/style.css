@@ -461,6 +461,20 @@ body.wz-open .card.sect { display: none !important; }
 .follow-ctl.on .follow-ico, .follow-ctl.on select { color: #fff; font-weight: 600; }
 .follow-ctl.on select option { color: var(--text); font-weight: 400; }
 .follow-ctl.on .follow-stop { display: block; }
+.follow-ctl { flex-wrap: wrap; }
+.follow-ctl .follow-ghost { background: none; border: none; border-left: 1px solid rgba(255, 255, 255, 0.5); padding: 0.1rem 0.45rem; font-size: 0.8rem; cursor: pointer; color: inherit; opacity: 0.8; white-space: nowrap; }
+.follow-ctl .follow-ghost[hidden] { display: none; }
+.follow-ctl .follow-ghost.on { opacity: 1; font-weight: 700; background: rgba(255, 255, 255, 0.28); border-radius: 3px; }
+@media (max-width: 760px), (pointer: coarse) and (orientation: portrait) {
+  .follow-ctl { max-width: calc(38vw - 18px); }
+  .follow-ctl .follow-ghost { flex-basis: 100%; border-left: none; border-top: 1px solid rgba(255, 255, 255, 0.5); text-align: left; padding: 0.2rem 0.3rem; }
+}
+#ghost-info { position: absolute; left: 50%; transform: translateX(-50%); bottom: 24px; z-index: 1000; max-width: calc(100% - 20px); width: max-content; background: rgba(38, 50, 56, 0.88); color: #fff; border-radius: 14px; padding: 0.3rem 0.75rem; font-size: 0.82rem; line-height: 1.3; text-align: center; pointer-events: none; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); }
+#ghost-info[hidden] { display: none; }
+#ghost-info.with-tl { bottom: 78px; }
+#ghost-info.ahead { background: rgba(27, 110, 60, 0.92); }
+#ghost-info.behind { background: rgba(150, 40, 40, 0.9); }
+.ghost-label { opacity: 0.7; font-style: italic; }
 .boat-card.following { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
 #rank-overlay .rank-follow { margin-top: 0.35rem; width: 100%; padding: 0.25rem 0.4rem; font-size: 0.8rem; }
 @media (max-width: 760px), (pointer: coarse) and (orientation: portrait) { .follow-ctl { padding-left: 3px; } .follow-ctl .follow-ico { display: none; } .follow-ctl select { max-width: 6.4rem; font-size: 0.78rem; } .follow-ctl.on select { max-width: 5.4rem; } }

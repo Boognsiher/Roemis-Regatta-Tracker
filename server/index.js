@@ -340,6 +340,12 @@ app.get('/api/races/:id/results.csv', requireViewer, (req, res) => {
 // Cup: Rangliste (Bestzeit je Boot, zwei Wertungen) und CSV
 app.get('/api/cups/:id/results', requireViewer, (req, res) => res.json(regatta.computeCupResults(regatta.getCup(req.params.id))));
 app.get('/api/cups/:id/view', requireViewer, (req, res) => res.json(regatta.cupView(req.params.id, String(req.query.runs || '').split(','), { max: Math.min(6000, Math.max(200, parseInt(req.query.max, 10) || 3000)) })));
+// Geist (Ghost-Modus der Karte): schnellste Runde bzw. Cup-Bestzeit fuer ein verfolgtes Boot; ?at=<ms> fuer die Wiedergabe, ?have=<Kennung> ohne Spur
+app.get('/api/trackers/:id/ghost', requireViewer, (req, res) => {
+  const q = req.query;
+  res.json(regatta.ghostFor({ trackerId: req.params.id, raceId: q.race ? String(q.race) : null, cupId: q.cup ? String(q.cup) : null,
+    at: q.at !== undefined ? Number(q.at) : null, have: q.have ? String(q.have) : null }));
+});
 app.get('/api/cups/:id/results.csv', requireViewer, (req, res) => {
   const cup = regatta.getCup(req.params.id);
   res.set('Content-Type', 'text/csv; charset=utf-8');
