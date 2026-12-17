@@ -19,7 +19,7 @@ Grenze von iOS: Wischt man die App in der App-Übersicht weg, beendet iOS die Or
 - `project.yml` – XcodeGen-Beschreibung; das `.xcodeproj` wird erzeugt (`brew install xcodegen && xcodegen generate`).
 
 ## Bauen ohne Mac (GitHub Actions)
-Workflow `.github/workflows/ios-app.yml` (Runner macOS 26 mit Xcode 26):
+Workflow `.github/workflows/ios-app.yml` (Runner macOS 15, Xcode 26):
 - **Automatisch** bei jedem Push mit Änderungen in `ios-app/`: Kern-Tests, Build für Simulator und Gerät (unsigniert).
 - **TestFlight von Hand:** GitHub › Actions › „iPhone-App“ › „Run workflow“ › Haken „TestFlight“. Baut ein signiertes Archiv und lädt es hoch. Die Build-Nummer ist die Laufnummer des Workflows. Geht erst, wenn der Workflow im Haupt-Branch liegt.
 
