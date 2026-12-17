@@ -18,15 +18,15 @@
       <div id="state" class="hint"></div>
     </div>
     <div id="notice" class="hint"></div>
-    <div class="card" style="overflow-x:auto">
-      <table class="results" id="table">
+    <div class="card tbl-card"><div class="tbl-scroll">
+      <table class="results sticky" id="table">
         <thead><tr>
-          <th>Rang</th><th>Boot</th><th>Klasse</th><th>Fortschritt</th><th>Berechnete Zeit</th>
+          <th class="rk">Rang</th><th class="bt">Boot</th><th class="col-cls">Klasse</th><th>Fortschritt</th><th>Berechnete Zeit</th>
           <th>R&uuml;ckstand (korr.)</th><th>Abstand zum vordersten</th><th>Speed</th>
         </tr></thead>
         <tbody id="rows"><tr><td colspan="8" class="hint">Lade ...</td></tr></tbody>
       </table>
-    </div>
+    </div></div>
     <p class="hint">Die Rangliste ist eine <b>Sch&auml;tzung w&auml;hrend der Fahrt</b>: berechnete Zeit = (verstrichene Zeit &times;
       Gesamtstrecke / bisheriger Fortschritt) &times; Faktor / Yardstick (Wertungssystem der Wettfahrt, steht oben). Fortschritt wird entlang des Kurses (Start/Ziel-Linie &rarr; Bojen &rarr;
       Linie) aus den GPS-Positionen gemessen. Der R&uuml;ckstand bezieht sich auf das Boot mit der besten berechneten Zeit, der Abstand auf

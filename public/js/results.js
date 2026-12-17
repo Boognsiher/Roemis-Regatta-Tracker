@@ -12,6 +12,9 @@
 
   // Bootsbezeichnung ohne doppelte Segelnummer (selbst angemeldete Tracker heissen schon "SUI 7 Anna")
   const boatLabel = (e) => { const n = String(e.name || ''), s = String(e.sailNo || ''); return !s ? n : n.startsWith(s) ? n : `${s} ${n}`.trim(); };
+  // Klasse: eigene Spalte (PC) bzw. unter dem Bootsnamen (Handy, dort ist die Spalte ausgeblendet: style.css .col-cls / .cls-sub)
+  const clsTxt = (e) => `${esc(e.className)} (${e.yardstick != null ? e.yardstick : 'Zahl fehlt'})`;
+  const clsSub = (e) => `<div class="hint cls-sub">${clsTxt(e)}</div>`;
 
   // Cup: zum Vergleich angekreuzte Fahrten je Cup (bleibt beim Neuladen der Seite alle 15 s erhalten)
   const picked = {};
@@ -61,7 +64,7 @@
         const rows = boats.map((e) => e.attempts.map((a, i) => {
           const key = `${e.trackerId}-${Math.round(a.startTs / 1000)}`;
           return `<tr class="${a.state === 'gueltig' ? '' : 'hint'}">
-            ${i === 0 ? `<td rowspan="${e.attempts.length}">${esc(boatLabel(e))}<div class="hint">${esc(e.helm)}</div></td>` : ''}
+            ${i === 0 ? `<td rowspan="${e.attempts.length}" class="bt-runs">${esc(boatLabel(e))}<div class="hint">${esc(e.helm)}</div></td>` : ''}
             <td style="white-space:nowrap">${c.archived ? '' : `<input type="checkbox" class="cup-pick" data-cup="${esc(c.id)}" data-key="${esc(key)}" ${set.has(key) ? 'checked' : ''} title="zum Vergleich ankreuzen" />
               <a href="${esc(mapUrl(c.id, [key]))}" title="Diese Fahrt auf der Karte abspielen" style="color:var(--accent);text-decoration:none">▶</a>`}</td>
             <td class="num">${a.nr}</td>
@@ -75,20 +78,20 @@
         }).join('')).join('');
         return `<div class="row" style="margin:0.8rem 0 0.3rem"><h3 style="margin:0">Alle Fahrten</h3>
             ${c.archived ? '' : `<button type="button" class="secondary cup-compare" data-cup="${esc(c.id)}"></button>`}</div>
-          <div style="overflow-x:auto"><table class="results" style="white-space:nowrap"><thead><tr><th>Boot</th><th title="▶ abspielen, ankreuzen zum Vergleichen">Karte</th><th>Nr.</th><th>Datum</th><th>Start</th><th>Ziel</th><th>Richtung</th><th>Gesegelt</th><th>Berechnet</th><th>Status</th></tr></thead>
+          <div class="tbl-scroll"><table class="results" style="white-space:nowrap"><thead><tr><th>Boot</th><th title="▶ abspielen, ankreuzen zum Vergleichen">Karte</th><th>Nr.</th><th>Datum</th><th>Start</th><th>Ziel</th><th>Richtung</th><th>Gesegelt</th><th>Berechnet</th><th>Status</th></tr></thead>
           <tbody>${rows}</tbody></table></div>`;
       };
       const table = (key, rankKey, title) => {
         const list = res.entries.filter((e) => e[rankKey] != null).sort((a, b) => a[rankKey] - b[rankKey]);
         return `<h3 style="margin:0.8rem 0 0.3rem">${title}</h3>
-          <table class="results"><thead><tr><th>Rang</th><th>Boot</th><th>Klasse</th><th>Gesegelt</th><th>Berechnet</th><th>Fahrten</th></tr></thead><tbody>
-          ${list.map((e) => `<tr><td class="num"><b>${e[rankKey]}</b></td>
-            <td>${esc(boatLabel(e))}<div class="hint">${esc(e.helm)}</div></td>
-            <td>${esc(e.className)} (${e.yardstick != null ? e.yardstick : 'Zahl fehlt'})</td>
+          <div class="tbl-scroll"><table class="results sticky"><thead><tr><th class="rk">Rang</th><th class="bt">Boot</th><th class="col-cls">Klasse</th><th>Gesegelt</th><th>Berechnet</th><th>Fahrten</th></tr></thead><tbody>
+          ${list.map((e) => `<tr><td class="num rk"><b>${e[rankKey]}</b></td>
+            <td class="bt">${esc(boatLabel(e))}<div class="hint">${esc(e.helm)}</div>${clsSub(e)}</td>
+            <td class="col-cls">${clsTxt(e)}</td>
             <td class="num">${key === 'elapsedSec' ? `<b>${fmt(e.elapsedSec)}</b>` : fmt(e.elapsedSec)}<div class="hint">${e.bestNr ? `Fahrt ${e.bestNr} · ` : ''}${esc(day(e.bestStartTs))}</div></td>
             <td class="num">${key === 'correctedSec' ? `<b>${fmt(e.correctedSec)}</b>` : fmt(e.correctedSec)}</td>
             <td class="num">${e.attemptCount ?? e.runCount}${e.validCount != null && e.validCount !== e.attemptCount ? `<div class="hint">${e.validCount} gültig</div>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="hint">Noch keine gültige Fahrt.</td></tr>'}
-          </tbody></table>`;
+          </tbody></table></div>`;
       };
       const cup = res.cup || c;
       out.push(`<div class="card"><div class="row">
@@ -110,14 +113,17 @@
           <span class="hint">Start ${new Date(r.startTs).toLocaleTimeString('de-CH', { hour12: false })} · ${r.lapMode === 'distance' ? 'Langstrecke' : `${r.laps} Runden`}</span>
           ${res.race && res.race.handicap ? `<span class="badge ${res.race.handicap.provisional ? 'warn' : ''}" title="${esc(res.race.handicap.note || '')}">${esc(res.race.handicap.label)}</span>` : ''}
           <a href="/api/races/${r.id}/results.csv" style="color:var(--accent)">CSV</a></div>
-        <table class="results"><thead><tr><th>Rang</th><th>Boot</th><th>Klasse</th><th>Gesegelt</th><th>Berechnet</th></tr></thead><tbody>
-        ${res.entries.map((e) => `<tr><td class="num"><b>${e.rank ?? e.status}</b></td>
-          <td>${esc(boatLabel(e))}${qDot(e.quality)}<div class="hint">${esc(e.helm)}</div>${e.marks ? `<div class="hint">Bojen: ${e.marks.map((m) => `${m.n}${m.ts ? (m.wrongSide ? ' ⚠' : ' ✓') : (m.closestM != null ? ` ✗<span class="hint">(${m.closestM} m)</span>` : ' ✗')}`).join(' · ')}</div>` : ''}</td>
-          <td>${esc(e.className)} (${e.yardstick != null ? e.yardstick : 'Zahl fehlt'})</td>
+        <div class="tbl-scroll"><table class="results sticky"><thead><tr><th class="rk">Rang</th><th class="bt">Boot</th><th class="col-cls">Klasse</th><th>Gesegelt</th><th>Berechnet</th></tr></thead><tbody>
+        ${res.entries.map((e) => `<tr><td class="num rk"><b>${e.rank ?? e.status}</b></td>
+          <td class="bt">${esc(boatLabel(e))}${qDot(e.quality)}<div class="hint">${esc(e.helm)}</div>${e.marks ? `<div class="hint">Bojen: ${e.marks.map((m) => `${m.n}${m.ts ? (m.wrongSide ? ' ⚠' : ' ✓') : (m.closestM != null ? ` ✗<span class="hint">(${m.closestM} m)</span>` : ' ✗')}`).join(' · ')}</div>` : ''}${clsSub(e)}</td>
+          <td class="col-cls">${clsTxt(e)}</td>
           <td class="num">${fmt(e.elapsedSec)}</td><td class="num"><b>${fmt(e.correctedSec)}</b></td></tr>`).join('')}
-        </tbody></table></div>`);
+        </tbody></table></div></div>`);
     }
+    // Neu zeichnen (alle 15 s) ohne die seitlich gewischten Tabellen (Handy) wieder an den Anfang zu setzen
+    const scrolled = [...document.querySelectorAll('#races .tbl-scroll')].map((el) => el.scrollLeft);
     document.getElementById('races').innerHTML = out.join('') || '<p class="hint">Noch keine gestartete Wettfahrt und kein Cup.</p>';
+    document.querySelectorAll('#races .tbl-scroll').forEach((el, i) => { if (scrolled[i]) el.scrollLeft = scrolled[i]; });
     Object.keys(picked).forEach(syncCompare);
     document.querySelectorAll('.cup-compare').forEach((b) => syncCompare(b.dataset.cup));
   }

@@ -166,7 +166,7 @@
       </div>
       </details>
       <details id="ev-signups"${(signupsOpen ?? true) ? ' open' : ''}><summary><b>Anmeldungen: ${boats.length} Boot${boats.length === 1 ? '' : 'e'}</b> · ${withMail.length} mit Mail · ${online} sendet gerade</summary>
-        ${boats.length ? `<div style="overflow-x:auto"><table class="results"><thead><tr><th>Segelnr.</th><th>Steuermann</th><th>Klasse</th><th>Mail</th><th>Angemeldet</th><th>Tracker</th><th></th></tr></thead><tbody>
+        ${boats.length ? `<div class="tbl-scroll"><table class="results"><thead><tr><th>Segelnr.</th><th>Steuermann</th><th>Klasse</th><th>Mail</th><th>Angemeldet</th><th>Tracker</th><th></th></tr></thead><tbody>
           ${boats.map((b) => `<tr data-t="${esc(b.trackerId)}"><td><b>${esc(b.sailNo)}</b></td><td>${esc(b.helm)}</td><td>${esc(b.className)}</td>
             <td>${b.email ? esc(b.email) : `<span class="hint">${b.selfSignup ? 'ohne Mail angemeldet' : 'von der Wettfahrtleitung eingetragen'}</span>`}</td>
             <td>${fmt(b.at)}${b.mails ? `<div class="hint">${b.mails} Mail${b.mails === 1 ? '' : 's'}, zuletzt ${fmt(b.lastMailAt)}</div>` : ''}</td>
@@ -326,11 +326,11 @@
     const rows = hits.slice(0, 200);
     $('ys-count').textContent = `${regatta.classes.length} Klassen` + (query ? `, ${hits.length} Treffer` : '') + (hits.length > rows.length ? ` - ${rows.length} angezeigt, genauer suchen` : '');
     // Tabelle: je Liste eine Spalte; Zahl direkt aendern (Enter/Verlassen speichert, leer = entfernen)
-    $('ys-list').innerHTML = `<table class="results"><thead><tr><th>Klasse</th>${lists().map((l) => `<th>${esc(listLabel(l.id))}</th>`).join('')}<th></th></tr></thead><tbody>
+    $('ys-list').innerHTML = `<div class="tbl-scroll"><table class="results"><thead><tr><th>Klasse</th>${lists().map((l) => `<th>${esc(listLabel(l.id))}</th>`).join('')}<th></th></tr></thead><tbody>
       ${rows.map((c) => `<tr data-cls="${esc(c.id)}"><td><label style="margin:0;font-weight:normal"><input type="checkbox" class="ys-pick" ${picked.has(c.id) ? 'checked' : ''} /> ${esc(c.name)}</label>${(c.aliases || []).length ? `<div class="hint">auch: ${esc(c.aliases.join(', '))}</div>` : ''}</td>
         ${lists().map((l) => `<td><input type="number" step="any" class="ys-cell" data-list="${esc(l.id)}" value="${ysOf(c, l.id) ?? ''}" placeholder="–" style="width:80px" /></td>`).join('')}
         <td><a href="#" data-del="${esc(c.id)}" title="Klasse loeschen" style="color:var(--danger);text-decoration:none">✕</a></td></tr>`).join('')}
-      </tbody></table>`;
+      </tbody></table></div>`;
     $('ys-list').querySelectorAll('.ys-pick').forEach((cb) => cb.addEventListener('change', () => {
       const id = cb.closest('tr').dataset.cls;
       if (cb.checked) picked.add(id); else picked.delete(id);
@@ -900,9 +900,9 @@
         <a href="/live.html?race=${r.id}" style="color:var(--accent)">Live-Rangliste</a></div>` : '';
     let table = '';
     if (res && res.entries.length) {
-      table = `<table class="results"><thead><tr><th>Rang</th><th>Boot</th><th>Klasse / YS</th><th>Status</th>
+      table = `<div class="tbl-scroll"><table class="results"><thead><tr><th>Rang</th><th>Boot</th><th>Klasse / YS</th><th>Status</th>
         <th>Runden</th><th>Gesegelt</th><th>Berechnet</th><th></th></tr></thead><tbody>
-        ${res.entries.map((e) => entryRows(r, e)).join('')}</tbody></table>`;
+        ${res.entries.map((e) => entryRows(r, e)).join('')}</tbody></table></div>`;
     } else if (started) {
       table = '<p class="hint">Keine registrierten Boote.</p>';
     }
@@ -1082,7 +1082,7 @@
         <div class="field"><label>Bemerkung</label><input type="text" class="cup-ov-note" value="${esc(ov.note)}" /></div>
         <button class="secondary cup-ov-save">Speichern</button></div>`;
     return `<tr><td colspan="8" style="background:var(--panel)">
-        ${runs || inc ? `<table class="results"><thead><tr><th></th><th>Start</th><th>Gesegelt</th><th>Berechnet</th><th>Hinweise</th><th></th></tr></thead><tbody>${runs}${inc}</tbody></table>` : '<p class="hint">Noch keine Fahrt erkannt.</p>'}
+        ${runs || inc ? `<div class="tbl-scroll"><table class="results"><thead><tr><th></th><th>Start</th><th>Gesegelt</th><th>Berechnet</th><th>Hinweise</th><th></th></tr></thead><tbody>${runs}${inc}</tbody></table></div>` : '<p class="hint">Noch keine Fahrt erkannt.</p>'}
         ${form}</td></tr>`;
   }
 
@@ -1113,7 +1113,7 @@
       </div>`;
     let table = '';
     if (res && res.entries.length) {
-      table = `<table class="results"><thead><tr><th>Rang YS</th><th>Rang gesegelt</th><th>Boot</th><th>Klasse / YS</th><th>Fahrten</th><th>Beste gesegelt</th><th>Beste berechnet</th><th></th></tr></thead><tbody>
+      table = `<div class="tbl-scroll"><table class="results"><thead><tr><th>Rang YS</th><th>Rang gesegelt</th><th>Boot</th><th>Klasse / YS</th><th>Fahrten</th><th>Beste gesegelt</th><th>Beste berechnet</th><th></th></tr></thead><tbody>
         ${res.entries.map((e) => `<tr>
           <td class="num"><b>${e.rank ?? (e.status === 'OK' ? '' : esc(e.status))}</b></td>
           <td class="num">${e.rankElapsed ?? ''}</td>
@@ -1125,7 +1125,7 @@
           <td class="num">${fmtDur(e.elapsedSec)}${e.bestStartTs ? `<div class="hint">${esc(fmtDay(e.bestStartTs))}</div>` : ''}</td>
           <td class="num"><b>${fmtDur(e.correctedSec)}</b></td>
           <td><a href="#" class="cup-open" data-key="${esc(`${c.id}:${e.trackerId}`)}" style="color:var(--accent)">${openCupBoats.has(`${c.id}:${e.trackerId}`) ? 'zuklappen' : 'Fahrten'}</a></td></tr>
-          ${cupRunRows(c, e)}`).join('')}</tbody></table>`;
+          ${cupRunRows(c, e)}`).join('')}</tbody></table></div>`;
     } else {
       table = '<p class="hint">Keine angemeldeten Boote.</p>';
     }
@@ -1236,9 +1236,9 @@
   async function loadHistory() {
     const h = await api('/api/admin/history/summary');
     $('history').innerHTML = h.trackers.length
-      ? `<table class="results"><thead><tr><th>Boot</th><th>LoRa-Nr</th><th>Positionen</th><th>Erste</th><th>Letzte</th></tr></thead><tbody>
+      ? `<div class="tbl-scroll"><table class="results"><thead><tr><th>Boot</th><th>LoRa-Nr</th><th>Positionen</th><th>Erste</th><th>Letzte</th></tr></thead><tbody>
           ${h.trackers.map((t) => `<tr><td>${esc(t.name)}</td><td>${t.loraId ?? ''}</td><td class="num">${t.count}</td>
-            <td class="num">${fmtDateTime(t.firstTs)}</td><td class="num">${fmtDateTime(t.lastTs)}</td></tr>`).join('')}</tbody></table>`
+            <td class="num">${fmtDateTime(t.firstTs)}</td><td class="num">${fmtDateTime(t.lastTs)}</td></tr>`).join('')}</tbody></table></div>`
       : '<p class="hint">Noch keine Tracker.</p>';
   }
   function exportLinks() {
@@ -1514,11 +1514,11 @@
     if (!impGroups.length) { list.innerHTML = ''; $('imp-run').style.display = 'none'; return; }
     const adminTrackers = (await api('/api/admin/trackers')).trackers || [];
     const opts = '<option value="">nicht importieren</option>' + adminTrackers.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}${t.loraId ? ` (LoRa-Nr ${t.loraId})` : ''}</option>`).join('');
-    list.innerHTML = `<table class="results"><thead><tr><th>Datei</th><th>Strecke</th><th>Punkte</th><th>Zeitraum</th><th>Importieren als</th><th title="Alle Zeitstempel dieser Strecke um so viele Sekunden verschieben (negativ = frueher). Fuer Simulationen.">Zeitversatz (s)</th></tr></thead><tbody>${
+    list.innerHTML = `<div class="tbl-scroll"><table class="results"><thead><tr><th>Datei</th><th>Strecke</th><th>Punkte</th><th>Zeitraum</th><th>Importieren als</th><th title="Alle Zeitstempel dieser Strecke um so viele Sekunden verschieben (negativ = frueher). Fuer Simulationen.">Zeitversatz (s)</th></tr></thead><tbody>${
       impGroups.map((x, i) => `<tr><td>${esc(x.file)}<div class="hint">${esc(x.format)}</div></td><td>${esc(x.g.label)}</td><td class="num">${x.g.points.length}</td>
         <td class="num">${fmtLocal(x.g.points[0].ts)}<br>bis ${fmtLocal(x.g.points[x.g.points.length - 1].ts)}</td>
         <td><select data-i="${i}" class="imp-target" style="width:auto">${opts}</select></td>
-        <td><input type="number" step="0.1" value="0" data-i="${i}" class="imp-offset" style="width:80px" /></td></tr>`).join('')}</tbody></table>`;
+        <td><input type="number" step="0.1" value="0" data-i="${i}" class="imp-offset" style="width:80px" /></td></tr>`).join('')}</tbody></table></div>`;
     list.querySelectorAll('.imp-target').forEach((sel) => {
       const x = impGroups[Number(sel.dataset.i)];
       // Vorauswahl: gleiche LoRa-Nr, sonst gleicher Name
