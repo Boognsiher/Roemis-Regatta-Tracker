@@ -450,3 +450,17 @@ body.wz-open .card.sect { display: none !important; }
 .wz-sum th { text-align: left; padding: 0.2rem 0.9rem 0.2rem 0; color: var(--muted); font-weight: 400; vertical-align: top; }
 .wz-sum td { padding: 0.2rem 0; }
 @media (max-width: 760px) { .top-bar .mode-switch { margin-left: 0; } .wz-nav button { flex: 1 1 auto; min-height: 42px; } }
+
+/* Karte folgt einem Boot (dashboard.js): Auswahl oben links unter dem Zoom */
+.follow-ctl { display: flex; align-items: center; background: #fff; padding: 2px 2px 2px 6px; gap: 2px; font-size: 0.85rem; }
+.follow-ctl label { display: flex; align-items: center; gap: 4px; margin: 0; cursor: pointer; }
+.follow-ctl .follow-ico { font-size: 1.05rem; line-height: 1; color: var(--muted); }
+.follow-ctl select { width: auto; max-width: 9.5rem; padding: 0.15rem 0.2rem; font-size: 0.85rem; border: none; background: transparent; }
+.follow-ctl .follow-stop { display: none; background: none; border: none; font-size: 1.15rem; line-height: 1; padding: 0 0.35rem; cursor: pointer; color: inherit; }
+.follow-ctl.on { background: var(--accent); color: #fff; }
+.follow-ctl.on .follow-ico, .follow-ctl.on select { color: #fff; font-weight: 600; }
+.follow-ctl.on select option { color: var(--text); font-weight: 400; }
+.follow-ctl.on .follow-stop { display: block; }
+.boat-card.following { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+#rank-overlay .rank-follow { margin-top: 0.35rem; width: 100%; padding: 0.25rem 0.4rem; font-size: 0.8rem; }
+@media (max-width: 760px), (pointer: coarse) and (orientation: portrait) { .follow-ctl { padding-left: 3px; } .follow-ctl .follow-ico { display: none; } .follow-ctl select { max-width: 6.4rem; font-size: 0.78rem; } .follow-ctl.on select { max-width: 5.4rem; } }

@@ -21,6 +21,7 @@
   let raceMode = null;
   let racesList = [];          // Wettfahrten (aus /api/regatta) fuer die Auswahl
   let raceStatsData = null;    // Best-of der gewaehlten Wettfahrt
+  let followId = null;         // Tracker, dem die Karte folgt (Live und Wiedergabe); null = frei
 
   function fmtAge(ts) {
     if (!ts) return 'nie';
@@ -221,7 +222,8 @@
       entry.hdg = headingFrom(t.trail || entry.trail, (t.trail || entry.trail).length - 1, latest) ?? entry.hdg;
       const kind = trackerIconKind(t.id);
       entry.marker = L.marker(latlng, { icon: markerIcon(kind, t.color, t.stale, entry.hdg, windDeg()) })
-        .bindTooltip(t.name, { permanent: true, direction: 'right', offset: labelOffset(kind), className: 'boat-label' });
+        .bindTooltip(t.name, { permanent: true, direction: 'right', offset: labelOffset(kind), className: 'boat-label' })
+        .on('click', () => toggleFollow(t.id));
       entry.line = L.polyline([], { color: vis(t.color), weight: 4, opacity: 0.9, className: 'boat-trail' });
       if (!raceMode) { entry.marker.addTo(map); entry.line.addTo(map); }
     } else {
@@ -252,6 +254,7 @@
       }
     }
     redrawLine(entry);
+    if (!raceMode && followId === t.id) followPan(true);
 
     if (!hasFitOnce && !raceMode) {
       hasFitOnce = true;
@@ -357,6 +360,7 @@
   if (trackRangeEl) trackRangeEl.addEventListener('change', () => { if (fullTrack) applyFullTrackMode(); });
 
   function removeBoat(id) {
+    if (!raceMode && followId === id) setFollow(null);
     const entry = boats.get(id);
     if (entry) {
       if (entry.marker) map.removeLayer(entry.marker);
@@ -374,6 +378,7 @@
 
   function renderList() {
     if (raceMode) { renderRaceList(); return; }
+    renderFollowSelect();
     const items = [...boats.values()].sort((a, b) => a.data.name.localeCompare(b.data.name));
     if (items.length === 0) {
       boatListEl.innerHTML = '<p class="empty-state">Noch keine Tracker aktiv.</p>';
@@ -398,14 +403,80 @@
         </div>
       </div>
     `).join('');
+    markFollowedCard();
 
     boatListEl.querySelectorAll('.boat-card').forEach((el) => {
       el.addEventListener('click', () => {
         const entry = boats.get(el.dataset.id);
-        if (entry && entry.marker) map.setView(entry.marker.getLatLng(), 15);
+        if (entry && entry.marker) toggleFollow(el.dataset.id);
       });
     });
   }
+
+  /** Bootsname mit Segelnummer, ohne sie doppelt zu zeigen (selbst angemeldete Tracker heissen schon "SUI 7 Anna"). */
+  function boatLabel(b) { const n = String(b.name || ''), sn = String(b.sailNo || ''); return !sn || n.startsWith(sn) ? n || sn : `${sn} ${n}`.trim(); }
+
+  // ---- Karte folgt einem Boot (17.12.2026): Auswahl oben links, Klick auf Boot/Karte/Rangliste; Verschieben von Hand beendet das Folgen ----
+  const followCtl = L.control({ position: 'topleft' });
+  followCtl.onAdd = () => {
+    const d = L.DomUtil.create('div', 'leaflet-bar follow-ctl');
+    d.innerHTML = '<label title="Karte bleibt auf dem gewählten Boot und fährt mit. Karte von Hand verschieben beendet das Folgen.">'
+      + '<span class="follow-ico" aria-hidden="true">&#8982;</span><select id="follow-select" aria-label="Karte folgt Boot"><option value="">Boot folgen …</option></select></label>'
+      + '<button type="button" class="follow-stop" title="Folgen beenden" aria-label="Folgen beenden">&times;</button>';
+    L.DomEvent.disableClickPropagation(d);
+    L.DomEvent.disableScrollPropagation(d);
+    return d;
+  };
+  followCtl.addTo(map);
+  const followBox = followCtl.getContainer();
+  const followSel = followBox.querySelector('select');
+  followSel.addEventListener('change', () => setFollow(followSel.value || null));
+  followBox.querySelector('.follow-stop').addEventListener('click', () => setFollow(null));
+  map.on('dragstart', () => { if (followId) setFollow(null); });
+
+  /** Boote, denen man folgen kann: live alle mit Position, in der Wiedergabe alle Boote der Wettfahrt. */
+  function followCandidates() {
+    if (raceMode) return raceMode.items.map((it) => ({ id: it.b.trackerId, name: boatLabel(it.b) }));
+    return [...boats.values()].filter((e) => e.marker).map((e) => ({ id: e.data.id, name: e.data.name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+  function renderFollowSelect() {
+    const list = followCandidates();
+    const html = `<option value="">${followId ? 'nicht folgen' : 'Boot folgen …'}</option>${list.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}`;
+    if (followSel.dataset.html !== html) { followSel.innerHTML = html; followSel.dataset.html = html; }   // offene Auswahl nicht unnoetig neu aufbauen
+    followSel.value = followId || '';
+    followBox.classList.toggle('on', !!followId);
+  }
+  function markFollowedCard() {
+    boatListEl.querySelectorAll('.boat-card').forEach((el) => el.classList.toggle('following', el.dataset.id === followId));
+  }
+  /** Aktuelle Position des gefolgten Boots (live: Marker, Wiedergabe: Position zur Zeit der Zeitleiste). */
+  function followPos() {
+    if (!followId) return null;
+    if (raceMode) {
+      const it = raceMode.items.find((x) => x.b.trackerId === followId);
+      const p = it && posAt(it.pts, raceMode.t);
+      return p ? L.latLng(p.lat, p.lon) : null;
+    }
+    const e = boats.get(followId);
+    return e && e.marker ? e.marker.getLatLng() : null;
+  }
+  function followPan(animate) {
+    const p = followPos();
+    if (p) map.panTo(p, { animate, duration: 0.5 });
+  }
+  function setFollow(id) {
+    followId = id || null;
+    // Zoomen mit Rad/zwei Fingern bleibt auf dem Boot zentriert (Leaflet liest die Option beim Zoomen)
+    map.options.scrollWheelZoom = followId ? 'center' : true;
+    map.options.touchZoom = followId ? 'center' : true;
+    renderFollowSelect();
+    markFollowedCard();
+    if (lastLive && selectedRankId) renderRankBox();
+    const p = followPos();
+    if (p) map.setView(p, Math.max(map.getZoom(), 15));
+  }
+  function toggleFollow(id) { setFollow(followId === id ? null : id); }
 
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, (c) => ({
@@ -608,7 +679,7 @@
       row('Datenqualität', `<span class="q-dot q-${q.level}"></span>${Q_TXT[q.level] || q.level}`);
       if (q.reasons && q.reasons.length) rows.push(`<div class="hint" style="text-align:right">${q.reasons.map(escHtml).join('<br>')}</div>`);
     }
-    return `<div class="rank-detail"><div class="rank-dhead"><b>${name}</b> <span class="hint">${escHtml(e.className || '')} · Platz ${e.rank ?? '–'}</span><button type="button" class="rank-close" aria-label="Details schliessen">&times;</button></div>${rows.join('')}</div>`;
+    return `<div class="rank-detail"><div class="rank-dhead"><b>${name}</b> <span class="hint">${escHtml(e.className || '')} · Platz ${e.rank ?? '–'}</span><button type="button" class="rank-close" aria-label="Details schliessen">&times;</button></div>${rows.join('')}<button type="button" class="rank-follow secondary" data-id="${escHtml(e.trackerId)}">${followId === e.trackerId ? 'Karte nicht mehr mitführen' : 'Karte mitführen (folgen)'}</button></div>`;
   }
 
   function renderRankBox() {
@@ -627,6 +698,8 @@
   }
   rankBox.addEventListener('click', (ev) => {
     if (ev.target.closest('.rank-close')) { selectedRankId = null; renderRankBox(); return; }
+    const fb = ev.target.closest('.rank-follow');
+    if (fb) { toggleFollow(fb.dataset.id); return; }
     const row = ev.target.closest('.rank-row');
     if (row) { selectedRankId = selectedRankId === row.dataset.id ? null : row.dataset.id; renderRankBox(); if (selectedRankId) loadQuality(); }
   });
@@ -746,6 +819,7 @@
     tlLabel.textContent = `${raceMode.view.race.aligned ? 'seit Start' : fmtTod(T)}${rel != null ? ` · ${rel < 0 ? '−' : '+'}${Math.floor(Math.abs(rel) / 60)}:${String(Math.abs(rel) % 60).padStart(2, '0')}` : ''}`;
     const nowMs = performance.now();
     if (!raceMode.listAt || nowMs - raceMode.listAt > 500) { raceMode.listAt = nowMs; renderRaceList(); }
+    if (followId) followPan(!raceMode.playing);
     scheduleRankAt();
   }
 
@@ -817,7 +891,8 @@
       const full = L.polyline(smoothOn ? smoothTrack(b.points) : b.points.map((q) => [q.lat, q.lon]), { color: vis(b.color), weight: 3, opacity: 0.4, className: 'boat-trail' }).addTo(layer);
       const trail = L.polyline([], { color: vis(b.color), weight: 5, opacity: 0.95, className: 'boat-trail' }).addTo(layer);
       const marker = L.marker([b.points[0].lat, b.points[0].lon], { icon: markerIcon(kind, b.color, false) })
-        .bindTooltip(escHtml([b.sailNo, b.name].filter(Boolean).join(' ')), { permanent: true, direction: 'right', offset: labelOffset(kind), className: 'boat-label' });
+        .bindTooltip(escHtml(boatLabel(b)), { permanent: true, direction: 'right', offset: labelOffset(kind), className: 'boat-label' });
+      marker.on('click', () => toggleFollow(b.trackerId));
       return { b, pts: b.points, full, trail, marker };
     });
     const all = view.boats.flatMap((b) => b.points.map((p) => p.ts));
@@ -840,7 +915,8 @@
     drawCourse();
     if (!view.boats.length) { tlLabel.textContent = view.window ? 'keine Spuren in dieser Wettfahrt' : 'noch nicht gestartet'; }
     const pts = view.boats.flatMap((b) => b.points.map((p) => [p.lat, p.lon]));
-    if (pts.length) map.fitBounds(pts, { maxZoom: 17, padding: [40, 40] });
+    if (followId && !raceMode.items.some((it) => it.b.trackerId === followId)) setFollow(null);   // gefolgtes Boot faehrt hier nicht mit
+    if (pts.length && !followId) map.fitBounds(pts, { maxZoom: 17, padding: [40, 40] });
     setTime(raceMode.tMax);
     loadRaceStats();
     // Laufende Wettfahrt: Spuren regelmaessig nachladen; steht die Zeitleiste am Ende, laeuft sie mit
@@ -887,6 +963,7 @@
     if (sumEl) sumEl.textContent = 'Boote';
     syncRacePickers();
     drawCourse();
+    if (followId) { const e = boats.get(followId); if (e && e.marker) followPan(false); else setFollow(null); }
     renderList();
     lastLive = null;
     refreshRanking();
@@ -933,11 +1010,13 @@
       const p = posAt(it.pts, raceMode.t);
       return `<div class="boat-card" data-id="${escHtml(it.b.trackerId)}"><div class="boat-dot" style="background:${vis(it.b.color)}"></div><div class="boat-info"><div class="boat-name">${escHtml([it.b.sailNo, it.b.name].filter(Boolean).join(' '))}</div><div class="boat-meta">${escHtml(it.b.className || '')}${p ? ` · ${fmtKn(sp, raceIconKind())}` : ' · noch nicht gestartet'}</div></div></div>`;
     }).join('') || '<p class="empty-state">Keine Boote mit Spuren in dieser Wettfahrt.</p>';
+    markFollowedCard();
+    renderFollowSelect();
     boatListEl.querySelectorAll('.boat-card').forEach((el) => {
       el.addEventListener('click', () => {
         const it = raceMode && raceMode.items.find((x) => x.b.trackerId === el.dataset.id);
         const p = it && posAt(it.pts, raceMode.t);
-        if (p) map.setView([p.lat, p.lon], Math.max(map.getZoom(), 15));
+        if (p || it) toggleFollow(el.dataset.id);
       });
     });
   }
