@@ -23,8 +23,8 @@ android {
         minSdk = 26
         targetSdk = 34
         // Bei jeder verteilten Version versionCode erhoehen, sonst installiert Android das Update nicht.
-        versionCode = 7
-        versionName = "1.5"
+        versionCode = 8
+        versionName = "1.6"
     }
 
     signingConfigs {

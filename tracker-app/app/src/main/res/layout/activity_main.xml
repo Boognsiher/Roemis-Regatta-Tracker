@@ -24,6 +24,29 @@
             android:layout_marginTop="4dp"
             android:textSize="16sp" />
 
+        <!-- Meine Events (15.12.2026): weitere Anmeldungen dieses Handys, antippen zum Auswaehlen -->
+        <LinearLayout
+            android:id="@+id/savedEventsGroup"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Meine Events (antippen zum Wechseln)"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/savedEventsList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </LinearLayout>
+
         <!-- Einrichtung (nur solange kein Link gespeichert ist) -->
         <LinearLayout
             android:id="@+id/setupGroup"
@@ -317,7 +340,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
                 android:layout_marginTop="8dp"
-                android:text="Anderen Link einrichten"
+                android:text="Weiteres Event / anderen Link einrichten"
                 android:textSize="13sp" />
         </LinearLayout>
     </LinearLayout>
