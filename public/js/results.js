@@ -40,6 +40,35 @@
     location.href = mapUrl(btn.dataset.cup, [...pickSet(btn.dataset.cup)]);
   });
 
+  // Kategorie (Bootsklasse): '' = Gesamt, '*' = nach Klasse getrennt, sonst nur diese Klasse (js/resultgroup.js). Bleibt gespeichert.
+  const CAT_KEY = 'regatta-tracker:results-category';
+  let cat = '';
+  try { cat = localStorage.getItem(CAT_KEY) || ''; } catch { /* egal */ }
+  const catSel = document.getElementById('cat-select');
+  catSel.addEventListener('change', () => {
+    cat = catSel.value;
+    try { localStorage.setItem(CAT_KEY, cat); } catch { /* egal */ }
+    load().catch(() => {});
+  });
+  function fillCategories(names) {
+    if (cat && cat !== ResultGroup.SPLIT && !names.includes(cat)) cat = '';   // Klasse gibt es in diesem Event nicht: Gesamt zeigen
+    document.getElementById('cat-wrap').style.display = names.length > 1 ? '' : 'none';
+    if (names.length < 2) cat = '';
+    catSel.innerHTML = `<option value="">Gesamt (alle Klassen)</option><option value="*">Nach Klasse getrennt</option>`
+      + names.map((n) => `<option value="${esc(n)}">nur ${esc(n)}</option>`).join('');
+    catSel.value = cat;
+  }
+  /**
+   * Ranglisten-Tabellen je nach Kategorie: eine Tabelle (Gesamt / eine Klasse) oder eine je Klasse mit Zwischentitel.
+   * row(r) bekommt { e, rank, overall } und liefert die Zeile; der Rang in der Klasse steht dann vorne, der Gesamtrang klein darunter.
+   */
+  function rankTables(entries, rankKey, head, row, empty) {
+    return ResultGroup.split(entries, cat, rankKey).map((sec) => `${sec.title && cat === ResultGroup.SPLIT ? `<h4 style="margin:0.7rem 0 0.2rem">${esc(sec.title)}</h4>` : ''}
+      <div class="tbl-scroll"><table class="results sticky"><thead><tr>${head}</tr></thead><tbody>
+      ${sec.rows.map(row).join('') || empty}</tbody></table></div>`).join('');
+  }
+  const rankCell = (r, fallback) => `<td class="num rk"><b>${r.rank ?? fallback ?? ''}</b>${cat && r.overall != null ? `<div class="hint" title="Rang gesamt" style="white-space:nowrap">ges. ${r.overall}</div>` : ''}</td>`;
+
   async function load() {
     const regRes = await fetch('/api/regatta');
     if (regRes.status === 401) { location.replace('/login.html?next=/results.html'); return; }
@@ -48,9 +77,14 @@
     EventPick.mount(document.getElementById('event-select'), () => load().catch(() => {}), document.getElementById('event-wrap'));
     const races = reg.races.filter((r) => r.startTs != null && EventPick.raceVisible(r)).reverse();
     const out = [];
+    const cups = (reg.cups || []).filter((x) => EventPick.raceVisible(x)).reverse();
+    const cupRes = await Promise.all(cups.map(async (c) => (await fetch(`/api/cups/${c.id}/results`)).json()));
+    const raceRes = await Promise.all(races.map(async (r) => (await fetch(`/api/races/${r.id}/results`)).json()));
+    fillCategories(ResultGroup.classNames([...cupRes, ...raceRes].flatMap((x) => x.entries || [])));
+    const onlyCls = cat && cat !== ResultGroup.SPLIT ? cat : null;
     // Cups: zwei Ranglisten (schnellstes Boot nach gesegelter Zeit und nach Yardstick), je Boot die beste Fahrt im Zeitraum
-    for (const c of (reg.cups || []).filter((x) => EventPick.raceVisible(x)).reverse()) {
-      const res = await (await fetch(`/api/cups/${c.id}/results`)).json();
+    for (const [ci, c] of cups.entries()) {
+      const res = cupRes[ci];
       const TZ = { timeZone: 'Europe/Zurich' };
       const day = (ts) => (ts ? new Date(ts).toLocaleDateString('de-CH', { ...TZ, day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
       const clock = (ts) => (ts ? new Date(ts).toLocaleTimeString('de-CH', { ...TZ, hour12: false }) : '–');
@@ -58,7 +92,7 @@
       const DIR = { vorwaerts: 'vorwärts', rueckwaerts: 'rückwärts' };
       // Alle Fahrten je Boot, nummeriert (1 = erste Fahrt), mit Start- und Zielzeit (Schweizer Zeit), Richtung und Status
       const allRuns = () => {
-        const boats = res.entries.filter((e) => (e.attempts || []).length);
+        const boats = res.entries.filter((e) => (e.attempts || []).length && (!onlyCls || ResultGroup.clsOf(e) === onlyCls));
         if (!boats.length) return '';
         const set = pickSet(c.id);
         const rows = boats.map((e) => e.attempts.map((a, i) => {
@@ -84,14 +118,13 @@
       const table = (key, rankKey, title) => {
         const list = res.entries.filter((e) => e[rankKey] != null).sort((a, b) => a[rankKey] - b[rankKey]);
         return `<h3 style="margin:0.8rem 0 0.3rem">${title}</h3>
-          <div class="tbl-scroll"><table class="results sticky"><thead><tr><th class="rk">Rang</th><th class="bt">Boot</th><th class="col-cls">Klasse</th><th>Gesegelt</th><th>Berechnet</th><th>Fahrten</th></tr></thead><tbody>
-          ${list.map((e) => `<tr><td class="num rk"><b>${e[rankKey]}</b></td>
+          ${rankTables(list, rankKey, '<th class="rk">Rang</th><th class="bt">Boot</th><th class="col-cls">Klasse</th><th>Gesegelt</th><th>Berechnet</th><th>Fahrten</th>', (r) => { const e = r.e; return `<tr>${rankCell(r)}
             <td class="bt">${esc(boatLabel(e))}<div class="hint">${esc(e.helm)}</div>${clsSub(e)}</td>
             <td class="col-cls">${clsTxt(e)}</td>
             <td class="num">${key === 'elapsedSec' ? `<b>${fmt(e.elapsedSec)}</b>` : fmt(e.elapsedSec)}<div class="hint">${e.bestNr ? `Fahrt ${e.bestNr} · ` : ''}${esc(day(e.bestStartTs))}</div></td>
             <td class="num">${key === 'correctedSec' ? `<b>${fmt(e.correctedSec)}</b>` : fmt(e.correctedSec)}</td>
-            <td class="num">${e.attemptCount ?? e.runCount}${e.validCount != null && e.validCount !== e.attemptCount ? `<div class="hint">${e.validCount} gültig</div>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="hint">Noch keine gültige Fahrt.</td></tr>'}
-          </tbody></table></div>`;
+            <td class="num">${e.attemptCount ?? e.runCount}${e.validCount != null && e.validCount !== e.attemptCount ? `<div class="hint">${e.validCount} gültig</div>` : ''}</td></tr>`; },
+          '<tr><td colspan="6" class="hint">Noch keine gültige Fahrt.</td></tr>')}`;
       };
       const cup = res.cup || c;
       out.push(`<div class="card"><div class="row">
@@ -105,20 +138,19 @@
         ${allRuns()}
         </div>`);
     }
-    for (const r of races) {
-      const res = await (await fetch(`/api/races/${r.id}/results`)).json();
+    for (const [ri, r] of races.entries()) {
+      const res = raceRes[ri];
       out.push(`<div class="card"><div class="row">
           <h2 style="margin:0">${esc(r.name)}</h2>
           ${r.official ? '<span class="badge official">OFFIZIELL</span>' : '<span class="badge warn">vorlaeufig</span>'}
           <span class="hint">Start ${new Date(r.startTs).toLocaleTimeString('de-CH', { hour12: false })} · ${r.lapMode === 'distance' ? 'Langstrecke' : `${r.laps} Runden`}</span>
           ${res.race && res.race.handicap ? `<span class="badge ${res.race.handicap.provisional ? 'warn' : ''}" title="${esc(res.race.handicap.note || '')}">${esc(res.race.handicap.label)}</span>` : ''}
           <a href="/api/races/${r.id}/results.csv" style="color:var(--accent)">CSV</a></div>
-        <div class="tbl-scroll"><table class="results sticky"><thead><tr><th class="rk">Rang</th><th class="bt">Boot</th><th class="col-cls">Klasse</th><th>Gesegelt</th><th>Berechnet</th></tr></thead><tbody>
-        ${res.entries.map((e) => `<tr><td class="num rk"><b>${e.rank ?? e.status}</b></td>
+        ${rankTables(res.entries, 'rank', '<th class="rk">Rang</th><th class="bt">Boot</th><th class="col-cls">Klasse</th><th>Gesegelt</th><th>Berechnet</th>', (r) => { const e = r.e; return `<tr>${rankCell(r, e.status)}
           <td class="bt">${esc(boatLabel(e))}${qDot(e.quality)}<div class="hint">${esc(e.helm)}</div>${e.marks ? `<div class="hint">Bojen: ${e.marks.map((m) => `${m.n}${m.ts ? (m.wrongSide ? ' ⚠' : ' ✓') : (m.closestM != null ? ` ✗<span class="hint">(${m.closestM} m)</span>` : ' ✗')}`).join(' · ')}</div>` : ''}${clsSub(e)}</td>
           <td class="col-cls">${clsTxt(e)}</td>
-          <td class="num">${fmt(e.elapsedSec)}</td><td class="num"><b>${fmt(e.correctedSec)}</b></td></tr>`).join('')}
-        </tbody></table></div></div>`);
+          <td class="num">${fmt(e.elapsedSec)}</td><td class="num"><b>${fmt(e.correctedSec)}</b></td></tr>`; },
+          '<tr><td colspan="5" class="hint">Keine Boote in dieser Klasse.</td></tr>')}</div>`);
     }
     // Neu zeichnen (alle 15 s) ohne die seitlich gewischten Tabellen (Handy) wieder an den Anfang zu setzen
     const scrolled = [...document.querySelectorAll('#races .tbl-scroll')].map((el) => el.scrollLeft);
