@@ -358,6 +358,7 @@ select { text-overflow: ellipsis; }
   .wide-wrap { padding: 0.75rem; }
   .row { align-items: stretch; }
   .row .field { flex: 1 1 100%; }
+  .row.run-filters .field { flex: 1 1 40%; }   /* Filter "Alle Fahrten" (Ergebnisse): zwei je Zeile statt vier untereinander */
   .row .field select, .row .field input[type=text], .row .field input[type=search], .row .field input[type=number],
   .row .field input[type=date], .row .field input[type=datetime-local] { width: 100% !important; }
   .row > button, .row > a.badge { flex: 1 1 auto; text-align: center; min-height: 40px; }

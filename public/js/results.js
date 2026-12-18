@@ -48,7 +48,7 @@
   catSel.addEventListener('change', () => {
     cat = catSel.value;
     try { localStorage.setItem(CAT_KEY, cat); } catch { /* egal */ }
-    load().catch(() => {});
+    render();
   });
   function fillCategories(names) {
     if (cat && cat !== ResultGroup.SPLIT && !names.includes(cat)) cat = '';   // Klasse gibt es in diesem Event nicht: Gesamt zeigen
@@ -69,6 +69,23 @@
   }
   const rankCell = (r, fallback) => `<td class="num rk"><b>${r.rank ?? fallback ?? ''}</b>${cat && r.overall != null ? `<div class="hint" title="Rang gesamt" style="white-space:nowrap">ges. ${r.overall}</div>` : ''}</td>`;
 
+  // "Alle Fahrten" je Cup: Sortierung (Klick auf Spaltenkopf) und Filter (js/runtable.js); bleibt beim Neuladen alle 15 s erhalten
+  const runView = {};
+  document.addEventListener('click', (ev) => {
+    const th = ev.target.closest && ev.target.closest('.th-sort');
+    if (th) { runView[th.dataset.cup] = RunTable.toggle(runView[th.dataset.cup] || RunTable.DEFAULT, th.dataset.sort); render(); return; }
+    const rs = ev.target.closest && ev.target.closest('.run-reset');
+    if (rs) { runView[rs.dataset.cup] = { ...(runView[rs.dataset.cup] || RunTable.DEFAULT), f: { ...RunTable.DEFAULT.f } }; render(); }
+  });
+  document.addEventListener('change', (ev) => {
+    const sel = ev.target.closest && ev.target.closest('.run-filter');
+    if (!sel) return;
+    const v = runView[sel.dataset.cup] || RunTable.DEFAULT;
+    runView[sel.dataset.cup] = { ...v, f: { ...v.f, [sel.dataset.f]: sel.value } };
+    render();
+  });
+
+  let last = null;   // zuletzt geladene Daten; Kategorie, Sortierung und Filter zeichnen nur neu, ohne neu zu laden
   async function load() {
     const regRes = await fetch('/api/regatta');
     if (regRes.status === 401) { location.replace('/login.html?next=/results.html'); return; }
@@ -76,10 +93,17 @@
     EventPick.setReg(reg);
     EventPick.mount(document.getElementById('event-select'), () => load().catch(() => {}), document.getElementById('event-wrap'));
     const races = reg.races.filter((r) => r.startTs != null && EventPick.raceVisible(r)).reverse();
-    const out = [];
     const cups = (reg.cups || []).filter((x) => EventPick.raceVisible(x)).reverse();
     const cupRes = await Promise.all(cups.map(async (c) => (await fetch(`/api/cups/${c.id}/results`)).json()));
     const raceRes = await Promise.all(races.map(async (r) => (await fetch(`/api/races/${r.id}/results`)).json()));
+    last = { cups, cupRes, races, raceRes };
+    render();
+  }
+
+  function render() {
+    if (!last) return;
+    const { cups, cupRes, races, raceRes } = last;
+    const out = [];
     fillCategories(ResultGroup.classNames([...cupRes, ...raceRes].flatMap((x) => x.entries || [])));
     const onlyCls = cat && cat !== ResultGroup.SPLIT ? cat : null;
     // Cups: zwei Ranglisten (schnellstes Boot nach gesegelter Zeit und nach Yardstick), je Boot die beste Fahrt im Zeitraum
@@ -92,13 +116,20 @@
       const DIR = { vorwaerts: 'vorwärts', rueckwaerts: 'rückwärts' };
       // Alle Fahrten je Boot, nummeriert (1 = erste Fahrt), mit Start- und Zielzeit (Schweizer Zeit), Richtung und Status
       const allRuns = () => {
-        const boats = res.entries.filter((e) => (e.attempts || []).length && (!onlyCls || ResultGroup.clsOf(e) === onlyCls));
-        if (!boats.length) return '';
+        const ents = res.entries.filter((e) => (e.attempts || []).length && (!onlyCls || ResultGroup.clsOf(e) === onlyCls));
+        if (!ents.length) return '';
         const set = pickSet(c.id);
-        const rows = boats.map((e) => e.attempts.map((a, i) => {
+        const view = runView[c.id] || RunTable.DEFAULT;
+        const total = RunTable.rows(ents, RunTable.DEFAULT.f, day).length;
+        const list = RunTable.sort(RunTable.rows(ents, view.f, day), view.sort, view.dir);
+        // Standard-Sortierung (Boot aufsteigend): Boot nur einmal je Gruppe (rowspan); sonst steht das Boot in jeder Zeile
+        const grouped = view.sort === 'boot' && view.dir === 1;
+        const span = (i) => { if (i > 0 && list[i - 1].e === list[i].e) return 0; let n = 1; while (list[i + n] && list[i + n].e === list[i].e) n++; return n; };
+        const rows = list.map(({ e, a }, i) => {
           const key = `${e.trackerId}-${Math.round(a.startTs / 1000)}`;
+          const sp = grouped ? span(i) : 1;
           return `<tr class="${a.state === 'gueltig' ? '' : 'hint'}">
-            ${i === 0 ? `<td rowspan="${e.attempts.length}" class="bt-runs">${esc(boatLabel(e))}<div class="hint">${esc(e.helm)}</div></td>` : ''}
+            ${sp ? `<td ${sp > 1 ? `rowspan="${sp}"` : ''} class="bt-runs">${esc(boatLabel(e))}<div class="hint">${esc(e.helm)}</div></td>` : ''}
             <td style="white-space:nowrap">${c.archived ? '' : `<input type="checkbox" class="cup-pick" data-cup="${esc(c.id)}" data-key="${esc(key)}" ${set.has(key) ? 'checked' : ''} title="zum Vergleich ankreuzen" />
               <a href="${esc(mapUrl(c.id, [key]))}" title="Diese Fahrt auf der Karte abspielen" style="color:var(--accent);text-decoration:none">▶</a>`}</td>
             <td class="num">${a.nr}</td>
@@ -109,11 +140,26 @@
             <td class="num">${a.best ? `<b>${fmt(a.elapsedSec)}</b>` : a.state === 'gestrichen' ? `<s>${fmt(a.elapsedSec)}</s>` : fmt(a.elapsedSec)}</td>
             <td class="num">${fmt(a.correctedSec)}</td>
             <td>${esc(STATE[a.state] || a.state)}${a.best ? ' · <b>Bestzeit</b>' : ''}${a.note ? `<div class="hint" style="white-space:normal;min-width:12rem">${esc(a.note)}</div>` : ''}</td></tr>`;
-        }).join('')).join('');
+        }).join('');
+        // Spaltenkopf als Knopf: Klick sortiert, nochmals Klick dreht die Richtung (▲ aufsteigend, ▼ absteigend)
+        const th = (key, label, title = '') => `<th${title ? ` title="${esc(title)}"` : ''}><button type="button" class="th-sort" data-cup="${esc(c.id)}" data-sort="${key}"
+            style="background:none;border:none;padding:0;margin:0;font:inherit;color:${view.sort === key ? 'var(--text)' : 'inherit'};text-transform:inherit;letter-spacing:inherit;cursor:pointer;white-space:nowrap"
+            aria-label="${esc(label)} sortieren">${esc(label)}${view.sort === key ? (view.dir === 1 ? ' ▲' : ' ▼') : ' <span style="opacity:0.35">↕</span>'}</button></th>`;
+        const opt = RunTable.options(ents, day);
+        const sel = (f, label, all, items) => `<div class="field"><label>${label}</label><select class="run-filter" data-cup="${esc(c.id)}" data-f="${f}" style="width:auto">
+            <option value="">${all}</option>${items.map(([v, t]) => `<option value="${esc(v)}" ${view.f[f] === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>`;
+        const filtered = Object.values(view.f).some(Boolean);
         return `<div class="row" style="margin:0.8rem 0 0.3rem"><h3 style="margin:0">Alle Fahrten</h3>
             ${c.archived ? '' : `<button type="button" class="secondary cup-compare" data-cup="${esc(c.id)}"></button>`}</div>
-          <div class="tbl-scroll"><table class="results" style="white-space:nowrap"><thead><tr><th>Boot</th><th title="▶ abspielen, ankreuzen zum Vergleichen">Karte</th><th>Nr.</th><th>Datum</th><th>Start</th><th>Ziel</th><th>Richtung</th><th>Gesegelt</th><th>Berechnet</th><th>Status</th></tr></thead>
-          <tbody>${rows}</tbody></table></div>`;
+          <div class="row run-filters">
+            ${sel('boat', 'Boot', 'alle Boote', opt.boats.map((e) => [e.trackerId, boatLabel(e)]))}
+            ${sel('day', 'Datum', 'alle Tage', opt.days.map((d) => [d, d]))}
+            ${sel('direction', 'Richtung', 'beide', opt.directions.map((d) => [d, DIR[d] || d]))}
+            ${sel('state', 'Status', 'alle', [['best', 'nur Bestzeiten'], ...opt.states.map((x) => [x, STATE[x] || x])])}
+            ${filtered ? `<span class="hint">${list.length} von ${total} Fahrten · <button type="button" class="run-reset" data-cup="${esc(c.id)}" style="background:none;border:none;padding:0;color:var(--accent);cursor:pointer;font:inherit;text-decoration:underline">Filter löschen</button></span>` : ''}
+          </div>
+          <div class="tbl-scroll"><table class="results" style="white-space:nowrap"><thead><tr>${th('boot', 'Boot')}<th title="▶ abspielen, ankreuzen zum Vergleichen">Karte</th>${th('nr', 'Nr.')}${th('datum', 'Datum')}${th('start', 'Start', 'nach Startzeit')}${th('ziel', 'Ziel', 'nach Zielzeit')}${th('richtung', 'Richtung')}${th('gesegelt', 'Gesegelt')}${th('berechnet', 'Berechnet')}${th('status', 'Status', 'Bestzeiten zuerst')}</tr></thead>
+          <tbody>${rows || '<tr><td colspan="10" class="hint">Keine Fahrt passt zum Filter.</td></tr>'}</tbody></table></div>`;
       };
       const table = (key, rankKey, title) => {
         const list = res.entries.filter((e) => e[rankKey] != null).sort((a, b) => a[rankKey] - b[rankKey]);
