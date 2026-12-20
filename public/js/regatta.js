@@ -1363,7 +1363,8 @@
       last = regionName(c);
       return `${head}<div class="course-card${c.id === regatta.activeCourseId ? ' active' : ''}" data-id="${esc(c.id)}">
         <div class="cc-main"><b>${esc(c.name)}</b>${(curEv() ? curEv().courseId === c.id : c.id === regatta.liveCourseId) ? ` <span class="badge official">live${curEv() ? ' in diesem Event' : ''}</span>` : ''}${(curEv() && (curEv().groups || []).some((g) => g.courseId === c.id)) ? ' <span class="badge">Startgruppe</span>' : ''}<div class="hint">${esc(courseInfo(c))}</div></div>
-        ${c.id === regatta.activeCourseId ? '<span class="badge" style="white-space:nowrap">gewählt</span>' : '<button type="button" class="secondary cc-pick">Wählen</button>'}
+        <div class="cc-actions">${c.line && c.line.a && c.line.b ? `<a class="cc-test" href="/cupspiel.html?course=${encodeURIComponent(c.id)}" target="_blank" rel="noopener" title="Diesen Kurs im Segelspiel abfahren">⛵ Testen</a>` : ''}
+        ${c.id === regatta.activeCourseId ? '<span class="badge" style="white-space:nowrap">gewählt</span>' : '<button type="button" class="secondary cc-pick">Wählen</button>'}</div>
       </div>`;
     }).join('') : '<p class="hint">Keine Kurse gefunden. Im Kurs-Editor einen Kurs zeichnen und speichern.</p>';
     $('cs-library').querySelectorAll('.cc-pick').forEach((b) => b.addEventListener('click', guard(async () => {
@@ -1655,7 +1656,7 @@
               <div class="cc-main"><b>${esc(x.name)}</b>${regionName(x) ? ` <span class="hint">· ${esc(regionName(x))}</span>` : ''}<div class="hint">${esc(courseInfo(x))}${cup && !wzHasLine(x) ? ' · <span class="warn-text">ohne Start-Linie</span>' : ''}</div></div>
               ${x.id === wz.courseId ? '<span class="badge official" style="white-space:nowrap">gewählt</span>' : '<button type="button" class="secondary wz-pick">Wählen</button>'}
             </div>`).join('') : '<p class="hint">Keine Kurse gefunden.</p>'}</div>
-          ${c ? `<p>Gewählt: <b>${esc(c.name)}</b>${cup ? ` · <a href="/cupspiel.html?course=${encodeURIComponent(c.id)}" target="_blank" rel="noopener">im Testspiel ausprobieren</a>` : ''}${cup ? '' : ' · <a href="#" id="wz-nocourse">ohne Kurs weiter</a>'}</p>` : ''}`;
+          ${c ? `<p>Gewählt: <b>${esc(c.name)}</b>${wzHasLine(c) ? ` · <a href="/cupspiel.html?course=${encodeURIComponent(c.id)}" target="_blank" rel="noopener">im Segelspiel testen</a>` : ''}${cup ? '' : ' · <a href="#" id="wz-nocourse">ohne Kurs weiter</a>'}</p>` : ''}`;
       }
       case 3: return `<h2 style="margin-top:0">Wertung</h2>
         <div class="row" id="wz-hc">

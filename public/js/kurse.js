@@ -176,7 +176,7 @@
       last = c.regionName;
       return `${head}<div class="course-card" data-id="${esc(c.id)}"><div class="cc-main"><b>${esc(c.name)}</b>
         <div class="hint">${c.lapMode === 'distance' ? 'Langstrecke' : `${c.laps} Runden`} · ${c.marks} Boje(n)/Tor(e) · ${fmtLen(c.lengthM)}</div></div>
-        <button class="secondary lib-load">Laden</button></div>`;
+        <div class="cc-actions">${c.hasLine ? `<a class="cc-test" href="/cupspiel.html?course=${encodeURIComponent(c.id)}" target="_blank" rel="noopener" title="Diesen Kurs im Segelspiel abfahren">⛵ Testen</a>` : ''}<button class="secondary lib-load">Laden</button></div></div>`;
     }).join('') || '<p class="hint">Keine Kurse gefunden.</p>';
   }
   $('lib-q').addEventListener('input', () => loadLib().catch(() => {}));
@@ -246,6 +246,18 @@
   $('k-svg').addEventListener('click', () => {
     if (!K.line && !K.marks.length) { say('Zuerst einen Kurs zeichnen.', true); return; }
     download(new Blob([window.CourseImg.svg(model())], { type: 'image/svg+xml' }), fname('svg'));
+  });
+  // Im Segelspiel testen: der gezeichnete Stand (auch ungespeichert) geht ueber localStorage an cupspiel.html?course=editor
+  $('k-test').addEventListener('click', () => {
+    if (!K.line) { say('Zum Testen braucht der Kurs eine Startlinie (zwei Punkte).', true); return; }
+    if (!K.marks.length) { say('Zum Testen braucht der Kurs mindestens eine Boje oder ein Tor.', true); return; }
+    const mode = $('k-mode').value;
+    const c = { name: $('k-name').value.trim() || 'Entwurf aus dem Kurs-Editor', lapMode: mode,
+      line: { a: K.line.a, b: K.line.b }, finishLine: K.finishLine || null, course: { marks: K.marks, radiusM: 100 } };
+    try { localStorage.setItem('regatta.kursTest', JSON.stringify(c)); } catch (e) { say('Der Browser erlaubt keinen Zwischenspeicher (localStorage). Bitte den Kurs speichern und in der Bibliothek auf „Testen“ tippen.', true); return; }
+    const w = window.open('/cupspiel.html?course=editor', '_blank');
+    if (!w) location.href = '/cupspiel.html?course=editor';
+    say('Segelspiel geöffnet (neuer Tab). Änderungen hier danach erneut mit „Im Segelspiel testen“ übernehmen.');
   });
   $('k-reset').addEventListener('click', () => {
     if ((K.line || K.marks.length) && !confirm('Alles verwerfen und neu beginnen?')) return;

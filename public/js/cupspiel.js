@@ -588,7 +588,17 @@
   async function loadCourse(id) {
     const res = await fetch(`/api/public/courses/${encodeURIComponent(id)}`);
     if (!res.ok) throw new Error(`Kurs nicht gefunden (${res.status})`);
-    const c = (await res.json()).course;
+    applyCourse((await res.json()).course);
+  }
+  // Ungespeicherter Entwurf aus dem Kurs-Editor (kurse.html legt ihn in localStorage, Link ?course=editor)
+  function loadEditorCourse() {
+    let c = null;
+    try { c = JSON.parse(localStorage.getItem('regatta.kursTest') || 'null'); } catch (e) { c = null; }
+    if (!c) throw new Error('Kein Entwurf aus dem Kurs-Editor gefunden. Im Kurs-Editor auf „Im Segelspiel testen“ tippen.');
+    applyCourse(c);
+    $('setup-msg').textContent += ' Entwurf aus dem Kurs-Editor (ungespeichert).';
+  }
+  function applyCourse(c) {
     if (!c.line || !c.line.a) throw new Error('Der Kurs hat keine Startlinie');
     const marks = (c.course && c.course.marks) || [];
     const all = [c.line.a, c.line.b, ...(c.finishLine ? [c.finishLine.a, c.finishLine.b] : []), ...marks.flatMap((m) => (m.a ? [m.a, m.b] : [m]))];
@@ -609,6 +619,7 @@
     $('setup-msg').textContent = `Kurs „${c.name}“ geladen (${course.marks.length} Bojen, Radius ${$('radius').value} m).`;
   }
   async function initCourses() {
+    if (new URLSearchParams(location.search).get('course') === 'editor') { try { loadEditorCourse(); } catch (e) { $('setup-msg').textContent = e.message; } }
     let list; let active = null;
     try { const res = await fetch('/api/public/courses'); if (!res.ok) return; const j = await res.json(); list = j.courses || []; active = j.activeCourseId || null; } catch (e) { return; }
     if (!list.length) return;
@@ -622,6 +633,7 @@
     });
     // ?course=<id> aus dem Link, sonst der in der Wettfahrtleitung gewaehlte Kurs; nur ?course=eigen startet mit eigenem Kurs
     const param = new URLSearchParams(location.search).get('course');
+    if (param === 'editor') return; // Entwurf wurde schon oben geladen
     const want = param === 'eigen' ? null : (param || active);
     if (want && list.some((c) => c.id === want)) { sel.value = want; loadCourse(want).catch((e) => { $('setup-msg').textContent = e.message; }); }
   }
