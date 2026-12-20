@@ -288,6 +288,16 @@ test('Weit aussen gerundet (80 m bei Radius 60) zaehlt mit Hinweis; vor der Boje
   assert.strictEqual(cup.findRuns({ pl, fixes: short, marks: loopMarks, options: { minRunSeconds: 120, radiusM: 60 } }).runs.length, 0);
 });
 
+test('Weit aussen gerundet (Spiel 20.12.2026: rund 350 m hinter der Boje bei Radius 250 m) zaehlt mit Hinweis', () => {
+  const loopMarks = [pt(0, 800), pt(0, -800)];
+  // Lee-Boje unten in 400 m Abstand aussen herum: ausserhalb des Radius, aber Rundungsstrahl gekreuzt
+  const wide = drive([[0, -100], [0, 800], [-30, 0], [-400, -800], [0, -1200], [400, -800], [20, 0], [20, 100]], DAY, 4);
+  const r = cup.findRuns({ pl, fixes: wide, marks: loopMarks, options: { minRunSeconds: 120, radiusM: 250 } });
+  assert.strictEqual(r.runs.length, 1);
+  assert.ok(r.runs[0].marks[1].wideM >= 390 && r.runs[0].marks[1].wideM <= 410, String(r.runs[0].marks[1].wideM));
+  assert.ok(r.runs[0].warnings.some((w) => /Boje 2 weit aussen gerundet/.test(w)));
+});
+
 test('roundingRay: zeigt von der Boje weg vom Kurs; bei gerader Durchfahrt keiner', () => {
   const d = cup.roundingRay({ x: 0, y: 0 }, { x: 0, y: -800 }, { x: 0, y: 800 });
   assert.ok(Math.abs(d.x) < 1e-9 && Math.abs(d.y + 1) < 1e-9);

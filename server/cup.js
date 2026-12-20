@@ -30,7 +30,8 @@ const DEFAULTS = {
   maxGapMinutes: 60,     // laengere Funkstille = Tracker aus, Fahrt zu Ende
   radiusM: 250,
   lineTolM: 3,           // GPS-Toleranz an den Linien-Enden (wie bei den Wettfahrten)
-  rayM: 300              // Rundung auch weit aussen: Spur kreuzt den "Rundungsstrahl" hinter der Boje bis so weit (siehe roundingRay)
+  rayM: 1000             // Rundung auch weit aussen: Spur kreuzt den "Rundungsstrahl" hinter der Boje bis so weit (siehe roundingRay).
+                         // 300 m war zu kurz: bei Radius 250 m blieben nur 50 m ausserhalb des Kreises (Spiel 20.12.: Boje 1 rund 350 m hinten umrundet, zaehlte nicht)
 };
 
 /** Gibt es schon eine gueltige Fahrt mit diesem Start (in der anderen Richtung)? */

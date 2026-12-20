@@ -209,7 +209,7 @@
       course.marks.forEach((m, k) => {
         const d = cup.roundingRay(k === 0 ? lm : course.marks[k - 1], m, k === course.marks.length - 1 ? em : course.marks[k + 1]);
         if (!d || m.gate) return;
-        g.beginPath(); g.moveTo(sx(m.x), sy(m.y)); g.lineTo(sx(m.x + d.x * 300), sy(m.y + d.y * 300)); g.stroke();
+        g.beginPath(); g.moveTo(sx(m.x), sy(m.y)); g.lineTo(sx(m.x + d.x * cup.DEFAULTS.rayM), sy(m.y + d.y * cup.DEFAULTS.rayM)); g.stroke();
       });
       g.restore();
     }
